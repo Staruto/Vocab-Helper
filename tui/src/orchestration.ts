@@ -5,6 +5,7 @@ import { IMPORT_EXIT_CHOICES } from "./import.js";
 import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, parseListOrder, type ListOrder } from "./list-order.js";
 import { filterEntriesForSearch } from "./search.js";
 import { changeListPage, moveListFocus, restoreListPosition, type VocabularyListFocus } from "./list-navigation.js";
+import { createPracticeSessionState, updatePracticeSession, type PracticeSessionIntent, type PracticeSessionState } from "./practice-session.js";
 
 export type { ImportPreview, ImportPreviewFilter, ImportDiagnostic };
 export type ImportPreviewFocus = "path" | "filters" | "records";
@@ -23,24 +24,8 @@ export type UiMode =
   | { kind: "importConfirm"; previous: ImportPreviewMode; updated: number; choice: number }
   | ImportPreviewMode;
 
-export type PracticePhase = "loading" | "empty" | "initial" | "retry" | "detail" | "saving" | "saveFailed" | "done";
-export type PracticeState = {
-  phase: PracticePhase;
-  candidates: EntryRow[];
-  index: number;
-  retryRound: EntryRow[];
-  nextRetryRound: EntryRow[];
-  retryNumber: number;
-  currentEntry: EntryRow | null;
-  meaningIndex: number;
-  detailSourcePhase: "initial" | "retry";
-  score: number;
-  feedback: string | null;
-  requestId: number;
-  results: PracticeSessionResult[];
-  completedDay: string | null;
-  error: string | null;
-};
+export type PracticePhase = "loading" | PracticeSessionState["phase"];
+export type PracticeState = Omit<PracticeSessionState, "phase"> & { phase: PracticePhase; requestId: number };
 
 export type OrchestrationState = {
   workbook: WorkbookRow;
@@ -130,21 +115,42 @@ const normalize = (raw: string): string[] => raw.trim().replace(/^\/+/, "").spli
 const entryLabel = (entry: EntryRow) => `#${entry.id} ${entry.vocabulary}`;
 
 export function createInitialState(workbook: WorkbookRow, entries: EntryRow[] = [], tagTypes: TagType[] = []): OrchestrationState {
-  return { workbook, entries, tagTypes, activeSearchQuery: "", pageIndex: 0, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", statusLines: status("Ready."), mode: { kind: "command" }, importRequestId: 0, practice: { phase: "empty", candidates: [], index: 0, retryRound: [], nextRetryRound: [], retryNumber: 1, currentEntry: null, meaningIndex: 0, detailSourcePhase: "initial", score: 0, feedback: null, requestId: 0, results: [], completedDay: null, error: null } };
+  return { workbook, entries, tagTypes, activeSearchQuery: "", pageIndex: 0, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", statusLines: status("Ready."), mode: { kind: "command" }, importRequestId: 0, practice: { ...createPracticeSessionState(), requestId: 0 } };
 }
 
 function visibleListEntries(state: OrchestrationState): EntryRow[] {
   return filterEntriesForSearch(state.entries, state.workbook, state.tagTypes, state.activeSearchQuery);
 }
 
-function savePracticeSession(state: OrchestrationState): Transition {
-  const p = state.practice;
-  const completedDay = p.completedDay ?? localCalendarDay();
-  const requestId = p.requestId + 1;
-  return {
-    state: { ...state, commandBuffer: "", practice: { ...p, phase: "saving", requestId, completedDay, currentEntry: null, meaningIndex: 0, feedback: null, error: null } },
-    effects: [{ type: "completePracticeSession", requestId, workbookId: state.workbook.id, results: p.results, completedDay }],
-  };
+function sessionState(practice: PracticeState): PracticeSessionState {
+  const { requestId: _requestId, ...session } = practice;
+  return session as PracticeSessionState;
+}
+
+function applyPracticeSession(state: OrchestrationState, intent: PracticeSessionIntent): Transition {
+  const practice = state.practice;
+  const currentSession = sessionState(practice);
+  const transition = updatePracticeSession(currentSession, intent, { completedDay: localCalendarDay() });
+  const session = transition.state;
+  let requestId = practice.requestId;
+  let commandBuffer = state.commandBuffer;
+  if (intent.type === "started" || intent.type === "cancelled") commandBuffer = "";
+  if (intent.type === "answerRetried" && (practice.phase === "initial" || practice.phase === "retry") && practice.feedback === "Incorrect!") commandBuffer = "";
+  if (intent.type === "detailContinued" && practice.phase === "detail") commandBuffer = "";
+  if (intent.type === "retryAdvanced" && (practice.phase === "initial" || practice.phase === "retry") && practice.feedback === "Correct!") commandBuffer = "";
+  if (intent.type === "saveRetried" && practice.phase === "saveFailed") commandBuffer = "";
+  if (intent.type === "answerChanged" && (practice.phase === "initial" || practice.phase === "retry") && practice.feedback === null) commandBuffer = intent.answer;
+  if (intent.type === "answerSubmitted" && (practice.phase === "initial" || practice.phase === "retry") && practice.feedback === null && practice.currentEntry) commandBuffer = intent.answer;
+  if (session === currentSession && commandBuffer === state.commandBuffer && transition.effects.length === 0) return { state, effects: [] };
+  if (transition.effects.length > 0) {
+    requestId += 1;
+    const effect = transition.effects[0];
+    return {
+      state: { ...state, commandBuffer: "", practice: { ...session, requestId } },
+      effects: [{ type: "completePracticeSession", requestId, workbookId: state.workbook.id, results: effect.results, completedDay: effect.completedDay }],
+    };
+  }
+  return { state: { ...state, commandBuffer, practice: { ...session, requestId } }, effects: [] };
 }
 
 function commitImport(state: OrchestrationState, previous: ImportPreviewMode, preserveTestData: boolean): Transition {
@@ -259,16 +265,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   if (intent.type === "practiceStarted") {
     const p = state.practice;
     if (intent.requestId !== undefined && (intent.requestId !== p.requestId || p.phase !== "loading")) return { state, effects: [] };
-    return {
-      state: { ...state, commandBuffer: "", practice: {
-        ...createInitialState(state.workbook).practice,
-        requestId: intent.requestId ?? p.requestId + 1,
-        phase: intent.candidates.length ? "initial" : "empty",
-        candidates: intent.candidates,
-        currentEntry: intent.candidates[0] ?? null,
-      } },
-      effects: [],
-    };
+    return applyPracticeSession(state, { type: "started", candidates: intent.candidates });
   }
   if (intent.type === "practiceCandidatesFailed") {
     const p = state.practice;
@@ -276,79 +273,34 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     return { state: { ...state, practice: { ...p, phase: "empty", error: intent.error } }, effects: [] };
   }
   if (intent.type === "practiceCancelled") {
-    return { state: { ...state, commandBuffer: "", practice: {
-      ...createInitialState(state.workbook).practice, requestId: state.practice.requestId + 1,
-    } }, effects: [] };
+    const transition = applyPracticeSession(state, { type: "cancelled" });
+    return { state: { ...transition.state, practice: { ...transition.state.practice, requestId: state.practice.requestId + 1 } }, effects: transition.effects };
   }
   if (intent.type === "practiceMeaningCycled") {
-    const p = state.practice;
-    const meaningCount = state.workbook.meaningAttributes.length;
-    if ((p.phase !== "initial" && p.phase !== "retry") || p.feedback !== null || !p.currentEntry || meaningCount < 2) return { state, effects: [] };
-    return { state: { ...state, practice: { ...p, meaningIndex: (p.meaningIndex + 1) % meaningCount } }, effects: [] };
+    return applyPracticeSession(state, { type: "meaningCycled", meaningCount: state.workbook.meaningAttributes.length });
   }
   if (intent.type === "practiceAnswerChanged") {
-    const p = state.practice;
-    if ((p.phase !== "initial" && p.phase !== "retry") || p.feedback) return { state, effects: [] };
-    return { state: { ...state, commandBuffer: intent.answer, practice: { ...p, error: null } }, effects: [] };
+    return applyPracticeSession(state, { type: "answerChanged", answer: intent.answer });
   }
   if (intent.type === "practiceAnswerSubmitted") {
-    const p = state.practice;
-    if ((p.phase !== "initial" && p.phase !== "retry") || p.feedback || !p.currentEntry) return { state, effects: [] };
-    const isCorrect = intent.answer.trim() === p.currentEntry.vocabulary;
-    const existing = p.results.find((result) => result.entryId === p.currentEntry!.id);
-    const result = { entryId: p.currentEntry.id, answers: [...(existing?.answers ?? []), isCorrect] };
-    const results = existing ? p.results.map((item) => item.entryId === result.entryId ? result : item) : [...p.results, result];
-    return { state: { ...state, commandBuffer: intent.answer, practice: {
-      ...p, results,
-      feedback: isCorrect ? "Correct!" : "Incorrect!",
-      score: p.score + (p.phase === "initial" && isCorrect ? 1 : 0),
-    } }, effects: [] };
+    return applyPracticeSession(state, { type: "answerSubmitted", answer: intent.answer });
   }
   if (intent.type === "practiceAnswerRetried") {
-    const p = state.practice;
-    if ((p.phase !== "initial" && p.phase !== "retry") || p.feedback !== "Incorrect!" || !p.currentEntry) return { state, effects: [] };
-    const results = p.results.flatMap((result) => {
-      if (result.entryId !== p.currentEntry!.id) return [result];
-      const answers = result.answers.slice(0, -1);
-      return answers.length ? [{ ...result, answers }] : [];
-    });
-    return { state: { ...state, commandBuffer: "", practice: { ...p, results, feedback: null } }, effects: [] };
+    return applyPracticeSession(state, { type: "answerRetried" });
   }
   if (intent.type === "practiceDetailRequested") {
-    const p = state.practice;
-    if ((p.phase !== "initial" && p.phase !== "retry") || p.feedback === null || !p.currentEntry) return { state, effects: [] };
-    return { state: { ...state, practice: { ...p, phase: "detail", detailSourcePhase: p.phase } }, effects: [] };
+    return applyPracticeSession(state, { type: "detailRequested" });
   }
   if (intent.type === "practiceSaveRetried") {
-    return state.practice.phase === "saveFailed" ? savePracticeSession(state) : { state, effects: [] };
+    return applyPracticeSession(state, { type: "saveRetried" });
   }
   if (intent.type === "practiceSessionSaved" || intent.type === "practiceSaveFailed") {
     const p = state.practice;
     if (p.phase !== "saving" || intent.requestId !== p.requestId) return { state, effects: [] };
-    if (intent.type === "practiceSaveFailed") return { state: { ...state, practice: { ...p, phase: "saveFailed", error: intent.error } }, effects: [] };
-    return { state: { ...state, practice: { ...p, phase: "done", candidates: intent.entries, results: [], retryRound: [], nextRetryRound: [] } }, effects: [] };
+    return applyPracticeSession(state, intent.type === "practiceSaveFailed" ? { type: "saveFailed", error: intent.error } : { type: "saveSucceeded", entries: intent.entries });
   }
   if (intent.type === "practiceDetailContinued" || intent.type === "practiceRetryAdvanced") {
-    const p = state.practice;
-    if (!p.currentEntry) return { state, effects: [] };
-    const fromDetail = intent.type === "practiceDetailContinued";
-    if (fromDetail ? p.phase !== "detail" : ((p.phase !== "initial" && p.phase !== "retry") || p.feedback !== "Correct!")) return { state, effects: [] };
-    const source = fromDetail ? p.detailSourcePhase : p.phase === "retry" ? "retry" : "initial";
-    const incorrect = fromDetail && p.feedback !== "Correct!";
-    // Only the incorrect-answer detail screen adds an entry to the next round.
-    const queued = incorrect ? [...p.nextRetryRound, p.currentEntry] : p.nextRetryRound;
-    const round = source === "initial" ? p.candidates : p.retryRound;
-    const nextIndex = p.index + 1;
-    let practice: PracticeState;
-    if (nextIndex < round.length) {
-      practice = { ...p, phase: source, index: nextIndex, nextRetryRound: queued, currentEntry: round[nextIndex], feedback: null };
-    } else if (queued.length) {
-      practice = { ...p, phase: "retry", retryRound: queued, nextRetryRound: [], index: 0,
-        retryNumber: source === "retry" ? p.retryNumber + 1 : 1, currentEntry: queued[0], feedback: null };
-    } else {
-      return savePracticeSession(state);
-    }
-    return { state: { ...state, commandBuffer: "", practice: { ...practice, meaningIndex: 0 } }, effects: [] };
+    return applyPracticeSession(state, { type: intent.type === "practiceDetailContinued" ? "detailContinued" : "retryAdvanced" });
   }
   return { state: next, effects };
 }
