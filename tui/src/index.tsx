@@ -21,7 +21,7 @@ import { UiMode } from "./orchestration.js";
 import { createOrchestrationCapabilities } from "./orchestration-runner.js";
 import { createInitialState, update as updateOrchestration } from "./orchestration.js";
 import { createOrchestrationController, runTransitionEffects } from "./ink-orchestration.js";
-import { NullTtsProvider, TtsRouter } from "./tts.js";
+import { NullTtsProvider, TtsRouter, type TtsProvider } from "./tts.js";
 import { ttsHint, ttsTargetForKey } from "./tts-target.js";
 
 type ImportPreviewFocus = "path" | "filters" | "records";
@@ -1681,7 +1681,7 @@ function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary = false
   </Box>;
 }
 
-function EntryViewScreen({ workbook, entryId, editing = false, onCreated, onNavigate, onCancel, onQuit }: { workbook: WorkbookRow; entryId: number | null; editing?: boolean; onCreated: (entryId: number) => void; onNavigate: (entryId: number) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
+function EntryViewScreen({ workbook, entryId, editing = false, tts, onCreated, onNavigate, onCancel, onQuit }: { workbook: WorkbookRow; entryId: number | null; editing?: boolean; tts: TtsProvider; onCreated: (entryId: number) => void; onNavigate: (entryId: number) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
   const { stdout } = useStdout();
   const [size, setSize] = useState(() => ({ width: stdout?.columns ?? 80, height: stdout?.rows ?? 24 }));
   const { width, height } = size;
@@ -1704,7 +1704,8 @@ function EntryViewScreen({ workbook, entryId, editing = false, onCreated, onNavi
     const resize = () => setSize({ width: stdout.columns ?? 80, height: stdout.rows ?? 24 });
     stdout.on("resize", resize); return () => { stdout.off("resize", resize); };
   }, [stdout]);
-  useEffect(() => () => { tts.stop(); }, []);
+  useEffect(() => () => { tts.stop(); }, [tts]);
+  useEffect(() => { tts.stop(); setAudioMessage(""); }, [entryId, editing, tts]);
   useInput((input, key) => {
     if (key.ctrl && input === "c") { onQuit(); return; }
     const current = editorRef.current;
@@ -1736,7 +1737,7 @@ function EntryViewScreen({ workbook, entryId, editing = false, onCreated, onNavi
       const direction = key.leftArrow ? "previous" : "next";
       const adjacent = adjacentEntryId(entries, entryId, direction);
       if (adjacent === null) setBoundaryMessage(direction === "previous" ? "Already at the first vocabulary." : "Already at the last vocabulary.");
-      else { setBoundaryMessage(""); onNavigate(adjacent); }
+      else { tts.stop(); setBoundaryMessage(""); onNavigate(adjacent); }
     }
   });
   if (!editor) return <Box flexDirection="column"><Text color="red">{padLine("This vocabulary is no longer available.", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine("Esc returns to the vocabulary list.", width)}</Text></Box>;
@@ -1793,7 +1794,7 @@ function PracticeTagLine({ typeName, tagNames, width }: { typeName: string; tagN
   return <Text><Text color={AUXILIARY_TEXT_COLOR}>{label} </Text>{badges.map((badge, index) => <React.Fragment key={`${index}-${badge}`}>{index > 0 ? " " : ""}<Text color={TAG_BADGE_COLOR}>{badge}</Text></React.Fragment>)}</Text>;
 }
 
-function PracticeScreen({ workbook, count, onCancel, onQuit, onDone }: { workbook: WorkbookRow; count: number; onCancel: () => void; onQuit: () => void; onDone: (score: number, total: number) => void }): JSX.Element {
+function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone }: { workbook: WorkbookRow; count: number; tts: TtsProvider; onCancel: () => void; onQuit: () => void; onDone: (score: number, total: number) => void }): JSX.Element {
   const { stdout } = useStdout();
   const [width, setWidth] = useState(() => stdout?.columns ?? 80);
   const [orchestration, setOrchestration] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id)));
@@ -1801,7 +1802,10 @@ function PracticeScreen({ workbook, count, onCancel, onQuit, onDone }: { workboo
   const practice = orchestration.practice;
   const tagTypes = orchestration.tagTypes;
   const current = practice.currentEntry;
+  const [audioMessage, setAudioMessage] = useState("");
   useEffect(() => { if (!stdout) return; const f = () => setWidth(stdout.columns ?? 80); stdout.on("resize", f); return () => { stdout.off("resize", f); }; }, [stdout]);
+  useEffect(() => () => { tts.stop(); }, [tts]);
+  useEffect(() => { tts.stop(); setAudioMessage(""); }, [practice.phase, current?.id, tts]);
   useLayoutEffect(() => {
     const nextController = createOrchestrationController(
       createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id)),
@@ -1817,6 +1821,7 @@ function PracticeScreen({ workbook, count, onCancel, onQuit, onDone }: { workboo
   }
 
   function leave(callback: () => void): void {
+    tts.stop();
     dispatch({ type: "practiceCancelled" });
     controller.current?.dispose();
     callback();
@@ -1830,9 +1835,9 @@ function PracticeScreen({ workbook, count, onCancel, onQuit, onDone }: { workboo
       if (!key.ctrl && input.toLowerCase() === "s") { tts.stop(); return; }
       if (!key.ctrl && latest.practice.currentEntry && workbook.vocabularyLanguageCode && tts.supports(workbook.vocabularyLanguageCode)) {
         const target = ttsTargetForKey(workbook, latest.practice.currentEntry, input);
-        if (target) { void tts.speak({ languageCode: workbook.vocabularyLanguageCode, text: target.text }).catch(() => undefined); return; }
+        if (target) { void tts.speak({ languageCode: workbook.vocabularyLanguageCode, text: target.text }).catch((error: unknown) => setAudioMessage(error instanceof Error ? error.message : "Could not play audio.")); return; }
       }
-      if (key.return || key.escape) dispatch({ type: "practiceDetailContinued" });
+      if (key.return || key.escape) { tts.stop(); dispatch({ type: "practiceDetailContinued" }); }
       return;
     }
     if (key.escape) return leave(onCancel);
@@ -1857,6 +1862,7 @@ function PracticeScreen({ workbook, count, onCancel, onQuit, onDone }: { workboo
   if (practice.phase === "done") return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text>{padLine("", width)}</Text><Text color="green">{padLine(`Final initial-round score: ${practice.score}/${practice.candidates.length}`, width)}</Text><Text>{padLine("Press Enter to return.", width)}</Text></Box>;
   if (practice.phase === "detail" && current) return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={current} tagTypes={tagTypes} width={width} />
+    {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
     <Text color={AUXILIARY_TEXT_COLOR}>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), "Enter / Esc returns to practice"].filter(Boolean).join(" | "), width)}</Text>
   </Box>;
   const roundLabel = practice.phase === "retry" ? `Retry round ${practice.retryNumber} - Question ${practice.index + 1}/${practice.retryRound.length}` : `Question ${practice.index + 1}/${practice.candidates.length}`;
@@ -2018,13 +2024,13 @@ function App(): JSX.Element {
 
   if (screen.kind === "profile") return <PracticeProfileScreen workbook={screen.workbook} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
 
-  if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} count={screen.count} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} onDone={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} />;
+  if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} count={screen.count} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} onDone={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} />;
 
   if (screen.kind === "settings") return <SettingsScreen workbook={screen.workbook} backend={backend} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
     renderAttributes={(panel, draft, leave) => <MetadataSettingsScreen panel={panel} draft={draft} onCancel={leave} />}
     renderTags={(panel, draft, leave) => <TagSettingsScreen workbook={screen.workbook} panel={panel} draft={draft} onSave={() => {}} onCancel={leave} onQuit={quit} />} />;
   if (screen.kind === "tags") return <TagSettingsScreen workbook={screen.workbook} onSave={(draft, confirmDataLoss) => { backend.updateWorkbookTags(screen.workbook.id, draft, confirmDataLoss); setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) }); }} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
-  if (screen.kind === "view" || screen.kind === "add") return <EntryViewScreen key={screen.kind === "add" ? "new" : screen.entryId} workbook={screen.workbook} entryId={screen.kind === "add" ? null : screen.entryId} editing={screen.kind === "view" && screen.editing} onCreated={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId })} onNavigate={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing: false, listContext: screen.kind === "view" ? screen.listContext : undefined })} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id), listContext: screen.kind === "view" ? screen.listContext : undefined })} onQuit={quit} />;
+  if (screen.kind === "view" || screen.kind === "add") return <EntryViewScreen key={screen.kind === "add" ? "new" : screen.entryId} workbook={screen.workbook} entryId={screen.kind === "add" ? null : screen.entryId} editing={screen.kind === "view" && screen.editing} tts={tts} onCreated={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId })} onNavigate={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing: false, listContext: screen.kind === "view" ? screen.listContext : undefined })} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id), listContext: screen.kind === "view" ? screen.listContext : undefined })} onQuit={quit} />;
 
   if (screen.kind === "create-workbook") {
     return <WorkbookWizard onSave={(input) => handleCreateWorkbook(input)} onCancel={backToMenu} onQuit={quit} />;

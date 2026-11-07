@@ -12,7 +12,7 @@ const workbook = {
     { key: "example_sentence_3", presetKey: "example_sentence_3", role: "optional", label: "Example 3", active: false },
   ],
 } as unknown as WorkbookRow;
-const entry = { vocabulary: "猫", attributes: { example_sentence_1: "A {cat}. (translation)", renamed_example: "second" } } as EntryRow;
+const entry = { vocabulary: "猫", attributes: { example_sentence_1: "A {cat}. (translation)", renamed_example: "second" } } as unknown as EntryRow;
 
 test("TTS targets use vocabulary and active example presets while removing translations", () => {
   assert.deepEqual(ttsTargetForKey(workbook, entry, "P"), { kind: "vocabulary", text: "猫" });
