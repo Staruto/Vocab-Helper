@@ -21,6 +21,8 @@ import { UiMode } from "./orchestration.js";
 import { createOrchestrationCapabilities } from "./orchestration-runner.js";
 import { createInitialState, update as updateOrchestration } from "./orchestration.js";
 import { createOrchestrationController, runTransitionEffects } from "./ink-orchestration.js";
+import { NullTtsProvider, TtsRouter } from "./tts.js";
+import { ttsHint, ttsTargetForKey } from "./tts-target.js";
 
 type ImportPreviewFocus = "path" | "filters" | "records";
 
@@ -101,6 +103,7 @@ const COMMANDS: CommandSpec[] = [
 ];
 const backend = new VocabularyBackend();
 const orchestrationCapabilities = createOrchestrationCapabilities(backend);
+const tts = new TtsRouter([new NullTtsProvider()]);
 
 function writeToStdout(text: string): void {
   process.stdout?.write?.(text);
@@ -1683,6 +1686,7 @@ function EntryViewScreen({ workbook, entryId, editing = false, onCreated, onNavi
   const [size, setSize] = useState(() => ({ width: stdout?.columns ?? 80, height: stdout?.rows ?? 24 }));
   const { width, height } = size;
   const [boundaryMessage, setBoundaryMessage] = useState("");
+  const [audioMessage, setAudioMessage] = useState("");
   const [entries, setEntries] = useState(() => backend.listEntries(workbook.id));
   const [tagTypes] = useState(() => backend.listTagTypes(workbook.id));
   const [editor, setEditor] = useState(() => {
@@ -1700,6 +1704,7 @@ function EntryViewScreen({ workbook, entryId, editing = false, onCreated, onNavi
     const resize = () => setSize({ width: stdout.columns ?? 80, height: stdout.rows ?? 24 });
     stdout.on("resize", resize); return () => { stdout.off("resize", resize); };
   }, [stdout]);
+  useEffect(() => () => { tts.stop(); }, []);
   useInput((input, key) => {
     if (key.ctrl && input === "c") { onQuit(); return; }
     const current = editorRef.current;
@@ -1721,6 +1726,11 @@ function EntryViewScreen({ workbook, entryId, editing = false, onCreated, onNavi
     }
     if (action) { setBoundaryMessage(""); dispatch(action); return; }
     if (current.mode !== "view" || entryId === null) return;
+    if (!key.ctrl && input.toLowerCase() === "s") { tts.stop(); return; }
+    if (!key.ctrl && current.original && workbook.vocabularyLanguageCode && tts.supports(workbook.vocabularyLanguageCode)) {
+      const target = ttsTargetForKey(workbook, current.original, input);
+      if (target) { void tts.speak({ languageCode: workbook.vocabularyLanguageCode, text: target.text }).catch((error: unknown) => setAudioMessage(error instanceof Error ? error.message : "Could not play audio.")); return; }
+    }
     if (key.escape) { onCancel(); return; }
     if (key.leftArrow || key.rightArrow) {
       const direction = key.leftArrow ? "previous" : "next";
@@ -1770,7 +1780,8 @@ function EntryViewScreen({ workbook, entryId, editing = false, onCreated, onNavi
   return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}
-    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine("Ctrl+E edit | Esc returns to the vocabulary list", width)}</Text>
+    {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
+    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), "Ctrl+E edit | Esc returns to the vocabulary list"].filter(Boolean).join(" | "), width)}</Text>
     <Box width={width} justifyContent="space-between"><Text>{previousLabel}</Text><Text>{nextLabel}</Text></Box>
   </Box>;
 }
@@ -1816,6 +1827,11 @@ function PracticeScreen({ workbook, count, onCancel, onQuit, onDone }: { workboo
     if (latest?.practice.phase === "saving") return;
     if (key.ctrl && input === "c") return leave(onQuit);
     if (latest?.practice.phase === "detail") {
+      if (!key.ctrl && input.toLowerCase() === "s") { tts.stop(); return; }
+      if (!key.ctrl && latest.practice.currentEntry && workbook.vocabularyLanguageCode && tts.supports(workbook.vocabularyLanguageCode)) {
+        const target = ttsTargetForKey(workbook, latest.practice.currentEntry, input);
+        if (target) { void tts.speak({ languageCode: workbook.vocabularyLanguageCode, text: target.text }).catch(() => undefined); return; }
+      }
       if (key.return || key.escape) dispatch({ type: "practiceDetailContinued" });
       return;
     }
@@ -1841,7 +1857,7 @@ function PracticeScreen({ workbook, count, onCancel, onQuit, onDone }: { workboo
   if (practice.phase === "done") return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text>{padLine("", width)}</Text><Text color="green">{padLine(`Final initial-round score: ${practice.score}/${practice.candidates.length}`, width)}</Text><Text>{padLine("Press Enter to return.", width)}</Text></Box>;
   if (practice.phase === "detail" && current) return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={current} tagTypes={tagTypes} width={width} />
-    <Text color={AUXILIARY_TEXT_COLOR}>{centerLine("Enter / Esc returns to practice", width)}</Text>
+    <Text color={AUXILIARY_TEXT_COLOR}>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), "Enter / Esc returns to practice"].filter(Boolean).join(" | "), width)}</Text>
   </Box>;
   const roundLabel = practice.phase === "retry" ? `Retry round ${practice.retryNumber} - Question ${practice.index + 1}/${practice.retryRound.length}` : `Question ${practice.index + 1}/${practice.candidates.length}`;
   const visibleTagGroups = current ? visibleAssignedTagGroups(current, tagTypes) : [];

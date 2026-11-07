@@ -1,16 +1,20 @@
-export type StyledTextSpan = { text: string; highlight: boolean };
+export type StyledTextSpan = { text: string; highlight: boolean; translation?: boolean };
 
 export function parseExampleSentence(value: string): StyledTextSpan[] | null {
-  const pairs = new Map<number, { end: number; nested: boolean }>();
-  const stack: Array<{ start: number; nested: boolean }> = [];
+  const pairs = new Map<number, { end: number; nested: boolean; kind: "highlight" | "translation" }>();
+  const stack: Array<{ start: number; opener: "{" | "("; nested: boolean }> = [];
   for (let index = 0; index < value.length; index++) {
-    if (value[index] === "{") {
+    const character = value[index];
+    if (character === "{" || character === "(") {
       const parent = stack.at(-1);
       if (parent) parent.nested = true;
-      stack.push({ start: index, nested: false });
-    } else if (value[index] === "}") {
-      const opening = stack.pop();
-      if (opening) pairs.set(opening.start, { end: index, nested: opening.nested });
+      stack.push({ start: index, opener: character, nested: false });
+    } else if (character === "}" || character === ")") {
+      const opening = stack.at(-1);
+      if (opening && ((opening.opener === "{" && character === "}") || (opening.opener === "(" && character === ")"))) {
+        stack.pop();
+        pairs.set(opening.start, { end: index, nested: opening.nested, kind: opening.opener === "{" ? "highlight" : "translation" });
+      }
     }
   }
   const spans: StyledTextSpan[] = [];
@@ -21,7 +25,11 @@ export function parseExampleSentence(value: string): StyledTextSpan[] | null {
     if (!pair) continue;
     if (!pair.nested) {
       if (index > plainStart) spans.push({ text: value.slice(plainStart, index), highlight: false });
-      if (pair.end > index + 1) spans.push({ text: value.slice(index + 1, pair.end), highlight: true });
+      if (pair.end > index + 1) {
+        spans.push(pair.kind === "highlight"
+          ? { text: value.slice(index + 1, pair.end), highlight: true }
+          : { text: value.slice(index + 1, pair.end), highlight: false, translation: true });
+      }
       plainStart = pair.end + 1;
       found = true;
     }
@@ -45,8 +53,8 @@ export function wrapStyledText(spans: StyledTextSpan[], width: number, measure: 
         text = "";
       }
       const last = line.at(-1);
-      if (last?.highlight === span.highlight) last.text += char;
-      else line.push({ text: char, highlight: span.highlight });
+      if (last?.highlight === span.highlight && Boolean(last.translation) === Boolean(span.translation)) last.text += char;
+      else line.push({ text: char, highlight: span.highlight, ...(span.translation ? { translation: true } : {}) });
       text += char;
     }
   }

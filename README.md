@@ -73,7 +73,7 @@ Existing supported-language workbooks are upgraded automatically, including work
 
 ### Example Sentences
 
-In any Example Sentence 1–5 preset, surround text with `{...}` to highlight it in cyan bold in entry details and practice review. For example, `She lives {near the station}.` displays with `near the station` highlighted and the braces hidden. Multiple and adjacent pairs are supported; surrounding text keeps its normal style. Empty `{}` pairs disappear. Unmatched braces and nested brace groups stay literal while independent valid pairs still highlight.
+In any Example Sentence 1-5 preset, surround keywords with `{...}` and translations with `(...)`. Keywords display in cyan bold and translations display in auxiliary gray italics in entry details and practice review, with both kinds of brackets hidden. For example, `She lives {near the station}. (translation)` highlights the keyword and styles the translation. Multiple and adjacent pairs are supported; surrounding text keeps its normal style. Empty pairs disappear. Unmatched or nested groups stay literal while independent valid pairs still format.
 
 This works with `/add`, `/edit`, and `/import`, including renamed presets. The original text, including braces, is kept for editing. Workbook list columns keep their compact display.
 

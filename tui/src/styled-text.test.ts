@@ -20,6 +20,22 @@ test("sentence highlighting preserves surrounding text, whitespace, and adjacent
   }
 });
 
+test("sentence translations render as auxiliary italic spans while keywords remain highlighted", () => {
+  assert.deepEqual(parseExampleSentence("She lives {near the station}. (translation)"), [
+    { text: "She lives ", highlight: false },
+    { text: "near the station", highlight: true },
+    { text: ". ", highlight: false },
+    { text: "translation", highlight: false, translation: true },
+  ]);
+  assert.deepEqual(parseExampleSentence("{word}(translation)"), [
+    { text: "word", highlight: true },
+    { text: "translation", highlight: false, translation: true },
+  ]);
+  for (const plain of ["(unclosed", "unopened)", "((nested))", "({cross})"]) {
+    assert.equal(parseExampleSentence(plain), null, plain);
+  }
+});
+
 test("independent complete pairs highlight alongside unmatched braces and nested groups", () => {
   assert.deepEqual(parseExampleSentence("} {yes} {{no}} {also} {broken"), [
     { text: "} ", highlight: false }, { text: "yes", highlight: true },
@@ -44,6 +60,10 @@ test("styled wrapping preserves highlighting across line breaks and handles wide
   ]);
   assert.deepEqual(wrapStyledText([], 4, wideMeasure), [[]]);
   assert.deepEqual(spans, parseExampleSentence("a {bcdef}!"));
+  assert.deepEqual(wrapStyledText(parseExampleSentence("a (bcdef)!")!, 4, (text) => text.length), [
+    [{ text: "a ", highlight: false }, { text: "bc", highlight: false, translation: true }],
+    [{ text: "def", highlight: false, translation: true }, { text: "!", highlight: false }],
+  ]);
 });
 
 test("all five sentence presets use their identity, including renamed and collision-adjusted fields", () => {
