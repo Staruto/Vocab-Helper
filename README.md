@@ -18,7 +18,7 @@ A modern TypeScript TUI for vocabulary memorization.
 - Node 24 LTS or newer
 - npm
 
-Japanese audio uses Windows PowerShell and the Windows SAPI speech engine. It is available on Windows when an installed Japanese speech voice (`ja` or `ja-JP`) is present; audio controls appear only when that provider reports support. Other platforms remain fully usable without audio.
+Japanese audio uses Windows PowerShell and the Windows SAPI speech engine. It is available on Windows when an installed Japanese speech voice (`ja` or `ja-JP`) is present; audio controls appear only when the selected provider reports language support. Other platforms remain fully usable without audio.
 
 ## Run
 
@@ -59,9 +59,9 @@ Esc or Ctrl+S exits edit mode to view mode. When changes exist, choose **Save Ch
 
 ## Settings
 
-Open `/setting` to see **Settings  Attributes  Tags  Import  Appearance  Daily Goal** across the top. Settings is a heading; the selected section uses an inverse highlight. Left/Right changes sections while this row has focus, and the controls appear below immediately. Down enters the first setting; Up from the first setting returns to the section row. Setting lists stop at the bottom instead of wrapping. Long content scrolls below the navigation row.
+Open `/setting` to see **Settings  Attributes  Tags  Import  Appearance  TTS  Daily Goal** across the top. Settings is a heading; the selected section uses an inverse highlight. Left/Right changes sections while this row has focus, and the controls appear below immediately. Down enters the first setting; Up from the first setting returns to the section row. Setting lists stop at the bottom instead of wrapping. Long content scrolls below the navigation row.
 
-Drafts stay available when switching sections. Esc leaves Settings, offering **Save changes**, **Discard changes**, or **Continue editing** for all pending workbook settings together. Saving validates every pending section and commits them together; removals of populated attributes or assigned tags require typing `yes`. Import and Daily Goal also support Enter to save only that section and stay on the page. Appearance toggles save immediately and are retained when other drafts are discarded. During an add or rename edit, Esc cancels that edit first. `/tag` still opens the direct Tags editor.
+Drafts stay available when switching sections. Esc leaves Settings, offering **Save changes**, **Discard changes**, or **Continue editing** for all pending workbook settings together. Saving validates every pending section and commits them together; removals of populated attributes or assigned tags require typing `yes`. Import, TTS, and Daily Goal also support Enter to save only that section and stay on the page. TTS providers appear in catalog order; unavailable host providers remain visible and marked unavailable. Choose **Windows Japanese SAPI** for the default Windows engine or **Disabled (NullTTS)** to turn audio off. The app-wide choice persists across restarts and future providers can be added by registering another catalog entry. Appearance toggles save immediately and are retained when other drafts are discarded. During an add or rename edit, Esc cancels that edit first. `/tag` still opens the direct Tags editor.
 
 ## Language preset attributes
 
@@ -136,7 +136,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
-- Version 3.9.0 upgrades the database to schema 11, primary meaning is not mandatory required for each vocabulary.
+- Version 3.9.0 upgrades the database to schema 12, adding the app-wide TTS provider selection (defaulting to Windows Japanese SAPI) while keeping primary meaning optional.
 - Version 3.8.0 upgrades the database to schema 10, adding a saved list order for each workbook. Existing workbooks default to oldest first; vocabulary content, learning statistics, and practice history are preserved. No manual migration is required. Older app versions reject schema 10 databases, so opening an upgraded database requires version 3.8.0 or newer.
 - On first launch of v3.4.2, tested entries with missing deadlines are repaired automatically using the local calendar date of Last tested and the current Error Count. Existing deadlines and other learning data are preserved; never-tested entries remain unscheduled. Historical deadlines may already be overdue.
 - Legacy Python and hybrid database formats are no longer supported.

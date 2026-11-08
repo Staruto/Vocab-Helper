@@ -13,8 +13,8 @@ import { settingsTabWindow } from "./settings-navigation.js";
 const up = "\x1b[A", down = "\x1b[B", left = "\x1b[D", right = "\x1b[C", esc = "\x1b";
 
 test("settings row shows all sections whenever their labels fit", () => {
-  for (let selected = 0; selected < 5; selected++) {
-    assert.deepEqual(settingsTabWindow(65, selected), [0, 1, 2, 3, 4]);
+  for (let selected = 0; selected < 6; selected++) {
+    if (selected < 5) assert.deepEqual(settingsTabWindow(65, selected), [0, 1, 2, 3, 4]);
     assert.ok(settingsTabWindow(40, selected).includes(selected));
   }
 });
@@ -87,7 +87,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
   try {
     let rendered = await a.open();
     assert.match(plain(rendered), /Settings - Settings keyboard test[^\n]*\n[ \t]*─+[ \t]*\nSettings\s+Attributes/);
-    assert.match(plain(rendered), /Settings\s+Attributes\s+Tags\s+Import\s+Appearance\s+Daily Goal/);
+    assert.match(plain(rendered), /Settings\s+Attributes\s+Tags\s+Import\s+Appearance\s+TTS\s+Daily Goal/);
     assert.match(plain(rendered), /Configure field names/);
     assert.doesNotMatch(plain(rendered), /> Word/);
     selectedTab(rendered, "Attributes", true);
@@ -133,7 +133,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     await a.press("\x15"); await a.press("23", /Daily goal \(Words per day\): 23/);
     // Text cursor navigation keeps focus and section.
     selectedTab(await a.press(left), "Daily Goal", false);
-    await a.press(up, /←\/→ sections/); await a.press(left, /Tier colors/);
+    await a.press(up, /←\/→ sections/); await a.press(left); await a.press(left, /Tier colors/);
     await a.press(down, />.*Tier colors/); await a.press(" ", /> \[ \] Tier colors/); // immediate Appearance preference
     await a.press(up, /←\/→ sections/); await a.press(left, /Default import file/);
     await a.press(down); await a.press("missing-settings-file.txt");
@@ -142,7 +142,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     selectedTab(await a.press(left), "Import", false);
     await a.press("\x15"); await a.press(a.file);
     await a.press("\r", /Saved\./); // Enter saves just Import, staying in place.
-    await a.press(up, /←\/→ sections/); await a.press(right, /Tier colors/); await a.press(right, /Words per day/);
+    await a.press(up, /←\/→ sections/); await a.press(right, /Tier colors/); await a.press(right); await a.press(right, /Words per day/);
     assert.match(plain(await a.press(down)), /Daily goal \(Words per day\): 23/);
     await a.press(esc, /Unsaved settings changes/);
     await a.press(down); await a.press(down); await a.press("\r", /Daily goal \(Words per day\): 23/); // continue
@@ -167,7 +167,7 @@ test("narrow settings retain the selected tab and discard drafts without reverti
     await a.press(left, /Words per day/);
     selectedTab(await a.press(down), "Daily Goal", false);
     await a.press("8", /Daily goal \(Words per day\): 8/);
-    await a.press(up, /←\/→ sections/); await a.press(left, /Tier colors/);
+    await a.press(up, /←\/→ sections/); await a.press(left); await a.press(left, /Tier colors/);
     await a.press(down, />.*Tier colors/); await a.press(" ", /> \[ \] Tier colors/);
     rendered = await a.press(down);
     assert.match(plain(rendered), />.*Workbook homepage progress/);
@@ -184,6 +184,30 @@ test("narrow settings retain the selected tab and discard drafts without reverti
     await a.press("\x15"); await a.press("\r", /Saved\./);
     assert.equal(a.read((r) => r.getWorkbook(a.workbook.id)?.dailyGoal), null);
     await a.press(esc, /Page 1\/1/);
+  } finally { await a.close(); }
+});
+
+test("TTS selection is staged, saves independently, and can be discarded", { timeout: 30_000 }, async () => {
+  const a = await app(80);
+  try {
+    await a.open();
+    await a.press(right); await a.press(right); await a.press(right);
+    let rendered = await a.press(right, /Settings.*TTS/);
+    rendered = await a.press(down, />.*Windows Japanese SAPI/);
+    assert.match(plain(rendered), /Disabled \(NullTTS\)/);
+    rendered = await a.press(down, />.*Disabled \(NullTTS\)/);
+    assert.equal(a.read((r) => r.getTtsProviderId()), "windows-sapi-ja");
+    await a.press("\r", /Saved\./);
+    assert.equal(a.read((r) => r.getTtsProviderId()), "null");
+    await a.press("\x1b");
+    await a.press("/setting"); await a.press("\r", /Settings.*Attributes/);
+    await a.press(right); await a.press(right); await a.press(right); await a.press(right, /Settings.*TTS/);
+    rendered = await a.press(down, />.*Disabled \(NullTTS\)/);
+    rendered = await a.press(up, />.*Windows Japanese SAPI/);
+    assert.equal(a.read((r) => r.getTtsProviderId()), "null");
+    await a.press(esc, /Unsaved settings changes/);
+    await a.press(down); await a.press("\r", /Page 1\/1/);
+    assert.equal(a.read((r) => r.getTtsProviderId()), "null");
   } finally { await a.close(); }
 });
 

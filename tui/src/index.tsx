@@ -21,8 +21,8 @@ import { UiMode } from "./orchestration.js";
 import { createOrchestrationCapabilities } from "./orchestration-runner.js";
 import { createInitialState, update as updateOrchestration } from "./orchestration.js";
 import { createOrchestrationController, runTransitionEffects } from "./ink-orchestration.js";
-import { NullTtsProvider, TtsRouter, type TtsProvider } from "./tts.js";
-import { WindowsJapaneseTtsProvider } from "./windows-japanese-tts.js";
+import { TtsRouter, type TtsProvider } from "./tts.js";
+import { createTtsProviderCatalog } from "./tts-catalog.js";
 import { ttsHint, ttsTargetForKey } from "./tts-target.js";
 
 type ImportPreviewFocus = "path" | "filters" | "records";
@@ -104,7 +104,7 @@ const COMMANDS: CommandSpec[] = [
 ];
 const backend = new VocabularyBackend();
 const orchestrationCapabilities = createOrchestrationCapabilities(backend);
-const tts = new TtsRouter([new WindowsJapaneseTtsProvider(), new NullTtsProvider()]);
+const tts = new TtsRouter(createTtsProviderCatalog(), backend.getTtsProviderId());
 
 function writeToStdout(text: string): void {
   process.stdout?.write?.(text);
@@ -2029,6 +2029,7 @@ function App(): JSX.Element {
   if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} count={screen.count} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} onDone={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} />;
 
   if (screen.kind === "settings") return <SettingsScreen workbook={screen.workbook} backend={backend} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
+    ttsOptions={tts.getProviderOptions()} selectedTtsProviderId={tts.selectedProviderId} onTtsProviderSaved={(providerId) => { tts.setSelectedProviderId(providerId); }}
     renderAttributes={(panel, draft, leave) => <MetadataSettingsScreen panel={panel} draft={draft} onCancel={leave} />}
     renderTags={(panel, draft, leave) => <TagSettingsScreen workbook={screen.workbook} panel={panel} draft={draft} onSave={() => {}} onCancel={leave} onQuit={quit} />} />;
   if (screen.kind === "tags") return <TagSettingsScreen workbook={screen.workbook} onSave={(draft, confirmDataLoss) => { backend.updateWorkbookTags(screen.workbook.id, draft, confirmDataLoss); setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) }); }} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;

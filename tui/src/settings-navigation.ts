@@ -1,4 +1,4 @@
-export const SETTINGS_SECTIONS = ["Attributes", "Tags", "Import", "Appearance", "Daily Goal"] as const;
+export const SETTINGS_SECTIONS = ["Attributes", "Tags", "Import", "Appearance", "TTS", "Daily Goal"] as const;
 export type SettingsSection = typeof SETTINGS_SECTIONS[number];
 
 /** Keep the heading fixed and fit a contiguous window of whole tabs. */

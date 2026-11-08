@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RecordingTtsProvider, TtsRouter } from "./tts.js";
+import { NullTtsProvider, RecordingTtsProvider, TtsRouter } from "./tts.js";
 import { ttsHint, ttsTargetForKey } from "./tts-target.js";
 import type { EntryRow, WorkbookRow } from "./db.js";
 
@@ -35,6 +35,30 @@ test("TTS router selects providers and stops active playback", async () => {
   assert.deepEqual(english.requests, [{ languageCode: "EN", text: "cat" }]);
   router.stop();
   assert.equal(english.stopCount, 1);
+});
+
+test("registered TTS catalog uses only the selected provider and resolves unknown IDs to NullTTS", async () => {
+  const japanese = new RecordingTtsProvider(["JP"]);
+  const english = new RecordingTtsProvider(["JP"]);
+  const router = new TtsRouter([
+    { id: "ja", label: "Japanese", provider: japanese },
+    { id: "en", label: "English", provider: english },
+    { id: "null", label: "Disabled", provider: new NullTtsProvider() },
+  ], "missing");
+  assert.equal(router.selectedProviderId, "null");
+  assert.equal(router.supports("JP"), false);
+  router.setSelectedProviderId("en");
+  await router.speak({ languageCode: "JP", text: "猫" });
+  assert.equal(japanese.requests.length, 0);
+  assert.deepEqual(english.requests, [{ languageCode: "JP", text: "猫" }]);
+  assert.deepEqual(router.getProviderOptions().map((option) => option.id), ["ja", "en", "null"]);
+});
+
+test("unavailable registered providers remain listed but do not support languages", () => {
+  const provider = new RecordingTtsProvider(["JP"]);
+  const router = new TtsRouter([{ id: "host", label: "Host", provider, available: false }, { id: "null", label: "Disabled", provider: new NullTtsProvider() }], "host");
+  assert.deepEqual(router.getProviderOptions(), [{ id: "host", label: "Host", available: false }, { id: "null", label: "Disabled", available: true }]);
+  assert.equal(router.supports("JP"), false);
 });
 
 test("audio hint is gated by provider support", () => {

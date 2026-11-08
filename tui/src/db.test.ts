@@ -123,6 +123,20 @@ test("homepage progress defaults on after upgrade and persists independently of 
   } finally { temp.cleanup(); }
 });
 
+test("TTS provider selection defaults, persists, and rejects empty IDs", () => {
+  const temp = temporaryDatabase();
+  try {
+    const backend = new VocabularyBackend(temp.path);
+    assert.equal(backend.getTtsProviderId(), "windows-sapi-ja");
+    assert.throws(() => backend.setTtsProviderId("   "), /required/);
+    assert.equal(backend.setTtsProviderId("null"), "null");
+    backend.close();
+    const reopened = new VocabularyBackend(temp.path);
+    try { assert.equal(reopened.getTtsProviderId(), "null"); }
+    finally { reopened.close(); }
+  } finally { temp.cleanup(); }
+});
+
 test("the default database path is stable and the environment override wins", () => {
   const temp = temporaryDatabase();
   const originalCwd = process.cwd();

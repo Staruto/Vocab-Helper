@@ -54,6 +54,8 @@ export class WindowsJapaneseTtsProvider implements TtsProvider {
     return this.platform === "win32" && languageCode === "JP";
   }
 
+  isAvailable(): boolean { return this.platform === "win32"; }
+
   speak(request: TtsRequest): Promise<void> {
     if (!this.supports(request.languageCode)) {
       return Promise.reject(new Error(`Windows Japanese TTS does not support language ${request.languageCode}.`));

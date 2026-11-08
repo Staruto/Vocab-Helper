@@ -36,6 +36,7 @@ export type WorkbookSettingsChanges = {
   tags?: WorkbookTagsDraft;
   importFilePath?: string | null;
   dailyGoal?: number | null;
+  ttsProviderId?: string;
 };
 export type TagUpdateImpact = { removals: Array<{ typeName: string; tagName: string | null; tagCount: number; assignmentCount: number; entryCount: number }> };
 export type WorkbookRow = {
@@ -251,6 +252,14 @@ export class VocabularyRepository {
     this.db.prepare("UPDATE app_settings SET tier_colors_enabled = ? WHERE singleton_id = 1").run(enabled ? 1 : 0);
     return enabled;
   }
+  getTtsProviderId(): string {
+    return String((this.db.prepare("SELECT tts_provider_id FROM app_settings WHERE singleton_id = 1").get() as { tts_provider_id: string }).tts_provider_id);
+  }
+  setTtsProviderId(providerId: string): string {
+    const id = trimRequired(providerId, "TTS provider ID");
+    this.db.prepare("UPDATE app_settings SET tts_provider_id = ? WHERE singleton_id = 1").run(id);
+    return id;
+  }
   setWorkbookImportFilePath(workbookId: number, path: string | null): WorkbookRow {
     this.requireWorkbook(workbookId);
     const trimmed = trimOptional(path);
@@ -277,6 +286,7 @@ export class VocabularyRepository {
 
   updateWorkbookSettingsSections(workbookId: number, changes: WorkbookSettingsChanges, confirmDataLoss = false): WorkbookRow {
     this.requireWorkbook(workbookId);
+    const ttsProviderId = changes.ttsProviderId === undefined ? undefined : trimRequired(changes.ttsProviderId, "TTS provider ID");
     if (changes.dailyGoal !== undefined && changes.dailyGoal !== null && (!Number.isSafeInteger(changes.dailyGoal) || changes.dailyGoal <= 0)) {
       throw new ValidationError("Daily goal must be a positive whole number, or empty for no goal.");
     }
@@ -285,6 +295,7 @@ export class VocabularyRepository {
       if (changes.tags) this.writeUpdateWorkbookTags(workbookId, changes.tags, confirmDataLoss);
       if (changes.importFilePath !== undefined) this.setWorkbookImportFilePath(workbookId, changes.importFilePath);
       if (changes.dailyGoal !== undefined) this.writeSetWorkbookDailyGoal(workbookId, changes.dailyGoal);
+      if (ttsProviderId !== undefined) this.db.prepare("UPDATE app_settings SET tts_provider_id = ? WHERE singleton_id = 1").run(ttsProviderId);
     });
     return this.requireWorkbook(workbookId);
   }

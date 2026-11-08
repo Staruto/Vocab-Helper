@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "./calendar.js";
 import { LANGUAGE_PRESET_DEFINITIONS } from "./language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 11;
+export const CURRENT_SCHEMA_VERSION = 12;
 
 export type SchemaMigration = {
   version: number;
@@ -306,6 +306,14 @@ SCHEMA_MIGRATIONS.push({
   version: 11,
   apply(db) {
     db.exec("UPDATE workbook_fields SET is_required = 0 WHERE role = 'meaning'");
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 12,
+  apply(db) {
+    db.exec(`ALTER TABLE app_settings ADD COLUMN tts_provider_id TEXT NOT NULL DEFAULT 'windows-sapi-ja'
+      CHECK (trim(tts_provider_id) <> '');`);
   },
 });
 
