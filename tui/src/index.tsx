@@ -1604,7 +1604,7 @@ function detailFieldLines(field: DetailField, width: number, keyWidth: number, v
       const keyPart = padLine(index === 0 ? `${field.key}:` : "", keyWidth);
       const content = spans.map((span) => span.text).join("");
       const remaining = Math.max(0, width - displayWidth(keyPart) - 1 - displayWidth(content));
-      return <Text key={`${field.key}-${index}`}><Text color={keyColor}>{keyPart}</Text>{" "}{spans.map((span, spanIndex) => <Text key={spanIndex} color={span.highlight ? "cyan" : valueColor} bold={span.highlight}>{span.text}</Text>)}{" ".repeat(remaining)}</Text>;
+      return <Text key={`${field.key}-${index}`}><Text color={keyColor}>{keyPart}</Text>{" "}{spans.map((span, spanIndex) => <Text key={spanIndex} color={span.translation ? AUXILIARY_TEXT_COLOR : span.highlight ? "cyan" : valueColor} italic={span.translation} bold={span.highlight}>{span.text}</Text>)}{" ".repeat(remaining)}</Text>;
     });
   }
   return wrapDetailText(field.value, valueWidth).map((chunk, index) => {
@@ -1646,7 +1646,8 @@ function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary = false
     } else if (selected) {
       line(id, <Text color={SELECTED_TEXT_COLOR}>{padLine(`${label}:`, keyWidth)}{" "}{padLine(truncate(field.value, Math.max(1, width - keyWidth - 1)), Math.max(1, width - keyWidth - 1))}</Text>, true);
     } else {
-      detailFieldLines({ ...field, key: label }, width, keyWidth, valueColor, keyColor).forEach((element, index) => line(`${id}-${index}`, element));
+      const displayField = editor ? { ...field, spans: undefined } : field;
+      detailFieldLines({ ...displayField, key: label }, width, keyWidth, valueColor, keyColor).forEach((element, index) => line(`${id}-${index}`, element));
     }
   }
   wrapDetailText(entry?.vocabulary ?? "New Vocabulary", Math.max(1, width - 2)).forEach((text, index) => line(`title-${index}`, <Text color="cyan" bold>{centerLine(text, width)}</Text>));
