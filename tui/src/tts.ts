@@ -15,6 +15,8 @@ export interface TtsProvider {
 export type TtsProviderRegistration = {
   id: string;
   label: string;
+  /** Short value displayed in Settings; defaults to the registered label. */
+  settingsLabel?: string;
   provider: TtsProvider;
   /** Explicit host availability overrides the provider capability when supplied. */
   available?: boolean;
@@ -23,6 +25,7 @@ export type TtsProviderRegistration = {
 export type TtsProviderOption = {
   id: string;
   label: string;
+  settingsLabel?: string;
   available: boolean;
 };
 
@@ -60,7 +63,11 @@ export class TtsRouter implements TtsProvider {
   get selectedProviderId(): string { return this.selectedId; }
   getProviderId(): string { return this.selectedId; }
   getProviderOptions(): TtsProviderOption[] {
-    return this.registrations.map((registration) => ({ id: registration.id, label: registration.label, available: this.availabilityFor(registration) }));
+    return this.registrations.map((registration) => ({
+      id: registration.id, label: registration.label,
+      ...(registration.settingsLabel === undefined ? {} : { settingsLabel: registration.settingsLabel }),
+      available: this.availabilityFor(registration),
+    }));
   }
   options(): TtsProviderOption[] { return this.getProviderOptions(); }
   getProviderRegistrations(): readonly TtsProviderRegistration[] { return this.registrations; }

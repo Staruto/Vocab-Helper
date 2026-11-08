@@ -57,8 +57,6 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
   const [importPath, setImportPath] = useState(workbook.importFilePath ?? "");
   const [goal, setGoal] = useState(workbook.dailyGoal?.toString() ?? "");
   const [appearanceIndex, setAppearanceIndex] = useState(0);
-  const [ttsIndex, setTtsIndex] = useState(() => Math.max(0, ttsOptions.findIndex((option) => option.id === selectedTtsProviderId)));
-  const [savedTtsProviderId, setSavedTtsProviderId] = useState(selectedTtsProviderId);
   const [ttsProviderId, setTtsProviderId] = useState(selectedTtsProviderId);
   const [tierColors, setTierColors] = useState(() => backend.getTierColorsEnabled());
   const [progress, setProgress] = useState(() => backend.getWorkbookProgressEnabled());
@@ -66,7 +64,8 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
   const tagDirty = JSON.stringify(types) !== JSON.stringify(initialTypes);
   const pathDirty = importPath !== (baseline.importFilePath ?? "");
   const goalDirty = goal !== (baseline.dailyGoal?.toString() ?? "");
-  const ttsDirty = ttsProviderId !== savedTtsProviderId;
+  const ttsDirty = ttsProviderId !== selectedTtsProviderId;
+  const selectedTtsOption = ttsOptions.find((option) => option.id === ttsProviderId);
   const dirty = attributeDirty || tagDirty || pathDirty || goalDirty || ttsDirty;
   const contentFocused = focus === "content" && mode === "edit" && !saving;
   useEffect(() => {
@@ -103,7 +102,7 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
         target = "Import";
         changes.importFilePath = importPath.trim() ? (await loadLabeledTextFile(importPath.trim())).path : null;
       }
-      if ((all && ttsDirty) || (!all && section === "TTS")) {
+      if (all && ttsDirty) {
         target = "TTS";
         changes.ttsProviderId = ttsProviderId;
       }
@@ -113,7 +112,6 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
       }
       const updated = backend.updateWorkbookSettingsSections(workbook.id, changes, confirmDataLoss);
       if (changes.ttsProviderId !== undefined) {
-        setSavedTtsProviderId(ttsProviderId);
         onTtsProviderSaved(ttsProviderId);
       }
       if (all) { onCancel(); return; }
@@ -152,7 +150,6 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
       else if (key.leftArrow || key.rightArrow) {
         setSectionIndex((value) => (value + (key.leftArrow ? SETTINGS_SECTIONS.length - 1 : 1)) % SETTINGS_SECTIONS.length);
         setAppearanceIndex(0);
-        setTtsIndex(Math.max(0, ttsOptions.findIndex((option) => option.id === ttsProviderId)));
         setMessage("");
       } else if (key.downArrow || key.return) setFocus("content");
       return;
@@ -161,10 +158,6 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
     if (key.escape) { leave(); return; }
     if (key.upArrow) {
       if (section === "Appearance" && appearanceIndex > 0) setAppearanceIndex((value) => value - 1);
-      else if (section === "TTS" && ttsIndex > 0) {
-        setTtsIndex((value) => value - 1);
-        setTtsProviderId(ttsOptions[ttsIndex - 1]?.id ?? ttsProviderId);
-      }
       else setFocus("sections");
       return;
     }
@@ -175,12 +168,10 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
         else setProgress(backend.setWorkbookProgressEnabled(!progress));
       }
     } else if (section === "TTS") {
-      if (key.downArrow) {
-        const next = Math.min(ttsOptions.length - 1, ttsIndex + 1);
-        setTtsIndex(next);
+      if ((input === " " || key.return) && ttsOptions.length > 1) {
+        const next = (ttsOptions.findIndex((option) => option.id === ttsProviderId) + 1) % ttsOptions.length;
         setTtsProviderId(ttsOptions[next]?.id ?? ttsProviderId);
       }
-      else if (key.return) void save(false);
     } else {
       if (key.ctrl && input === "u") { section === "Import" ? setImportPath("") : setGoal(""); setMessage(""); }
       else if (key.return) void save(false);
@@ -202,10 +193,8 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
     if (section === "Appearance") {
       navigationHints.push("↑↓ select", "Space toggles");
     }
+    if (section === "TTS") navigationHints.push("Space/Enter change");
     navigationHints.push("Esc leave");
-  }
-  if (section === "TTS" && focus === "content") {
-    navigationHints.unshift("up/down select", "Enter saves");
   }
 
   return <Box flexDirection="column" width={width}>
@@ -242,7 +231,7 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
       ) : null}
     {section === "Daily Goal" ? <Box flexDirection="column"><CaretInputLine prefix="  Daily goal (Words per day): " value={goal} onChange={(value) => { setGoal(value); setMessage(""); }} focus={contentFocused} width={width} inputKey="settings-goal" /></Box> : null}
     {section === "Appearance" ? <Box flexDirection="column">{[{ label: "Tier colors", enabled: tierColors }, { label: "Workbook homepage progress", enabled: progress }].map((option, index) => <Text key={option.label} wrap="truncate-end" color={contentFocused && index === appearanceIndex ? selectedColor : option.enabled ? "green" : auxiliary}>{`${contentFocused && index === appearanceIndex ? ">" : " "} [${option.enabled ? "●" : " "}] ${option.label}`}</Text>)}</Box> : null}
-    {section === "TTS" ? <Box flexDirection="column">{ttsOptions.map((option, index) => <Text key={option.id} wrap="truncate-end" color={contentFocused && index === ttsIndex ? selectedColor : option.available ? "white" : auxiliary}>{(contentFocused && index === ttsIndex ? ">" : " ") + " [" + (ttsProviderId === option.id ? "●" : " ") + "] " + option.label + (option.available ? "" : " (unavailable)")}</Text>)}</Box> : null}
+    {section === "TTS" ? <Text wrap="truncate-end" color={contentFocused ? selectedColor : "white"}>{`${contentFocused ? ">" : " "} model             ${selectedTtsOption?.settingsLabel ?? selectedTtsOption?.label ?? ttsProviderId}`}{selectedTtsOption?.available === false ? <Text color={auxiliary}> [unavailable]</Text> : null}</Text> : null}
     <Text>{" "}</Text><Text color={auxiliary} wrap="truncate-end">{navigationHints.join(" | ")}</Text>
     </Box>
   </Box>;
