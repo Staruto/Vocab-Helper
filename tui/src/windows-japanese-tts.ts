@@ -1,5 +1,5 @@
 import { spawn, type SpawnOptions } from "node:child_process";
-import type { TtsProvider, TtsRequest } from "./tts.js";
+import type { TtsProvider, TtsRequest, TtsSessionToken } from "./tts.js";
 
 /** The small child-process surface needed by the adapter and its tests. */
 export interface TtsProcess {
@@ -56,7 +56,7 @@ export class WindowsJapaneseTtsProvider implements TtsProvider {
 
   isAvailable(): boolean { return this.platform === "win32"; }
 
-  speak(request: TtsRequest): Promise<void> {
+  speak(request: TtsRequest, token?: TtsSessionToken): Promise<void> {
     if (!this.supports(request.languageCode)) {
       return Promise.reject(new Error(`Windows Japanese TTS does not support language ${request.languageCode}.`));
     }
@@ -78,6 +78,8 @@ export class WindowsJapaneseTtsProvider implements TtsProvider {
       };
       const active = { process: child, resolve: () => finish(resolve) };
       this.active = active;
+      const onAbort = (): void => { if (token?.signal.aborted) this.stop(); };
+      token?.signal.addEventListener("abort", onAbort, { once: true });
       child.once("error", (error) => finish(() => reject(this.startError(error))));
       child.once("close", (code, signal) => {
         if (code === 0) finish(resolve);

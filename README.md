@@ -18,7 +18,9 @@ A modern TypeScript TUI for vocabulary memorization.
 - Node 24 LTS or newer
 - npm
 
-Japanese audio uses Windows PowerShell and the Windows SAPI speech engine. It is available on Windows when an installed Japanese speech voice (`ja` or `ja-JP`) is present; audio controls appear only when the selected provider reports language support. Other platforms remain fully usable without audio.
+Japanese audio uses Windows PowerShell and the Windows SAPI speech engine by default. The catalog also includes local VOICEVOX and Azure Speech adapters. VOICEVOX reads `VOCAB_HELPER_VOICEVOX_ENDPOINT` and `VOCAB_HELPER_VOICEVOX_SPEAKER`; Azure reads `VOCAB_HELPER_AZURE_SPEECH_KEY`, `VOCAB_HELPER_AZURE_SPEECH_REGION`, and the optional `VOCAB_HELPER_AZURE_SPEECH_VOICE` (default `ja-JP-NanamiNeural`). Providers show as unavailable until their required configuration is present. Generated WAV audio is cached in the operating system cache directory and reused by provider, voice/model, language, text, and format. Other platforms remain fully usable without audio.
+
+VOICEVOX is a local engine: install and run the engine separately, and follow the license terms for the selected speaker/model. Azure Speech usage is subject to Microsoft's service terms and the selected voice's availability.
 
 ## Run
 
@@ -63,7 +65,7 @@ Open `/setting` to see **Settings  Attributes  Tags  Import  Appearance  TTS  Da
 
 Drafts stay available when switching sections. Esc leaves Settings, offering **Save changes**, **Discard changes**, or **Continue editing** for all pending settings together. Saving validates every pending section and commits them together; removals of populated attributes or assigned tags require typing `yes`. Import and Daily Goal also support Enter to save only that section and stay on the page. Appearance toggles save immediately and are retained when other drafts are discarded. During an add or rename edit, Esc cancels that edit first. `/tag` still opens the direct Tags editor.
 
-TTS shows one key:value row, such as `> model      disabled`. Down focuses the row and Up returns to the section tabs. Space or Enter cycles the staged provider in catalog order, wrapping at the end: `windows sapi` uses the default Windows engine and `disabled` turns audio off. Unavailable providers remain selectable and show the suffix `[unavailable]`. Future providers use their registered label unless they provide a short settings label. The choice stays staged across section changes; choose **Save changes** in the shared exit prompt to persist it and apply it to audio. **Discard changes** keeps the saved and active provider unchanged. The app-wide choice persists across restarts.
+TTS shows one key:value row, such as `> model      disabled`. Down focuses the row and Up returns to the section tabs. Space or Enter cycles the staged provider in catalog order, wrapping at the end: `windows sapi` uses the default Windows engine and `disabled` turns audio off. Providers with missing configuration remain listed with the suffix `[unavailable]`; built-in network adapters become carousel choices once configured. Future providers use their registered label unless they provide a short settings label. The choice stays staged across section changes; choose **Save changes** in the shared exit prompt to persist it and apply it to audio. **Discard changes** keeps the saved and active provider unchanged. The app-wide choice persists across restarts.
 
 ## Language preset attributes
 

@@ -169,7 +169,9 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
       }
     } else if (section === "TTS") {
       if ((input === " " || key.return) && ttsOptions.length > 1) {
-        const next = (ttsOptions.findIndex((option) => option.id === ttsProviderId) + 1) % ttsOptions.length;
+        const current = ttsOptions.findIndex((option) => option.id === ttsProviderId);
+        let next = (current + 1) % ttsOptions.length;
+        while (next !== current && ttsOptions[next]?.available === false && ttsOptions[next]?.cycleWhenUnavailable === false) next = (next + 1) % ttsOptions.length;
         setTtsProviderId(ttsOptions[next]?.id ?? ttsProviderId);
       }
     } else {
