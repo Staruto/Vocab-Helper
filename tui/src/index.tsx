@@ -22,6 +22,7 @@ import { createOrchestrationCapabilities } from "./orchestration-runner.js";
 import { createInitialState, update as updateOrchestration } from "./orchestration.js";
 import { createOrchestrationController, runTransitionEffects } from "./ink-orchestration.js";
 import { NullTtsProvider, TtsRouter, type TtsProvider } from "./tts.js";
+import { WindowsJapaneseTtsProvider } from "./windows-japanese-tts.js";
 import { ttsHint, ttsTargetForKey } from "./tts-target.js";
 
 type ImportPreviewFocus = "path" | "filters" | "records";
@@ -103,7 +104,7 @@ const COMMANDS: CommandSpec[] = [
 ];
 const backend = new VocabularyBackend();
 const orchestrationCapabilities = createOrchestrationCapabilities(backend);
-const tts = new TtsRouter([new NullTtsProvider()]);
+const tts = new TtsRouter([new WindowsJapaneseTtsProvider(), new NullTtsProvider()]);
 
 function writeToStdout(text: string): void {
   process.stdout?.write?.(text);

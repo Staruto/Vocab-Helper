@@ -18,6 +18,8 @@ A modern TypeScript TUI for vocabulary memorization.
 - Node 24 LTS or newer
 - npm
 
+Japanese audio uses Windows PowerShell and the Windows SAPI speech engine. It is available on Windows when an installed Japanese speech voice (`ja` or `ja-JP`) is present; audio controls appear only when that provider reports support. Other platforms remain fully usable without audio.
+
 ## Run
 
 ```powershell
