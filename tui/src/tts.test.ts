@@ -3,6 +3,7 @@ import test from "node:test";
 import { NullTtsProvider, RecordingTtsProvider, TtsRouter } from "./tts.js";
 import { ttsHint, ttsTargetForKey } from "./tts-target.js";
 import type { EntryRow, WorkbookRow } from "./db.js";
+import { createTtsProviderCatalog } from "./tts-catalog.js";
 
 const workbook = {
   vocabularyLanguageCode: "JP",
@@ -59,6 +60,65 @@ test("unavailable registered providers remain listed but do not support language
   const router = new TtsRouter([{ id: "host", label: "Host", provider, available: false }, { id: "null", label: "Disabled", provider: new NullTtsProvider() }], "host");
   assert.deepEqual(router.getProviderOptions(), [{ id: "host", label: "Host", available: false }, { id: "null", label: "Disabled", available: true }]);
   assert.equal(router.supports("JP"), false);
+});
+
+test("unavailable selections fall back to Disabled and cannot replace the active provider", () => {
+  const unavailable = new RecordingTtsProvider(["JP"]);
+  const available = new RecordingTtsProvider(["JP"]);
+  const router = new TtsRouter([
+    { id: "unavailable", label: "Unavailable", provider: unavailable, available: false },
+    { id: "null", label: "Disabled", provider: new NullTtsProvider() },
+    { id: "available", label: "Available", provider: available, available: true },
+  ], "unavailable");
+  assert.equal(router.selectedProviderId, "null");
+  assert.equal(router.setSelectedProviderId("unavailable"), "null");
+  assert.equal(router.selectedProviderId, "null");
+  assert.equal(router.setSelectedProviderId("available"), "available");
+  assert.equal(router.setSelectedProviderId("unavailable"), "available");
+});
+
+test("provider options expose model hosting metadata", () => {
+  const router = new TtsRouter([
+    { id: "local", label: "Local", modelName: "Local model", hosting: "local", provider: new RecordingTtsProvider(["JP"]) },
+    { id: "cloud", label: "Cloud", modelName: "Cloud model", hosting: "cloud", provider: new RecordingTtsProvider(["JP"]) },
+  ]);
+  assert.deepEqual(router.getProviderOptions(), [
+    { id: "local", label: "Local", modelName: "Local model", hosting: "local", available: true },
+    { id: "cloud", label: "Cloud", modelName: "Cloud model", hosting: "cloud", available: true },
+  ]);
+});
+
+test("the application catalog lists every engine and its hosting", () => {
+  assert.deepEqual(createTtsProviderCatalog().map(({ id, modelName, hosting }) => ({ id, modelName, hosting })), [
+    { id: "windows-sapi-ja", modelName: "Windows SAPI", hosting: "local" },
+    { id: "null", modelName: "Disabled", hosting: undefined },
+    { id: "voicevox-ja", modelName: "VOICEVOX", hosting: "local" },
+    { id: "azure-speech-ja", modelName: "Azure Speech", hosting: "cloud" },
+  ]);
+});
+
+test("fallback uses the first available provider when Disabled is unavailable", () => {
+  const router = new TtsRouter([
+    { id: "null", label: "Disabled", provider: new NullTtsProvider(), available: false },
+    { id: "unavailable", label: "Unavailable", provider: new RecordingTtsProvider(["JP"]), available: false },
+    { id: "available", label: "Available", provider: new RecordingTtsProvider(["JP"]) },
+  ], "unavailable");
+  assert.equal(router.selectedProviderId, "available");
+});
+
+test("an engine that becomes unavailable stops and falls back to Disabled", async () => {
+  let ready = true;
+  const provider = new RecordingTtsProvider(["JP"]);
+  const router = new TtsRouter([
+    { id: "engine", label: "Engine", provider: Object.assign(provider, { isAvailable: () => ready }) },
+    { id: "null", label: "Disabled", provider: new NullTtsProvider() },
+  ], "engine");
+  await router.speak({ languageCode: "JP", text: "hello" });
+  ready = false;
+  assert.equal(router.selectedProviderId, "null");
+  assert.equal(provider.stopCount, 1);
+  assert.equal(router.supports("JP"), false);
+  await assert.rejects(router.speak({ languageCode: "JP", text: "hello" }), /No TTS provider supports/);
 });
 
 test("audio hint is gated by provider support", () => {

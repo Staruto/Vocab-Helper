@@ -41,21 +41,24 @@ export type TtsRouterOptions = {
 export type TtsProviderRegistration = {
   id: string;
   label: string;
+  /** Stable model name shown in the Settings catalog. */
+  modelName?: string;
+  /** Where the synthesis engine runs. Omit for the Disabled row. */
+  hosting?: "local" | "cloud";
   /** Short value displayed in Settings; defaults to the registered label. */
   settingsLabel?: string;
   provider: TtsProvider;
   /** Explicit host availability overrides the provider capability when supplied. */
   available?: boolean;
-  /** Whether the settings carousel should stop on this option while unavailable. */
-  cycleWhenUnavailable?: boolean;
 };
 
 export type TtsProviderOption = {
   id: string;
   label: string;
+  modelName?: string;
+  hosting?: "local" | "cloud";
   settingsLabel?: string;
   available: boolean;
-  cycleWhenUnavailable?: boolean;
 };
 
 export class TtsRouter implements TtsProvider {
@@ -79,7 +82,7 @@ export class TtsRouter implements TtsProvider {
       return { id: `provider-${index}`, label: `Provider ${index + 1}`, provider: item };
     });
     this.legacyRouting = !registered;
-    this.nullId = this.registrations.find((item) => item.id === "null")?.id ?? this.registrations[0]?.id ?? "null";
+    this.nullId = "null";
     this.selectedId = this.resolveSelectedId(selectedId);
     this.cache = configuredOptions.cache ?? new TtsCache();
     this.audioPlayer = configuredOptions.audioPlayer ?? new WindowsWavAudioPlayer();
@@ -87,25 +90,34 @@ export class TtsRouter implements TtsProvider {
   }
 
   private resolveSelectedId(id: string | undefined): string {
-    if (id && this.registrations.some((item) => item.id === id)) return id;
-    return this.registrations.some((item) => item.id === this.nullId) ? this.nullId : (this.registrations[0]?.id ?? this.nullId);
+    const requested = id ? this.registrations.find((item) => item.id === id) : undefined;
+    if (requested && this.availabilityFor(requested)) return requested.id;
+    const disabled = this.registrations.find((item) => item.id === this.nullId);
+    if (disabled && this.availabilityFor(disabled)) return disabled.id;
+    return this.registrations.find((item) => this.availabilityFor(item))?.id ?? this.nullId;
   }
 
   private selectedRegistration(): TtsProviderRegistration | undefined {
-    return this.registrations.find((item) => item.id === this.selectedId);
+    const id = this.selectedProviderId;
+    return this.registrations.find((item) => item.id === id);
   }
 
   private availabilityFor(registration: TtsProviderRegistration): boolean {
     return registration.available ?? registration.provider.isAvailable?.() ?? true;
   }
 
-  get selectedProviderId(): string { return this.selectedId; }
-  getProviderId(): string { return this.selectedId; }
+  get selectedProviderId(): string {
+    const next = this.resolveSelectedId(this.selectedId);
+    if (next !== this.selectedId) { this.stop(); this.selectedId = next; }
+    return this.selectedId;
+  }
+  getProviderId(): string { return this.selectedProviderId; }
   getProviderOptions(): TtsProviderOption[] {
     return this.registrations.map((registration) => ({
       id: registration.id, label: registration.label,
+      ...(registration.modelName === undefined ? {} : { modelName: registration.modelName }),
+      ...(registration.hosting === undefined ? {} : { hosting: registration.hosting }),
       ...(registration.settingsLabel === undefined ? {} : { settingsLabel: registration.settingsLabel }),
-      ...(registration.cycleWhenUnavailable === undefined ? {} : { cycleWhenUnavailable: registration.cycleWhenUnavailable }),
       available: this.availabilityFor(registration),
     }));
   }
@@ -113,6 +125,8 @@ export class TtsRouter implements TtsProvider {
   getProviderRegistrations(): readonly TtsProviderRegistration[] { return this.registrations; }
 
   setSelectedProviderId(id: string): string {
+    const requested = this.registrations.find((item) => item.id === id);
+    if (requested && !this.availabilityFor(requested)) return this.selectedProviderId;
     const next = this.resolveSelectedId(id);
     if (next !== this.selectedId) this.stop();
     this.selectedId = next;
@@ -127,6 +141,8 @@ export class TtsRouter implements TtsProvider {
   }
 
   async speak(request: TtsRequest): Promise<void> {
+    // Resolve readiness before creating the generation that will play audio.
+    if (!this.legacyRouting) void this.selectedProviderId;
     const session = this.beginSession();
     const registration = this.legacyRouting
       ? this.registrations.find((candidate) => this.availabilityFor(candidate) && candidate.provider.supports(request.languageCode))

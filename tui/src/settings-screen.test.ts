@@ -19,7 +19,7 @@ test("settings row shows all sections whenever their labels fit", () => {
     assert.ok(settingsTabWindow(40, selected).includes(selected));
   }
 });
-async function app(width: number, ttsOptions?: readonly TtsProviderOption[]) {
+async function app(width: number, ttsOptions?: readonly TtsProviderOption[], unavailableOnSave = false) {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-settings-screen-"));
   const path = join(directory, "vocab.db");
   const file = join(directory, "words.txt");
@@ -45,6 +45,7 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[]) {
       const { TtsRouter, RecordingTtsProvider } = await import(${JSON.stringify(new URL("./tts.ts", import.meta.url).href)});
       const backend = new VocabularyBackend();
       const router = new TtsRouter(${JSON.stringify(ttsOptions)}.map(option => ({ ...option, provider: new RecordingTtsProvider(["JP"]) })), backend.getTtsProviderId());
+      let availabilityChecks = 0;
       function App() {
         const [open, setOpen] = useState(true);
         const [active, setActive] = useState(router.selectedProviderId);
@@ -53,6 +54,10 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[]) {
           open ? React.createElement(SettingsScreen, {
             workbook: backend.getWorkbook(${workbook.id}), backend,
             ttsOptions: router.getProviderOptions(), selectedTtsProviderId: active,
+            getTtsProviderOptions: () => {
+              availabilityChecks++;
+              return router.getProviderOptions().map(option => (${unavailableOnSave} && availabilityChecks > 1 && option.id === "null") ? { ...option, available: false } : option);
+            },
             onTtsProviderSaved: id => setActive(router.setSelectedProviderId(id)),
             onCancel: () => setOpen(false), onQuit: () => process.exit(0),
             renderAttributes: () => React.createElement(Text, null, "Attributes"),
@@ -168,8 +173,8 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     selectedTab(await a.press(left), "Import", false);
     await a.press("\x15"); await a.press(a.file);
     await a.press("\r", /Saved\./); // Enter saves just Import, staying in place.
-    await a.press(up, /←\/→ sections/); await a.press(right, /Tier colors/); await a.press(right, /model\s+windows sapi/);
-    await a.press(down, /> model/); await a.press(" ", /> model\s+disabled/);
+    await a.press(up, /←\/→ sections/); await a.press(right, /Tier colors/); await a.press(right, /Windows SAPI/);
+    await a.press(down, /> Windows SAPI/); await a.press(down, /> Disabled/); await a.press("\r"); await a.press(up, /> Windows SAPI/);
     assert.equal(a.read((r) => r.getTtsProviderId()), "windows-sapi-ja");
     await a.press(up, /←\/→ sections/); await a.press(right, /Words per day/);
     assert.match(plain(await a.press(down)), /Daily goal \(Words per day\): 23/);
@@ -217,82 +222,78 @@ test("narrow settings retain the selected tab and discard drafts without reverti
   } finally { await a.close(); }
 });
 
-test("TTS uses one staged model row with Space/Enter cycling and shared save/discard", { timeout: 30_000 }, async () => {
-  const a = await app(80);
+const testTtsOptions: readonly TtsProviderOption[] = [
+  { id: "host", label: "Host provider", modelName: "Host model", hosting: "local", available: true },
+  { id: "unavailable", label: "Future engine", modelName: "Future engine", hosting: "cloud", available: false },
+  { id: "null", label: "Disabled (NullTTS)", modelName: "Disabled", available: true },
+];
+
+async function openTts(a: Awaited<ReturnType<typeof app>>): Promise<string> {
+  await a.open();
+  await a.press(right); await a.press(right); await a.press(right);
+  return a.press(right, /Settings.*TTS/);
+}
+
+function modelRow(rendered: string, name: string): string {
+  const row = rendered.split("\n").find((line) => plain(line).includes(name) && plain(line).includes("available"));
+  assert.ok(row, `Missing model row ${name}`);
+  return row;
+}
+
+test("TTS catalog shows metadata, inverse focus, and unavailable rows in auxiliary color", { timeout: 30_000 }, async () => {
+  const a = await app(80, testTtsOptions);
   try {
-    await a.open();
-    await a.press(right); await a.press(right); await a.press(right);
-    let rendered = await a.press(right, /Settings.*TTS/);
-    assert.match(plain(rendered), /  model\s+windows sapi/);
-    assert.doesNotMatch(plain(rendered), /> model|Disabled \(NullTTS\)/);
-    rendered = await a.press(down, /> model\s+windows sapi/);
-    assert.match(plain(rendered), /Space\/Enter change \| Esc leave/);
-    assert.doesNotMatch(plain(rendered), /Enter saves|up\/down select/);
-    assert.match(plain(await a.press(down)), /> model\s+windows sapi/);
-    rendered = await a.press(" ", /> model\s+disabled/);
-    assert.doesNotMatch(plain(rendered), /\[unavailable\]/);
-    assert.equal(a.read((r) => r.getTtsProviderId()), "windows-sapi-ja");
-    await a.press("\r", /> model\s+windows sapi/); // Enter wraps without saving.
-    await a.press("\r", /> model\s+disabled/);
-    assert.equal(a.read((r) => r.getTtsProviderId()), "windows-sapi-ja");
-    rendered = await a.press(up, /←\/→ sections/);
-    selectedTab(rendered, "TTS", true);
-    assert.match(plain(rendered), /  model\s+disabled/);
-    await a.press(esc, /Unsaved settings changes/);
-    await a.press(esc, /model\s+disabled/); // Continue editing preserves the draft.
-    await a.press(esc, /Unsaved settings changes/);
-    await a.press("\r", /Page 1\/1/);
-    assert.equal(a.read((r) => r.getTtsProviderId()), "null");
-    await a.press("/setting"); await a.press("\r", /Settings.*Attributes/);
-    await a.press(right); await a.press(right); await a.press(right); await a.press(right, /Settings.*TTS/);
-    await a.press(down, /> model\s+disabled/);
-    await a.press(" ", /> model\s+windows sapi/); // Space wraps too.
-    assert.equal(a.read((r) => r.getTtsProviderId()), "null");
-    await a.press(esc, /Unsaved settings changes/);
-    await a.press(down); await a.press("\r", /Page 1\/1/);
-    assert.equal(a.read((r) => r.getTtsProviderId()), "null");
-    await a.press("/setting"); await a.press("\r", /Settings.*Attributes/);
-    await a.press(right); await a.press(right); await a.press(right); await a.press(right, /model\s+disabled/);
+    let rendered = await openTts(a);
+    assert.match(plain(rendered), /Host model\s+available\s+local/);
+    assert.match(plain(rendered), /Future engine\s+unavailable\s+cloud/);
+    assert.match(plain(rendered), /Disabled\s+available\s+?/);
+    rendered = await a.press(down, /> Host model/);
+    assert.match(modelRow(rendered, "Host model"), /\x1b\[7m/);
+    assert.match(plain(rendered), /Enter use/);
+    rendered = await a.press(down, /> Future engine/);
+    const row = modelRow(rendered, "Future engine");
+    assert.match(row, /\x1b\[7m/);
+    assert.match(row, /\x1b\[38;2;138;138;138m/);
+    await a.press("\r", /Future engine is unavailable/);
+    assert.equal(a.read((r) => r.getTtsProviderId()), "host");
+    rendered = await a.press(esc, /Settings closed/);
+    assert.doesNotMatch(plain(rendered), /Unsaved settings changes/);
+    assert.match(plain(rendered), /Active TTS: host/);
   } finally { await a.close(); }
 });
 
-const testTtsOptions: readonly TtsProviderOption[] = [
-  { id: "host", label: "Host provider", settingsLabel: "host", available: true },
-  { id: "unavailable", label: "Future engine", available: false },
-  { id: "null", label: "Disabled (NullTTS)", settingsLabel: "disabled", available: true },
-];
-
-test("TTS can stage unavailable and future providers and applies the router only on shared Save", { timeout: 30_000 }, async () => {
+test("TTS stages an available model and applies it only through shared Save", { timeout: 30_000 }, async () => {
   const a = await app(80, testTtsOptions);
   try {
-    await a.open();
-    await a.press(right); await a.press(right); await a.press(right); await a.press(right);
-    await a.press(down, /> model\s+host/);
-    const rendered = await a.press(" ", /> model\s+Future engine \[unavailable\]/);
-    const row = rendered.split("\n").find((line) => plain(line).includes("> model"))!;
-    assert.match(row, /\x1b\[38;2;197;168;255m/);
-    assert.match(row, /\x1b\[38;2;138;138;138m[^\n]*\[unavailable\]/);
-    assert.match(plain(rendered), /Active TTS: host/);
+    await openTts(a);
+    await a.press(down, /> Host model/);
+    await a.press(down, /> Future engine/);
+    await a.press(down, /> Disabled/);
+    assert.match(plain(await a.press(down)), /> Disabled/); // No wrapping.
+    let rendered = await a.press("\r", /Using model: Disabled/);
     assert.equal(a.read((r) => r.getTtsProviderId()), "host");
-    await a.press("\r", /> model\s+disabled/); // Catalog order includes unavailable providers.
-    await a.press(" ", /> model\s+host/);
-    await a.press("\r", /> model\s+Future engine \[unavailable\]/);
-    await a.press(up); await a.press(right, /Words per day/); await a.press(down);
+    assert.match(plain(rendered), /Active TTS: host/);
+    await a.press(up); await a.press(up); await a.press(up, /sections/);
+    await a.press(right, /Words per day/); await a.press(down);
     await a.press("7", /Words per day\): 7/);
     await a.press(esc, /Unsaved settings changes/);
-    a.read((r) => { assert.equal(r.getTtsProviderId(), "host"); assert.equal(r.getWorkbook(a.workbook.id)?.dailyGoal, null); });
-    const saved = await a.press("\r", /Settings closed/);
-    assert.match(plain(saved), /Active TTS: unavailable/);
-    a.read((r) => { assert.equal(r.getTtsProviderId(), "unavailable"); assert.equal(r.getWorkbook(a.workbook.id)?.dailyGoal, 7); });
+    await a.press(esc, /Words per day/); // Continue preserves the draft.
+    await a.press(esc, /Unsaved settings changes/);
+    rendered = await a.press("\r", /Settings closed/);
+    assert.match(plain(rendered), /Active TTS: null/);
+    a.read((r) => {
+      assert.equal(r.getTtsProviderId(), "null");
+      assert.equal(r.getWorkbook(a.workbook.id)?.dailyGoal, 7);
+    });
   } finally { await a.close(); }
 });
 
 test("discarding a TTS draft preserves the database and active router", { timeout: 30_000 }, async () => {
   const a = await app(80, testTtsOptions);
   try {
-    await a.open();
-    await a.press(right); await a.press(right); await a.press(right); await a.press(right);
-    await a.press(down); await a.press("\r", /> model\s+Future engine \[unavailable\]/);
+    await openTts(a);
+    await a.press(down); await a.press(down); await a.press(down, /> Disabled/);
+    await a.press("\r", /Using model: Disabled/);
     await a.press(esc, /Unsaved settings changes/);
     await a.press(down);
     const discarded = await a.press("\r", /Settings closed/);
@@ -301,17 +302,35 @@ test("discarding a TTS draft preserves the database and active router", { timeou
   } finally { await a.close(); }
 });
 
-test("Space and Enter leave a single TTS option unchanged", { timeout: 30_000 }, async () => {
-  const a = await app(80, [testTtsOptions[0]]);
+test("shared Save rejects a staged model that has become unavailable without writing other changes", { timeout: 30_000 }, async () => {
+  const a = await app(80, testTtsOptions, true);
   try {
-    await a.open();
-    await a.press(right); await a.press(right); await a.press(right); await a.press(right);
-    await a.press(down, /> model\s+host/);
-    assert.match(plain(await a.press(" ")), /> model\s+host/);
-    assert.match(plain(await a.press("\r")), /> model\s+host/);
+    await openTts(a);
+    await a.press(down); await a.press(down); await a.press(down, /> Disabled/);
+    await a.press("\r", /Using model: Disabled/);
+    await a.press(up); await a.press(up); await a.press(up, /sections/);
+    await a.press(right, /Words per day/); await a.press(down);
+    await a.press("8", /Words per day\): 8/);
+    await a.press(esc, /Unsaved settings changes/);
+    const rendered = await a.press("\r", /Disabled is unavailable/);
+    assert.match(plain(rendered), /Active TTS: host/);
+    a.read((r) => {
+      assert.equal(r.getTtsProviderId(), "host");
+      assert.equal(r.getWorkbook(a.workbook.id)?.dailyGoal, null);
+    });
+  } finally { await a.close(); }
+});
+
+test("Enter on the current model leaves settings clean and Up returns to tabs", { timeout: 30_000 }, async () => {
+  const a = await app(40, [testTtsOptions[0]]);
+  try {
+    await openTts(a);
+    await a.press(down, /> Host model/);
+    assert.match(plain(await a.press(down)), /> Host model/);
+    await a.press("\r");
+    selectedTab(await a.press(up, /sections/), "TTS", true);
     const rendered = await a.press(esc, /Settings closed/);
     assert.doesNotMatch(plain(rendered), /Unsaved settings changes/);
-    assert.match(plain(rendered), /Active TTS: host/);
     assert.equal(a.read((r) => r.getTtsProviderId()), "host");
   } finally { await a.close(); }
 });

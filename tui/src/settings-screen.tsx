@@ -23,6 +23,7 @@ export type TagDraftControls = { types: TagTypeDraft[]; setTypes: React.Dispatch
 type Props = {
   workbook: WorkbookRow; backend: VocabularyBackend; onCancel: () => void; onQuit: () => void;
   ttsOptions: readonly TtsProviderOption[]; selectedTtsProviderId: string; onTtsProviderSaved: (providerId: string) => void;
+  getTtsProviderOptions?: () => readonly TtsProviderOption[];
   renderAttributes: (panel: SettingsPanelControls, draft: AttributeDraftControls, leave: () => void) => JSX.Element;
   renderTags: (panel: SettingsPanelControls, draft: TagDraftControls, leave: () => void) => JSX.Element;
 };
@@ -34,7 +35,7 @@ function padLine(text: string, width: number): string {
   return `${clipped}${" ".repeat(Math.max(0, width - displayWidth(clipped)))}`;
 }
 
-export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProviderId, onTtsProviderSaved, onCancel, onQuit, renderAttributes, renderTags }: Props): JSX.Element {
+export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProviderId, onTtsProviderSaved, getTtsProviderOptions, onCancel, onQuit, renderAttributes, renderTags }: Props): JSX.Element {
   const { stdout } = useStdout();
   const [width, setWidth] = useState(stdout?.columns ?? 80);
   const [sectionIndex, setSectionIndex] = useState(0);
@@ -58,6 +59,7 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
   const [goal, setGoal] = useState(workbook.dailyGoal?.toString() ?? "");
   const [appearanceIndex, setAppearanceIndex] = useState(0);
   const [ttsProviderId, setTtsProviderId] = useState(selectedTtsProviderId);
+  const [ttsFocusIndex, setTtsFocusIndex] = useState(() => Math.max(0, ttsOptions.findIndex((option) => option.id === selectedTtsProviderId)));
   const [tierColors, setTierColors] = useState(() => backend.getTierColorsEnabled());
   const [progress, setProgress] = useState(() => backend.getWorkbookProgressEnabled());
   const attributeDirty = vocabularyLabel !== workbook.vocabularyLabel || JSON.stringify(fields) !== JSON.stringify(initialFields);
@@ -104,6 +106,8 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
       }
       if (all && ttsDirty) {
         target = "TTS";
+        const option = (getTtsProviderOptions?.() ?? ttsOptions).find((item) => item.id === ttsProviderId);
+        if (!option?.available) throw new Error(`${option?.modelName ?? option?.label ?? ttsProviderId} is unavailable.`);
         changes.ttsProviderId = ttsProviderId;
       }
       if (currentRequest !== request.current) return;
@@ -158,6 +162,7 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
     if (key.escape) { leave(); return; }
     if (key.upArrow) {
       if (section === "Appearance" && appearanceIndex > 0) setAppearanceIndex((value) => value - 1);
+      else if (section === "TTS" && ttsFocusIndex > 0) { setTtsFocusIndex((value) => value - 1); setMessage(""); }
       else setFocus("sections");
       return;
     }
@@ -168,11 +173,13 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
         else setProgress(backend.setWorkbookProgressEnabled(!progress));
       }
     } else if (section === "TTS") {
-      if ((input === " " || key.return) && ttsOptions.length > 1) {
-        const current = ttsOptions.findIndex((option) => option.id === ttsProviderId);
-        let next = (current + 1) % ttsOptions.length;
-        while (next !== current && ttsOptions[next]?.available === false && ttsOptions[next]?.cycleWhenUnavailable === false) next = (next + 1) % ttsOptions.length;
-        setTtsProviderId(ttsOptions[next]?.id ?? ttsProviderId);
+      if (key.downArrow) { setTtsFocusIndex((value) => Math.min(Math.max(0, ttsOptions.length - 1), value + 1)); setMessage(""); }
+      else if (key.return) {
+        const option = ttsOptions[ttsFocusIndex];
+        if (!option) return;
+        const current = (getTtsProviderOptions?.() ?? ttsOptions).find((item) => item.id === option.id);
+        if (!current?.available) setMessage(`${option.modelName ?? option.label} is unavailable.`);
+        else { setTtsProviderId(option.id); setMessage(""); }
       }
     } else {
       if (key.ctrl && input === "u") { section === "Import" ? setImportPath("") : setGoal(""); setMessage(""); }
@@ -181,6 +188,7 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
   });
   const panel: SettingsPanelControls = { focused: contentFocused, onTop: () => setFocus("sections"), setNavigationHint: setPanelNavigationHint };
   const tabs = settingsTabWindow(width, sectionIndex);
+  const ttsNameWidth = Math.max(1, width - 22);
 
   const navigationHints: string[] = [];
   if (focus === "sections") {
@@ -195,7 +203,7 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
     if (section === "Appearance") {
       navigationHints.push("↑↓ select", "Space toggles");
     }
-    if (section === "TTS") navigationHints.push("Space/Enter change");
+    if (section === "TTS") navigationHints.push("↑↓ select", "Enter use");
     navigationHints.push("Esc leave");
   }
 
@@ -233,7 +241,19 @@ export function SettingsScreen({ workbook, backend, ttsOptions, selectedTtsProvi
       ) : null}
     {section === "Daily Goal" ? <Box flexDirection="column"><CaretInputLine prefix="  Daily goal (Words per day): " value={goal} onChange={(value) => { setGoal(value); setMessage(""); }} focus={contentFocused} width={width} inputKey="settings-goal" /></Box> : null}
     {section === "Appearance" ? <Box flexDirection="column">{[{ label: "Tier colors", enabled: tierColors }, { label: "Workbook homepage progress", enabled: progress }].map((option, index) => <Text key={option.label} wrap="truncate-end" color={contentFocused && index === appearanceIndex ? selectedColor : option.enabled ? "green" : auxiliary}>{`${contentFocused && index === appearanceIndex ? ">" : " "} [${option.enabled ? "●" : " "}] ${option.label}`}</Text>)}</Box> : null}
-    {section === "TTS" ? <Text wrap="truncate-end" color={contentFocused ? selectedColor : "white"}>{`${contentFocused ? ">" : " "} model             ${selectedTtsOption?.settingsLabel ?? selectedTtsOption?.label ?? ttsProviderId}`}{selectedTtsOption?.available === false ? <Text color={auxiliary}> [unavailable]</Text> : null}</Text> : null}
+    {section === "TTS" ? <Box flexDirection="column">
+      <Text wrap="truncate-end">{`Using model: ${selectedTtsOption?.modelName ?? selectedTtsOption?.label ?? ttsProviderId}${ttsDirty ? " (pending save)" : ""}`}</Text>
+      <Text color={auxiliary} wrap="truncate-end">{`  ${padLine("Model", ttsNameWidth)} ${padLine("Status", 11)} Hosting`}</Text>
+      {ttsOptions.map((option, index) => {
+        const unavailable = option.available === false;
+        const focused = contentFocused && index === ttsFocusIndex;
+        const modelName = option.modelName ?? option.label;
+        const hosting = option.hosting ?? "—";
+        return <Text key={option.id} wrap="truncate-end" inverse={focused} color={unavailable ? auxiliary : focused ? selectedColor : "white"}>
+          {padLine(`${focused ? ">" : " "} ${padLine(modelName, ttsNameWidth)} ${padLine(unavailable ? "unavailable" : "available", 11)} ${hosting}`, width)}
+        </Text>;
+      })}
+    </Box> : null}
     <Text>{" "}</Text><Text color={auxiliary} wrap="truncate-end">{navigationHints.join(" | ")}</Text>
     </Box>
   </Box>;
