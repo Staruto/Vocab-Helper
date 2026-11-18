@@ -31,12 +31,13 @@ export type WorkbookUpdateImpact = { populatedFields: Array<{ key: string; label
 export type MeaningPromotionImpact = { emptyEntryCount: number };
 export type WorkbookAttributesDraft = { vocabularyLabel: string; fields: MetadataAttribute[] };
 export type WorkbookTagsDraft = { types: TagTypeDraft[] };
+export type TtsSettings = { enabled: boolean; providerId: string };
 export type WorkbookSettingsChanges = {
   attributes?: WorkbookAttributesDraft;
   tags?: WorkbookTagsDraft;
   importFilePath?: string | null;
   dailyGoal?: number | null;
-  ttsProviderId?: string;
+  tts?: TtsSettings;
 };
 export type TagUpdateImpact = { removals: Array<{ typeName: string; tagName: string | null; tagCount: number; assignmentCount: number; entryCount: number }> };
 export type WorkbookRow = {
@@ -252,13 +253,10 @@ export class VocabularyRepository {
     this.db.prepare("UPDATE app_settings SET tier_colors_enabled = ? WHERE singleton_id = 1").run(enabled ? 1 : 0);
     return enabled;
   }
-  getTtsProviderId(): string {
-    return String((this.db.prepare("SELECT tts_provider_id FROM app_settings WHERE singleton_id = 1").get() as { tts_provider_id: string }).tts_provider_id);
-  }
-  setTtsProviderId(providerId: string): string {
-    const id = trimRequired(providerId, "TTS provider ID");
-    this.db.prepare("UPDATE app_settings SET tts_provider_id = ? WHERE singleton_id = 1").run(id);
-    return id;
+  getTtsSettings(): TtsSettings {
+    const row = this.db.prepare("SELECT tts_enabled, tts_provider_id FROM app_settings WHERE singleton_id = 1")
+      .get() as { tts_enabled: number; tts_provider_id: string };
+    return { enabled: row.tts_enabled === 1, providerId: row.tts_provider_id };
   }
   setWorkbookImportFilePath(workbookId: number, path: string | null): WorkbookRow {
     this.requireWorkbook(workbookId);
@@ -286,7 +284,8 @@ export class VocabularyRepository {
 
   updateWorkbookSettingsSections(workbookId: number, changes: WorkbookSettingsChanges, confirmDataLoss = false): WorkbookRow {
     this.requireWorkbook(workbookId);
-    const ttsProviderId = changes.ttsProviderId === undefined ? undefined : trimRequired(changes.ttsProviderId, "TTS provider ID");
+    const tts = changes.tts && { ...changes.tts, providerId: trimRequired(changes.tts.providerId, "TTS provider ID") };
+    if (tts?.providerId === "null") throw new ValidationError("TTS provider ID must identify an engine.");
     if (changes.dailyGoal !== undefined && changes.dailyGoal !== null && (!Number.isSafeInteger(changes.dailyGoal) || changes.dailyGoal <= 0)) {
       throw new ValidationError("Daily goal must be a positive whole number, or empty for no goal.");
     }
@@ -295,7 +294,10 @@ export class VocabularyRepository {
       if (changes.tags) this.writeUpdateWorkbookTags(workbookId, changes.tags, confirmDataLoss);
       if (changes.importFilePath !== undefined) this.setWorkbookImportFilePath(workbookId, changes.importFilePath);
       if (changes.dailyGoal !== undefined) this.writeSetWorkbookDailyGoal(workbookId, changes.dailyGoal);
-      if (ttsProviderId !== undefined) this.db.prepare("UPDATE app_settings SET tts_provider_id = ? WHERE singleton_id = 1").run(ttsProviderId);
+      if (tts) {
+        this.db.prepare("UPDATE app_settings SET tts_enabled = ?, tts_provider_id = ? WHERE singleton_id = 1")
+          .run(tts.enabled ? 1 : 0, tts.providerId);
+      }
     });
     return this.requireWorkbook(workbookId);
   }

@@ -22,7 +22,7 @@ import { createOrchestrationCapabilities } from "./orchestration-runner.js";
 import { createInitialState, update as updateOrchestration } from "./orchestration.js";
 import { createOrchestrationController, runTransitionEffects } from "./ink-orchestration.js";
 import { TtsRouter, type TtsProvider } from "./tts.js";
-import { createTtsProviderCatalog } from "./tts-catalog.js";
+import { createTtsProviderCatalog, NULL_TTS_PROVIDER_ID } from "./tts-catalog.js";
 import { ttsHint, ttsTargetForKey } from "./tts-target.js";
 
 type ImportPreviewFocus = "path" | "filters" | "records";
@@ -104,7 +104,8 @@ const COMMANDS: CommandSpec[] = [
 ];
 const backend = new VocabularyBackend();
 const orchestrationCapabilities = createOrchestrationCapabilities(backend);
-const tts = new TtsRouter(createTtsProviderCatalog(), backend.getTtsProviderId());
+const initialTtsSettings = backend.getTtsSettings();
+const tts = new TtsRouter(createTtsProviderCatalog(), initialTtsSettings.enabled ? initialTtsSettings.providerId : NULL_TTS_PROVIDER_ID);
 
 function writeToStdout(text: string): void {
   process.stdout?.write?.(text);
@@ -2029,7 +2030,8 @@ function App(): JSX.Element {
   if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} count={screen.count} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} onDone={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} />;
 
   if (screen.kind === "settings") return <SettingsScreen workbook={screen.workbook} backend={backend} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
-    ttsOptions={tts.getProviderOptions()} getTtsProviderOptions={() => tts.getProviderOptions()} selectedTtsProviderId={tts.selectedProviderId} onTtsProviderSaved={(providerId) => { tts.setSelectedProviderId(providerId); }}
+    ttsOptions={tts.getProviderOptions()} getTtsProviderOptions={() => tts.getProviderOptions()} savedTtsSettings={backend.getTtsSettings()}
+    onTtsSettingsSaved={({ enabled, providerId }) => { tts.setSelectedProviderId(enabled ? providerId : NULL_TTS_PROVIDER_ID); }}
     renderAttributes={(panel, draft, leave) => <MetadataSettingsScreen panel={panel} draft={draft} onCancel={leave} />}
     renderTags={(panel, draft, leave) => <TagSettingsScreen workbook={screen.workbook} panel={panel} draft={draft} onSave={() => {}} onCancel={leave} onQuit={quit} />} />;
   if (screen.kind === "tags") return <TagSettingsScreen workbook={screen.workbook} onSave={(draft, confirmDataLoss) => { backend.updateWorkbookTags(screen.workbook.id, draft, confirmDataLoss); setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) }); }} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;

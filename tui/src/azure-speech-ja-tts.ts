@@ -28,6 +28,7 @@ export class AzureSpeechJapaneseTtsProvider implements TtsProvider, TtsSynthesis
 
   supports(languageCode: string): boolean { return /^(jp|ja|ja-jp)$/i.test(languageCode.trim()); }
   isAvailable(): boolean { return Boolean(this.key && this.region && this.voice && this.fetcher); }
+  getUnavailableReason(): "no key" | undefined { return this.key ? undefined : "no key"; }
   cacheDescriptor(): TtsCacheDescriptor { return { voice: this.voice, model: "azure-speech", format: "wav" }; }
 
   async synthesize(request: TtsRequest, token: TtsSessionToken): Promise<TtsAudio> {

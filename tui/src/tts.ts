@@ -15,6 +15,7 @@ export interface TtsProvider {
   stop(): void;
   /** Whether the host can run this provider. Providers may omit this when always available. */
   isAvailable?(): boolean;
+  getUnavailableReason?(): "no key" | undefined;
 }
 
 /** A generation-bound cancellation token shared by synthesis, cache, and playback. */
@@ -43,7 +44,7 @@ export type TtsProviderRegistration = {
   label: string;
   /** Stable model name shown in the Settings catalog. */
   modelName?: string;
-  /** Where the synthesis engine runs. Omit for the Disabled row. */
+  /** Where the synthesis engine runs. */
   hosting?: "local" | "cloud";
   /** Short value displayed in Settings; defaults to the registered label. */
   settingsLabel?: string;
@@ -59,6 +60,7 @@ export type TtsProviderOption = {
   hosting?: "local" | "cloud";
   settingsLabel?: string;
   available: boolean;
+  unavailableReason?: "no key";
 };
 
 export class TtsRouter implements TtsProvider {
@@ -113,13 +115,18 @@ export class TtsRouter implements TtsProvider {
   }
   getProviderId(): string { return this.selectedProviderId; }
   getProviderOptions(): TtsProviderOption[] {
-    return this.registrations.map((registration) => ({
-      id: registration.id, label: registration.label,
-      ...(registration.modelName === undefined ? {} : { modelName: registration.modelName }),
-      ...(registration.hosting === undefined ? {} : { hosting: registration.hosting }),
-      ...(registration.settingsLabel === undefined ? {} : { settingsLabel: registration.settingsLabel }),
-      available: this.availabilityFor(registration),
-    }));
+    return this.registrations.map((registration) => {
+      const available = this.availabilityFor(registration);
+      const unavailableReason = available ? undefined : registration.provider.getUnavailableReason?.();
+      return {
+        id: registration.id, label: registration.label,
+        ...(registration.modelName === undefined ? {} : { modelName: registration.modelName }),
+        ...(registration.hosting === undefined ? {} : { hosting: registration.hosting }),
+        ...(registration.settingsLabel === undefined ? {} : { settingsLabel: registration.settingsLabel }),
+        ...(unavailableReason === undefined ? {} : { unavailableReason }),
+        available,
+      };
+    });
   }
   options(): TtsProviderOption[] { return this.getProviderOptions(); }
   getProviderRegistrations(): readonly TtsProviderRegistration[] { return this.registrations; }

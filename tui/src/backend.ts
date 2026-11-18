@@ -70,8 +70,7 @@ export class VocabularyBackend {
 
   getTierColorsEnabled(): boolean { return this.repository.getTierColorsEnabled(); }
   getWorkbookProgressEnabled(): boolean { return this.repository.getWorkbookProgressEnabled(); }
-  getTtsProviderId(): string { return this.repository.getTtsProviderId(); }
-  setTtsProviderId(providerId: string): string { return this.repository.setTtsProviderId(providerId); }
+  getTtsSettings() { return this.repository.getTtsSettings(); }
   setWorkbookProgressEnabled(enabled: boolean): boolean { return this.repository.setWorkbookProgressEnabled(enabled); }
   setTierColorsEnabled(enabled: boolean): boolean { return this.repository.setTierColorsEnabled(enabled); }
   setWorkbookImportFilePath(workbookId: number, path: string | null): WorkbookRow { return this.repository.setWorkbookImportFilePath(workbookId, path); }

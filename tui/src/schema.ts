@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "./calendar.js";
 import { LANGUAGE_PRESET_DEFINITIONS } from "./language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 12;
+export const CURRENT_SCHEMA_VERSION = 13;
 
 export type SchemaMigration = {
   version: number;
@@ -314,6 +314,16 @@ SCHEMA_MIGRATIONS.push({
   apply(db) {
     db.exec(`ALTER TABLE app_settings ADD COLUMN tts_provider_id TEXT NOT NULL DEFAULT 'windows-sapi-ja'
       CHECK (trim(tts_provider_id) <> '');`);
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 13,
+  apply(db) {
+    db.exec(`ALTER TABLE app_settings ADD COLUMN tts_enabled INTEGER NOT NULL DEFAULT 1
+      CHECK (tts_enabled IN (0, 1));
+      UPDATE app_settings SET tts_enabled = 0, tts_provider_id = 'windows-sapi-ja'
+      WHERE tts_provider_id = 'null';`);
   },
 });
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AzureSpeechJapaneseTtsProvider } from "./azure-speech-ja-tts.js";
 import { VoicevoxJapaneseTtsProvider } from "./voicevox-ja-tts.js";
-import { TtsSessionToken } from "./tts.js";
+import { TtsRouter, TtsSessionToken } from "./tts.js";
 
 function token(): TtsSessionToken {
   const controller = new AbortController();
@@ -42,4 +42,18 @@ test("Azure Speech escapes SSML and never exposes its key in errors", async () =
 test("providers accurately report missing configuration", () => {
   assert.equal(new VoicevoxJapaneseTtsProvider({ endpoint: "", speaker: "" }).isAvailable(), false);
   assert.equal(new AzureSpeechJapaneseTtsProvider({ key: "", region: "" }).isAvailable(), false);
+});
+
+test("Azure reports a missing key in the catalog and keeps other failures generic", () => {
+  const withoutKey = new AzureSpeechJapaneseTtsProvider({ key: " ", region: "japaneast" });
+  const withoutRegion = new AzureSpeechJapaneseTtsProvider({ key: "configured", region: "" });
+  const router = new TtsRouter([
+    { id: "without-key", label: "Azure without key", provider: withoutKey },
+    { id: "without-region", label: "Azure without region", provider: withoutRegion },
+  ]);
+  const [noKey, noRegion] = router.getProviderOptions();
+  assert.equal(noKey.available, false);
+  assert.equal(noKey.unavailableReason, "no key");
+  assert.equal(noRegion.available, false);
+  assert.equal(noRegion.unavailableReason, undefined);
 });

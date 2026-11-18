@@ -31,10 +31,9 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
     tagTypes: [{ name: "Topic", visible: true, tags: Array.from({ length: 20 }, (_, index) => ({ name: `Tag ${String(index).padStart(2, "0")}` })) }],
   });
   const entry = r.addEntry(workbook.id, "atom", "small", ["small"], { note: "stored note" }, [r.listTagTypes(workbook.id)[0].tags[0].id]);
-  if (ttsOptions?.[0]) r.setTtsProviderId(ttsOptions[0].id);
   r.close();
   writeFileSync(file, "Word: atom\nMeaning: small\n");
-  const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+  const script = `
     process.stdin.isTTY = true; process.stdin.setRawMode = () => {};
     process.stdout.isTTY = true; process.stdout.columns = ${width}; process.stdout.rows = 24;
     ${ttsOptions ? `
@@ -42,9 +41,14 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
       const { Box, Text, render } = await import("ink");
       const { SettingsScreen } = await import(${JSON.stringify(new URL("./settings-screen.tsx", import.meta.url).href)});
       const { VocabularyBackend } = await import(${JSON.stringify(new URL("./backend.ts", import.meta.url).href)});
-      const { TtsRouter, RecordingTtsProvider } = await import(${JSON.stringify(new URL("./tts.ts", import.meta.url).href)});
+      const { NullTtsProvider, RecordingTtsProvider, TtsRouter } = await import(${JSON.stringify(new URL("./tts.ts", import.meta.url).href)});
       const backend = new VocabularyBackend();
-      const router = new TtsRouter(${JSON.stringify(ttsOptions)}.map(option => ({ ...option, provider: new RecordingTtsProvider(["JP"]) })), backend.getTtsProviderId());
+      const saved = backend.getTtsSettings();
+      const engines = ${JSON.stringify(ttsOptions)}.map(option => ({
+        ...option,
+        provider: Object.assign(new RecordingTtsProvider(["JP"]), { getUnavailableReason: () => option.unavailableReason }),
+      }));
+      const router = new TtsRouter([...engines, { id: "null", label: "Disabled", provider: new NullTtsProvider() }], saved.enabled ? saved.providerId : "null");
       let availabilityChecks = 0;
       function App() {
         const [open, setOpen] = useState(true);
@@ -53,12 +57,12 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
           React.createElement(Text, null, "Active TTS: " + active),
           open ? React.createElement(SettingsScreen, {
             workbook: backend.getWorkbook(${workbook.id}), backend,
-            ttsOptions: router.getProviderOptions(), selectedTtsProviderId: active,
+            ttsOptions: router.getProviderOptions(), savedTtsSettings: saved,
             getTtsProviderOptions: () => {
               availabilityChecks++;
-              return router.getProviderOptions().map(option => (${unavailableOnSave} && availabilityChecks > 1 && option.id === "null") ? { ...option, available: false } : option);
+              return router.getProviderOptions().map(option => (${unavailableOnSave} && availabilityChecks > 1 && option.id === "voicevox-ja") ? { ...option, available: false } : option);
             },
-            onTtsProviderSaved: id => setActive(router.setSelectedProviderId(id)),
+            onTtsSettingsSaved: ({ enabled, providerId }) => setActive(router.setSelectedProviderId(enabled ? providerId : "null")),
             onCancel: () => setOpen(false), onQuit: () => process.exit(0),
             renderAttributes: () => React.createElement(Text, null, "Attributes"),
             renderTags: () => React.createElement(Text, null, "Tags"),
@@ -66,10 +70,19 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
       }
       render(React.createElement(App));
     ` : `await import(${JSON.stringify(new URL("./index.tsx", import.meta.url).href)});`}
-  `], { env: { ...process.env, VOCAB_HELPER_DB_PATH: path, FORCE_COLOR: "3", TERM: "xterm-256color", CI: "false", NODE_NO_WARNINGS: "1" }, stdio: ["pipe", "pipe", "pipe"] });
+  `;
   let output = "", stderr = "", rendered = "";
-  child.stdout.on("data", (chunk: Buffer) => { output += chunk.toString(); });
-  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+  function launch() {
+    output = ""; stderr = ""; rendered = "";
+    const processHandle = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+      env: { ...process.env, VOCAB_HELPER_DB_PATH: path, FORCE_COLOR: "3", TERM: "xterm-256color", CI: "false", NODE_NO_WARNINGS: "1" },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    processHandle.stdout.setEncoding("utf8").on("data", (chunk: string) => { output += chunk; });
+    processHandle.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
+    return processHandle;
+  }
+  let child = launch();
   async function frame(expected?: RegExp): Promise<string> {
     const deadline = Date.now() + 5000;
     while (expected && !expected.test(plain(output))) {
@@ -98,10 +111,12 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
     const repository = new VocabularyRepository(path);
     try { return fn(repository); } finally { repository.close(); }
   }
-  return { press, open, read, workbook, entry, file, async close() {
+  async function stop() {
     if (child.exitCode === null && child.signalCode === null) { const closed = once(child, "close"); child.kill(); await closed; }
-    rmSync(directory, { recursive: true, force: true });
     assert.equal(plain(stderr), "");
+  }
+  return { press, open, read, workbook, entry, file, async restart() { await stop(); child = launch(); }, async close() {
+    try { await stop(); } finally { rmSync(directory, { recursive: true, force: true }); }
   } };
 }
 
@@ -174,8 +189,8 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     await a.press("\x15"); await a.press(a.file);
     await a.press("\r", /Saved\./); // Enter saves just Import, staying in place.
     await a.press(up, /←\/→ sections/); await a.press(right, /Tier colors/); await a.press(right, /Windows SAPI/);
-    await a.press(down, /> Windows SAPI/); await a.press(down, /> Disabled/); await a.press("\r"); await a.press(up, /> Windows SAPI/);
-    assert.equal(a.read((r) => r.getTtsProviderId()), "windows-sapi-ja");
+    await a.press(down, /> Text-to-speech/); await a.press(left, /‹ Disabled ›/);
+    assert.deepEqual(a.read((r) => r.getTtsSettings()), { enabled: true, providerId: "windows-sapi-ja" });
     await a.press(up, /←\/→ sections/); await a.press(right, /Words per day/);
     assert.match(plain(await a.press(down)), /Daily goal \(Words per day\): 23/);
     await a.press(esc, /Unsaved settings changes/);
@@ -189,7 +204,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
       assert.equal(saved.meaningAttributes[0].visible, false);
       assert.equal(r.listTagTypes(saved.id)[0].visible, false);
       assert.equal(r.getTierColorsEnabled(), false);
-      assert.equal(r.getTtsProviderId(), "null");
+      assert.deepEqual(r.getTtsSettings(), { enabled: false, providerId: "windows-sapi-ja" });
     });
   } finally { await a.close(); }
 });
@@ -223,9 +238,9 @@ test("narrow settings retain the selected tab and discard drafts without reverti
 });
 
 const testTtsOptions: readonly TtsProviderOption[] = [
-  { id: "host", label: "Host provider", modelName: "Host model", hosting: "local", available: true },
-  { id: "unavailable", label: "Future engine", modelName: "Future engine", hosting: "cloud", available: false },
-  { id: "null", label: "Disabled (NullTTS)", modelName: "Disabled", available: true },
+  { id: "windows-sapi-ja", label: "Windows Japanese SAPI", modelName: "Windows SAPI", hosting: "local", available: true },
+  { id: "voicevox-ja", label: "VOICEVOX Japanese", modelName: "VOICEVOX", hosting: "local", available: true },
+  { id: "azure-speech-ja", label: "Azure Speech Japanese", modelName: "Azure Speech", hosting: "cloud", available: false, unavailableReason: "no key" },
 ];
 
 async function openTts(a: Awaited<ReturnType<typeof app>>): Promise<string> {
@@ -234,46 +249,57 @@ async function openTts(a: Awaited<ReturnType<typeof app>>): Promise<string> {
   return a.press(right, /Settings.*TTS/);
 }
 
-function modelRow(rendered: string, name: string): string {
-  const row = rendered.split("\n").find((line) => plain(line).includes(name) && plain(line).includes("available"));
-  assert.ok(row, `Missing model row ${name}`);
+function settingsRow(rendered: string, label: string): string {
+  const row = rendered.split("\n").find((line) => plain(line).includes(label));
+  assert.ok(row, `Missing settings row ${label}`);
   return row;
 }
 
-test("TTS catalog shows metadata, inverse focus, and unavailable rows in auxiliary color", { timeout: 30_000 }, async () => {
+test("TTS shows engine metadata, selection separately from focus, and read-only placeholders", { timeout: 30_000 }, async () => {
   const a = await app(80, testTtsOptions);
   try {
     let rendered = await openTts(a);
-    assert.match(plain(rendered), /Host model\s+available\s+local/);
-    assert.match(plain(rendered), /Future engine\s+unavailable\s+cloud/);
-    assert.match(plain(rendered), /Disabled\s+available\s+?/);
-    rendered = await a.press(down, /> Host model/);
-    assert.match(modelRow(rendered, "Host model"), /\x1b\[7m/);
+    assert.match(plain(rendered), /Text-to-speech\s+‹ Enabled ›\s+ENGINE\s+Model\s+Status\s+Hosting\s+VOICEVOX\s+● available\s+local\s+✓ Windows SAPI\s+● available\s+local\s+Azure Speech\s+○ no key\s+cloud/);
+    assert.match(plain(rendered), /Voice\s+‹ — ›\s+\[▶ test\]\s+CACHE\s+Cache audio\s+‹ Enabled ›\s+Used\s+—/);
+    assert.doesNotMatch(plain(rendered), /Using model|Disabled/);
+    await a.press(down, /> Text-to-speech/);
+    rendered = await a.press(down, /> +VOICEVOX/);
+    assert.match(settingsRow(rendered, "VOICEVOX"), /\x1b\[7m/);
     assert.match(plain(rendered), /Enter use/);
-    rendered = await a.press(down, /> Future engine/);
-    const row = modelRow(rendered, "Future engine");
+    await a.press(down, /> ✓ Windows SAPI/);
+    await a.press(down, /> +Azure Speech/);
+    rendered = await a.press(down);
+    const row = settingsRow(rendered, "Azure Speech");
+    assert.match(plain(row), /> +Azure Speech/);
     assert.match(row, /\x1b\[7m/);
     assert.match(row, /\x1b\[38;2;138;138;138m/);
-    await a.press("\r", /Future engine is unavailable/);
-    assert.equal(a.read((r) => r.getTtsProviderId()), "host");
+    await a.press("\r", /Azure Speech is unavailable/);
     rendered = await a.press(esc, /Settings closed/);
     assert.doesNotMatch(plain(rendered), /Unsaved settings changes/);
-    assert.match(plain(rendered), /Active TTS: host/);
+    assert.match(plain(rendered), /Active TTS: windows-sapi-ja/);
   } finally { await a.close(); }
 });
 
-test("TTS stages an available model and applies it only through shared Save", { timeout: 30_000 }, async () => {
+test("shared Save disables TTS, remembers a staged engine, and restores it when re-enabled after restart", { timeout: 30_000 }, async () => {
   const a = await app(80, testTtsOptions);
   try {
     await openTts(a);
-    await a.press(down, /> Host model/);
-    await a.press(down, /> Future engine/);
-    await a.press(down, /> Disabled/);
-    assert.match(plain(await a.press(down)), /> Disabled/); // No wrapping.
-    let rendered = await a.press("\r", /Using model: Disabled/);
-    assert.equal(a.read((r) => r.getTtsProviderId()), "host");
-    assert.match(plain(rendered), /Active TTS: host/);
-    await a.press(up); await a.press(up); await a.press(up, /sections/);
+    await a.press(down, /> Text-to-speech/);
+    await a.press(down, /> +VOICEVOX/);
+    let rendered = await a.press("\r", /> ✓ VOICEVOX/);
+    assert.match(plain(rendered), /\(pending save\)/);
+    await a.press(up, /> Text-to-speech/);
+    rendered = await a.press(right, /‹ Disabled › \(pending save\)/);
+    assert.match(plain(rendered), /Active TTS: windows-sapi-ja/);
+    assert.deepEqual(a.read((r) => r.getTtsSettings()), { enabled: true, providerId: "windows-sapi-ja" });
+    for (const label of ["ENGINE", "Model", "VOICEVOX", "Windows SAPI", "Azure Speech", "Voice"]) {
+      const row = settingsRow(rendered, label);
+      assert.match(row, /\x1b\[38;2;138;138;138m/);
+      assert.doesNotMatch(row, /\x1b\[7m/);
+    }
+    assert.match(plain(rendered), /✓ VOICEVOX/);
+    assert.match(plain(await a.press(down)), /> Text-to-speech/);
+    await a.press(up, /sections/);
     await a.press(right, /Words per day/); await a.press(down);
     await a.press("7", /Words per day\): 7/);
     await a.press(esc, /Unsaved settings changes/);
@@ -282,9 +308,20 @@ test("TTS stages an available model and applies it only through shared Save", { 
     rendered = await a.press("\r", /Settings closed/);
     assert.match(plain(rendered), /Active TTS: null/);
     a.read((r) => {
-      assert.equal(r.getTtsProviderId(), "null");
+      assert.deepEqual(r.getTtsSettings(), { enabled: false, providerId: "voicevox-ja" });
       assert.equal(r.getWorkbook(a.workbook.id)?.dailyGoal, 7);
     });
+    await a.restart();
+    rendered = await openTts(a);
+    assert.match(plain(rendered), /Active TTS: null/);
+    assert.match(plain(rendered), /‹ Disabled ›/);
+    assert.match(plain(rendered), /✓ VOICEVOX/);
+    await a.press(down, /> Text-to-speech/);
+    await a.press("\r", /‹ Enabled ›/);
+    await a.press(esc, /Unsaved settings changes/);
+    rendered = await a.press("\r", /Settings closed/);
+    assert.match(plain(rendered), /Active TTS: voicevox-ja/);
+    assert.deepEqual(a.read((r) => r.getTtsSettings()), { enabled: true, providerId: "voicevox-ja" });
   } finally { await a.close(); }
 });
 
@@ -292,13 +329,14 @@ test("discarding a TTS draft preserves the database and active router", { timeou
   const a = await app(80, testTtsOptions);
   try {
     await openTts(a);
-    await a.press(down); await a.press(down); await a.press(down, /> Disabled/);
-    await a.press("\r", /Using model: Disabled/);
+    await a.press(down); await a.press(down, /> +VOICEVOX/);
+    await a.press("\r", /> ✓ VOICEVOX/);
+    await a.press(up); await a.press(left, /‹ Disabled ›/);
     await a.press(esc, /Unsaved settings changes/);
     await a.press(down);
     const discarded = await a.press("\r", /Settings closed/);
-    assert.match(plain(discarded), /Active TTS: host/);
-    assert.equal(a.read((r) => r.getTtsProviderId()), "host");
+    assert.match(plain(discarded), /Active TTS: windows-sapi-ja/);
+    assert.deepEqual(a.read((r) => r.getTtsSettings()), { enabled: true, providerId: "windows-sapi-ja" });
   } finally { await a.close(); }
 });
 
@@ -306,32 +344,42 @@ test("shared Save rejects a staged model that has become unavailable without wri
   const a = await app(80, testTtsOptions, true);
   try {
     await openTts(a);
-    await a.press(down); await a.press(down); await a.press(down, /> Disabled/);
-    await a.press("\r", /Using model: Disabled/);
-    await a.press(up); await a.press(up); await a.press(up, /sections/);
+    await a.press(down); await a.press(down, /> +VOICEVOX/);
+    await a.press("\r", /> ✓ VOICEVOX/);
+    await a.press(up); await a.press(up, /sections/);
     await a.press(right, /Words per day/); await a.press(down);
     await a.press("8", /Words per day\): 8/);
     await a.press(esc, /Unsaved settings changes/);
-    const rendered = await a.press("\r", /Disabled is unavailable/);
-    assert.match(plain(rendered), /Active TTS: host/);
+    const rendered = await a.press("\r", /VOICEVOX is unavailable/);
+    assert.match(plain(rendered), /Active TTS: windows-sapi-ja/);
+    assert.match(plain(rendered), /✓ VOICEVOX\s+○ unavailable\s+local/);
     a.read((r) => {
-      assert.equal(r.getTtsProviderId(), "host");
+      assert.deepEqual(r.getTtsSettings(), { enabled: true, providerId: "windows-sapi-ja" });
       assert.equal(r.getWorkbook(a.workbook.id)?.dailyGoal, null);
     });
   } finally { await a.close(); }
 });
 
-test("Enter on the current model leaves settings clean and Up returns to tabs", { timeout: 30_000 }, async () => {
-  const a = await app(40, [testTtsOptions[0]]);
+test("at 40 columns, the TTS fields fit and reverting the toggle leaves settings clean", { timeout: 30_000 }, async () => {
+  const a = await app(40, testTtsOptions);
   try {
-    await openTts(a);
-    await a.press(down, /> Host model/);
-    assert.match(plain(await a.press(down)), /> Host model/);
+    let rendered = await openTts(a);
+    assert.match(plain(rendered), /✓ Windows SAPI\s+● available\s+local/);
+    assert.match(plain(rendered), /Azure Speech\s+○ no key\s+cloud/);
+    assert.match(plain(rendered), /Voice\s+‹ — ›\s+\[▶ test\]/);
+    await a.press("\r", /> Text-to-speech/);
+    rendered = await a.press(left, /‹ Disabled ›/);
+    assert.match(plain(rendered), /\(pending save\)/);
+    await a.press(right, /‹ Enabled ›/);
+    await a.press(down, /> +VOICEVOX/);
+    await a.press(down, /> ✓ Windows SAPI/);
     await a.press("\r");
+    await a.press(up, /> +VOICEVOX/);
+    await a.press(up, /> Text-to-speech/);
     selectedTab(await a.press(up, /sections/), "TTS", true);
-    const rendered = await a.press(esc, /Settings closed/);
+    rendered = await a.press(esc, /Settings closed/);
     assert.doesNotMatch(plain(rendered), /Unsaved settings changes/);
-    assert.equal(a.read((r) => r.getTtsProviderId()), "host");
+    assert.deepEqual(a.read((r) => r.getTtsSettings()), { enabled: true, providerId: "windows-sapi-ja" });
   } finally { await a.close(); }
 });
 

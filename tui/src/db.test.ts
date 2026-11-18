@@ -123,18 +123,41 @@ test("homepage progress defaults on after upgrade and persists independently of 
   } finally { temp.cleanup(); }
 });
 
-test("TTS provider selection defaults, persists, and rejects empty IDs", () => {
+test("TTS defaults to Windows SAPI and saves the enabled flag and engine together", () => {
   const temp = temporaryDatabase();
   try {
     const backend = new VocabularyBackend(temp.path);
-    assert.equal(backend.getTtsProviderId(), "windows-sapi-ja");
-    assert.throws(() => backend.setTtsProviderId("   "), /required/);
-    assert.equal(backend.setTtsProviderId("null"), "null");
-    backend.close();
+    try {
+      const workbook = backend.createConfiguredWorkbook(basicWorkbook());
+      assert.deepEqual(backend.getTtsSettings(), { enabled: true, providerId: "windows-sapi-ja" });
+      assert.throws(() => backend.updateWorkbookSettingsSections(workbook.id, { tts: { enabled: true, providerId: "   " } }), /required/);
+      assert.throws(() => backend.updateWorkbookSettingsSections(workbook.id, { tts: { enabled: false, providerId: "null" } }), /must identify an engine/);
+      backend.updateWorkbookSettingsSections(workbook.id, { tts: { enabled: false, providerId: "voicevox-ja" } });
+    } finally { backend.close(); }
     const reopened = new VocabularyBackend(temp.path);
-    try { assert.equal(reopened.getTtsProviderId(), "null"); }
+    try { assert.deepEqual(reopened.getTtsSettings(), { enabled: false, providerId: "voicevox-ja" }); }
     finally { reopened.close(); }
   } finally { temp.cleanup(); }
+});
+
+test("migration 13 preserves a saved engine and carries forward legacy Disabled", () => {
+  const cases = [
+    { legacyId: "azure-speech-ja", enabled: true, providerId: "azure-speech-ja" },
+    { legacyId: "null", enabled: false, providerId: "windows-sapi-ja" },
+  ];
+  for (const { legacyId, enabled, providerId } of cases) {
+    const temp = temporaryDatabase();
+    try {
+      const db = new DatabaseSync(temp.path);
+      try {
+        runSchemaMigrations(db, SCHEMA_MIGRATIONS.filter((migration) => migration.version <= 12));
+        db.prepare("UPDATE app_settings SET tts_provider_id = ? WHERE singleton_id = 1").run(legacyId);
+      } finally { db.close(); }
+      const repository = new VocabularyRepository(temp.path);
+      try { assert.deepEqual(repository.getTtsSettings(), { enabled, providerId }); }
+      finally { repository.close(); }
+    } finally { temp.cleanup(); }
+  }
 });
 
 test("the default database path is stable and the environment override wins", () => {
