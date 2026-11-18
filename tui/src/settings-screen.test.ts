@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -19,7 +19,7 @@ test("settings row shows all sections whenever their labels fit", () => {
     assert.ok(settingsTabWindow(40, selected).includes(selected));
   }
 });
-async function app(width: number, ttsOptions?: readonly TtsProviderOption[], unavailableOnSave = false) {
+async function app(width: number, ttsOptions?: readonly TtsProviderOption[], unavailableOnSave = false, editEngineConfig = false) {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-settings-screen-"));
   const path = join(directory, "vocab.db");
   const file = join(directory, "words.txt");
@@ -42,13 +42,35 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
       const { SettingsScreen } = await import(${JSON.stringify(new URL("./settings-screen.tsx", import.meta.url).href)});
       const { VocabularyBackend } = await import(${JSON.stringify(new URL("./backend.ts", import.meta.url).href)});
       const { NullTtsProvider, RecordingTtsProvider, TtsRouter } = await import(${JSON.stringify(new URL("./tts.ts", import.meta.url).href)});
+      const { TtsEngineConfigStore } = await import(${JSON.stringify(new URL("./tts-engine-config.ts", import.meta.url).href)});
+      const { createTtsProviderCatalog, createTtsVoicePreview } = await import(${JSON.stringify(new URL("./tts-catalog.ts", import.meta.url).href)});
       const backend = new VocabularyBackend();
       const saved = backend.getTtsSettings();
       const engines = ${JSON.stringify(ttsOptions)}.map(option => ({
         ...option,
         provider: Object.assign(new RecordingTtsProvider(["JP"]), { getUnavailableReason: () => option.unavailableReason }),
       }));
-      const router = new TtsRouter([...engines, { id: "null", label: "Disabled", provider: new NullTtsProvider() }], saved.enabled ? saved.providerId : "null");
+      const store = new TtsEngineConfigStore(${JSON.stringify(directory)});
+      let speakerFetches = 0;
+      if (${editEngineConfig}) globalThis.fetch = async (url, init) => {
+        if (url.endsWith("/speakers")) {
+          if (++speakerFetches === 1) throw new Error("offline");
+          return Response.json([
+            { name: "四国めたん", styles: [{ id: 0, name: "ノーマル" }, { id: 2, name: "あまあま" }] },
+            { name: "ずんだもん", styles: [{ id: 3, name: "ノーマル" }] },
+          ]);
+        }
+        if (url.includes("/audio_query?")) return Response.json({ speedScale: 1 });
+        if (url.includes("/synthesis?")) {
+          if (JSON.parse(init.body).speedScale !== 1.2) throw new Error("Wrong preview speed");
+          return new Response(new Uint8Array([1, 2]));
+        }
+        throw new Error("Unexpected request");
+      };
+      const makeRouter = () => new TtsRouter(${editEngineConfig} ? createTtsProviderCatalog(store.preferences) : [
+        ...engines, { id: "null", label: "Disabled", provider: new NullTtsProvider() },
+      ], saved.enabled ? saved.providerId : "null");
+      let router = makeRouter();
       let availabilityChecks = 0;
       function App() {
         const [open, setOpen] = useState(true);
@@ -63,6 +85,11 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
               return router.getProviderOptions().map(option => (${unavailableOnSave} && availabilityChecks > 1 && option.id === "voicevox-ja") ? { ...option, available: false } : option);
             },
             onTtsSettingsSaved: ({ enabled, providerId }) => setActive(router.setSelectedProviderId(enabled ? providerId : "null")),
+            ttsEngineEditing: ${editEngineConfig} ? {
+              store,
+              onSaved: () => { router.stop(); router = makeRouter(); setActive(router.selectedProviderId); },
+              createPreview: (engine, draft) => createTtsVoicePreview(engine, draft, { async play() {}, stop() {} }),
+            } : undefined,
             onCancel: () => setOpen(false), onQuit: () => process.exit(0),
             renderAttributes: () => React.createElement(Text, null, "Attributes"),
             renderTags: () => React.createElement(Text, null, "Tags"),
@@ -75,7 +102,11 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
   function launch() {
     output = ""; stderr = ""; rendered = "";
     const processHandle = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
-      env: { ...process.env, VOCAB_HELPER_DB_PATH: path, FORCE_COLOR: "3", TERM: "xterm-256color", CI: "false", NODE_NO_WARNINGS: "1" },
+      env: { ...process.env, ...(editEngineConfig ? {
+        VOCAB_HELPER_VOICEVOX_ENDPOINT: "", VOCAB_HELPER_VOICEVOX_SPEAKER: "",
+        VOCAB_HELPER_AZURE_SPEECH_REGION: "", VOCAB_HELPER_AZURE_SPEECH_VOICE: "ja-JP-AoiNeural",
+        VOCAB_HELPER_AZURE_SPEECH_KEY: width === 80 ? "secret-not-for-terminal-output" : "",
+      } : {}), VOCAB_HELPER_DB_PATH: path, FORCE_COLOR: "3", TERM: "xterm-256color", CI: "false", NODE_NO_WARNINGS: "1" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     processHandle.stdout.setEncoding("utf8").on("data", (chunk: string) => { output += chunk; });
@@ -115,7 +146,7 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
     if (child.exitCode === null && child.signalCode === null) { const closed = once(child, "close"); child.kill(); await closed; }
     assert.equal(plain(stderr), "");
   }
-  return { press, open, read, workbook, entry, file, async restart() { await stop(); child = launch(); }, async close() {
+  return { press, open, read, workbook, entry, file, directory, async restart() { await stop(); child = launch(); }, async close() {
     try { await stop(); } finally { rmSync(directory, { recursive: true, force: true }); }
   } };
 }
@@ -380,6 +411,86 @@ test("at 40 columns, the TTS fields fit and reverting the toggle leaves settings
     rendered = await a.press(esc, /Settings closed/);
     assert.doesNotMatch(plain(rendered), /Unsaved settings changes/);
     assert.deepEqual(a.read((r) => r.getTtsSettings()), { enabled: true, providerId: "windows-sapi-ja" });
+  } finally { await a.close(); }
+});
+
+test("VOICEVOX can be configured from an unavailable row at 80 columns", { timeout: 30_000 }, async () => {
+  const a = await app(80, testTtsOptions, false, true);
+  try {
+    await openTts(a);
+    await a.press(down, /> Text-to-speech/);
+    const focused = await a.press(down, /> +VOICEVOX\s+○ unavailable/);
+    assert.match(plain(focused), /C configure/);
+    await a.press("c", /Configure VOICEVOX/);
+    await a.press("\x15");
+    await a.press("http://127.0.0.1:50022/", /Endpoint: http:\/\/127\.0\.0\.1:50022\//);
+    await a.press(down, /> Voice/);
+    await a.press("\r", /Enter retry/);
+    await a.press("\r", /Choose a character/);
+    await a.press(down, /> ずんだもん/);
+    await a.press(up, /> 四国めたん/);
+    await a.press("\r", /Style for 四国めたん/);
+    await a.press(down, /> あまあま/);
+    await a.press("\r", /四国めたん › あまあま/);
+    await a.press(down, /> Speed/);
+    await a.press(right, /1\.1×/);
+    await a.press(right, /1\.2×/);
+    await a.press(down, /> ▶ Test voice/);
+    await a.press("\r", /Test finished/);
+    await a.press(down, /> Save engine settings/);
+    await a.press("\r", /> +VOICEVOX\s+● available/);
+    const selected = await a.press("\r", /> ✓ VOICEVOX/);
+    assert.match(plain(selected), /Voice\s+四国めたん › あまあま/);
+    await a.press(esc, /Unsaved settings changes/);
+    await a.press(down, /> Discard changes/);
+    await a.press("\r", /Settings closed/);
+    assert.deepEqual(a.read((repository) => repository.getTtsSettings()), { enabled: true, providerId: "windows-sapi-ja" });
+    const saved = JSON.parse(readFileSync(join(a.directory, "tts-voicevox.json"), "utf8"));
+    assert.deepEqual(saved, {
+      endpoint: "http://127.0.0.1:50022", speed: 1.2,
+      voice: { endpoint: "http://127.0.0.1:50022", character: "四国めたん", style: "あまあま", styleId: 2 },
+    });
+    await a.restart();
+    await openTts(a);
+    await a.press(down, /> Text-to-speech/);
+    await a.press(down, /> +VOICEVOX\s+● available/);
+    await a.press("c", /四国めたん › あまあま/);
+    await a.press("\x12", /Endpoint: http:\/\/127\.0\.0\.1:50021/);
+    await a.press(down, /Choose voice…/);
+    await a.press(esc, /Settings.*TTS/);
+    assert.deepEqual(JSON.parse(readFileSync(join(a.directory, "tts-voicevox.json"), "utf8")), saved);
+    await a.press(down, /> ✓ Windows SAPI/);
+    await a.press(down, /> +Azure Speech/);
+    const azure = await a.press("c", /Key configured in environment/);
+    assert.doesNotMatch(plain(azure), /secret-not-for-terminal-output/);
+  } finally { await a.close(); }
+});
+
+test("Azure preferences can be saved without a key at 40 columns", { timeout: 30_000 }, async () => {
+  const a = await app(40, testTtsOptions, false, true);
+  try {
+    await openTts(a);
+    await a.press(down);
+    await a.press(down);
+    await a.press(down);
+    await a.press(down, /> +Azure Speech\s+○ no key/);
+    const opened = await a.press("c", /VOCAB_HELPER_AZURE_SPEECH_KEY/);
+    assert.match(plain(opened), /> Region:/);
+    await a.press("japaneast", /Region: japaneast/);
+    await a.press(down, /> Voice: ja-JP-AoiNeural/);
+    await a.press("\x15");
+    await a.press("ja-JP-KeitaNeural", /Voice: ja-JP-KeitaNeural/);
+    await a.press("\x12", /Voice: ja-JP-AoiNeural/);
+    await a.press("\x15");
+    await a.press("ja-JP-NanamiNeural", /Voice: ja-JP-NanamiNeural/);
+    await a.press(down, /> ▶ Test voice/);
+    await a.press("\r", /Set the Azure Speech key/);
+    await a.press(down, /> Save engine settings/);
+    await a.press("\r", /Saved\./);
+    assert.deepEqual(JSON.parse(readFileSync(join(a.directory, "tts-azure.json"), "utf8")), { region: "japaneast", voice: "ja-JP-NanamiNeural" });
+    await a.press("c", /Voice: ja-JP-NanamiNeural/);
+    await a.press(esc, /Settings.*TTS/);
+    await a.press(esc, /Settings closed/);
   } finally { await a.close(); }
 });
 

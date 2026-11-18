@@ -1,5 +1,6 @@
 import type { TtsProvider, TtsRequest, TtsSessionToken } from "./tts.js";
 import type { TtsAudio, TtsCacheDescriptor, TtsSynthesisProvider } from "./tts-audio.js";
+import { AZURE_KEY_ENV, DEFAULT_AZURE_VOICE, normalizeAzureRegion } from "./tts-engine-config.js";
 
 export type AzureSpeechJapaneseTtsOptions = {
   key?: string;
@@ -9,7 +10,7 @@ export type AzureSpeechJapaneseTtsOptions = {
   fetch?: typeof globalThis.fetch;
 };
 
-export const DEFAULT_AZURE_SPEECH_JA_VOICE = "ja-JP-NanamiNeural";
+export const DEFAULT_AZURE_SPEECH_JA_VOICE = DEFAULT_AZURE_VOICE;
 
 export class AzureSpeechJapaneseTtsProvider implements TtsProvider, TtsSynthesisProvider {
   private readonly key: string;
@@ -19,8 +20,9 @@ export class AzureSpeechJapaneseTtsProvider implements TtsProvider, TtsSynthesis
   private readonly fetcher: typeof globalThis.fetch;
 
   constructor(options: AzureSpeechJapaneseTtsOptions = {}) {
-    this.key = (options.key ?? process.env.VOCAB_HELPER_AZURE_SPEECH_KEY ?? "").trim();
-    this.region = (options.region ?? process.env.VOCAB_HELPER_AZURE_SPEECH_REGION ?? "").trim();
+    this.key = (options.key ?? process.env[AZURE_KEY_ENV] ?? "").trim();
+    const region = options.region ?? process.env.VOCAB_HELPER_AZURE_SPEECH_REGION ?? "";
+    try { this.region = normalizeAzureRegion(region); } catch { this.region = ""; }
     this.voice = (options.voice ?? process.env.VOCAB_HELPER_AZURE_SPEECH_VOICE ?? DEFAULT_AZURE_SPEECH_JA_VOICE).trim() || DEFAULT_AZURE_SPEECH_JA_VOICE;
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.fetcher = options.fetch ?? globalThis.fetch;
@@ -45,7 +47,7 @@ export class AzureSpeechJapaneseTtsProvider implements TtsProvider, TtsSynthesis
       let response: Response;
       try {
         response = await this.fetcher(`https://${this.region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
-          method: "POST",
+          method: "POST", redirect: "error",
           headers: { "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "riff-24khz-16bit-mono-pcm", "User-Agent": "VocabHelper" , "Ocp-Apim-Subscription-Key": this.key },
           body: ssml, signal: controller.signal,
         });
@@ -54,7 +56,7 @@ export class AzureSpeechJapaneseTtsProvider implements TtsProvider, TtsSynthesis
         if (controller.signal.aborted) throw new Error(`Azure Speech request timed out after ${this.timeoutMs} ms.`);
         throw new Error(`Azure Speech request failed: ${redact(error, this.key)}`);
       }
-      if (!response.ok) throw new Error(`Azure Speech synthesis failed with HTTP ${response.status} ${response.statusText}.`);
+      if (!response.ok) throw new Error(`Azure Speech synthesis failed with HTTP ${response.status}.`);
       if (!token.isCurrent()) throw new Error("Azure Speech synthesis was cancelled.");
       const data = new Uint8Array(await response.arrayBuffer());
       if (!token.isCurrent()) throw new Error("Azure Speech synthesis was cancelled.");

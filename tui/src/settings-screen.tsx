@@ -9,7 +9,9 @@ import { parseDailyGoalInput } from "./workbook-display.js";
 import truncate from "cli-truncate";
 import displayWidth from "string-width";
 import type { TtsProviderOption } from "./tts.js";
-import { NULL_TTS_PROVIDER_ID, VOICEVOX_JA_PROVIDER_ID } from "./tts-catalog.js";
+import { AZURE_SPEECH_JA_PROVIDER_ID, NULL_TTS_PROVIDER_ID, VOICEVOX_JA_PROVIDER_ID, WINDOWS_SAPI_JA_PROVIDER_ID } from "./tts-catalog.js";
+import { effectiveAzure, voicevoxVoiceLabel, type ConfigurableEngine } from "./tts-engine-config.js";
+import { TtsEngineEditor, type TtsEngineEditing } from "./tts-engine-editor.js";
 
 export type SettingsPanelControls = {
   focused: boolean;
@@ -25,6 +27,7 @@ type Props = {
   workbook: WorkbookRow; backend: VocabularyBackend; onCancel: () => void; onQuit: () => void;
   ttsOptions: readonly TtsProviderOption[]; savedTtsSettings: TtsSettings; onTtsSettingsSaved: (settings: TtsSettings) => void;
   getTtsProviderOptions?: () => readonly TtsProviderOption[];
+  ttsEngineEditing?: TtsEngineEditing;
   renderAttributes: (panel: SettingsPanelControls, draft: AttributeDraftControls, leave: () => void) => JSX.Element;
   renderTags: (panel: SettingsPanelControls, draft: TagDraftControls, leave: () => void) => JSX.Element;
 };
@@ -36,7 +39,7 @@ function padLine(text: string, width: number): string {
   return `${clipped}${" ".repeat(Math.max(0, width - displayWidth(clipped)))}`;
 }
 
-export function SettingsScreen({ workbook, backend, ttsOptions, savedTtsSettings, onTtsSettingsSaved, getTtsProviderOptions, onCancel, onQuit, renderAttributes, renderTags }: Props): JSX.Element {
+export function SettingsScreen({ workbook, backend, ttsOptions, savedTtsSettings, onTtsSettingsSaved, getTtsProviderOptions, ttsEngineEditing, onCancel, onQuit, renderAttributes, renderTags }: Props): JSX.Element {
   const { stdout } = useStdout();
   const [width, setWidth] = useState(stdout?.columns ?? 80);
   const [sectionIndex, setSectionIndex] = useState(0);
@@ -61,6 +64,7 @@ export function SettingsScreen({ workbook, backend, ttsOptions, savedTtsSettings
   const [appearanceIndex, setAppearanceIndex] = useState(0);
   const [ttsDraft, setTtsDraft] = useState(savedTtsSettings);
   const [ttsFocusIndex, setTtsFocusIndex] = useState(0);
+  const [editingEngine, setEditingEngine] = useState<ConfigurableEngine>();
   const [checkedTtsOptions, setCheckedTtsOptions] = useState<readonly TtsProviderOption[]>();
   const engineOptions = (checkedTtsOptions ?? ttsOptions).filter((option) => option.id !== NULL_TTS_PROVIDER_ID)
     .sort((a, b) => Number(b.id === VOICEVOX_JA_PROVIDER_ID) - Number(a.id === VOICEVOX_JA_PROVIDER_ID));
@@ -141,6 +145,7 @@ export function SettingsScreen({ workbook, backend, ttsOptions, savedTtsSettings
     } finally { if (currentRequest === request.current) setSaving(false); }
   }
   useInput((input, key) => {
+    if (editingEngine) return;
     if (key.ctrl && input === "c") { request.current += 1; onQuit(); return; }
     if (saving) {
       if (key.escape) { request.current += 1; setSaving(false); setMode("edit"); }
@@ -191,6 +196,8 @@ export function SettingsScreen({ workbook, backend, ttsOptions, savedTtsSettings
       } else if (key.downArrow && ttsDraft.enabled) {
         setTtsFocusIndex((value) => Math.min(engineOptions.length, value + 1));
         setMessage("");
+      } else if (ttsEngineEditing && focusedEngine && !key.ctrl && !key.meta && input.toLowerCase() === "c") {
+        setEditingEngine(focusedEngine);
       } else if (key.return) {
         const option = engineOptions[ttsFocusIndex - 1];
         if (!option) return;
@@ -211,6 +218,15 @@ export function SettingsScreen({ workbook, backend, ttsOptions, savedTtsSettings
   const ttsToggleLine = `${ttsToggleFocused ? ">" : " "} Text-to-speech   ‹ ${ttsDraft.enabled ? "Enabled" : "Disabled"} ›`;
   const ttsPending = ttsDirty ? " (pending save)" : "";
   const ttsPendingFits = displayWidth(ttsToggleLine + ttsPending) <= width;
+  const focusedEngineId = engineOptions[ttsFocusIndex - 1]?.id;
+  const focusedEngine = focusedEngineId === VOICEVOX_JA_PROVIDER_ID ? "voicevox" : focusedEngineId === AZURE_SPEECH_JA_PROVIDER_ID ? "azure" : undefined;
+  const enginePreferences = ttsEngineEditing?.store.preferences;
+  let voiceLabel = "—";
+  if (enginePreferences) {
+    if (ttsDraft.providerId === VOICEVOX_JA_PROVIDER_ID) voiceLabel = voicevoxVoiceLabel(enginePreferences.voicevox);
+    else if (ttsDraft.providerId === AZURE_SPEECH_JA_PROVIDER_ID) voiceLabel = effectiveAzure(enginePreferences.azure).voice;
+    else if (ttsDraft.providerId === WINDOWS_SAPI_JA_PROVIDER_ID) voiceLabel = "Automatic";
+  }
 
   const navigationHints: string[] = [];
   if (focus === "sections") {
@@ -227,8 +243,19 @@ export function SettingsScreen({ workbook, backend, ttsOptions, savedTtsSettings
     }
     if (section === "TTS") {
       navigationHints.push("↑↓ select", ttsFocusIndex === 0 ? "←/→/Enter toggle" : "Enter use");
+      if (ttsEngineEditing && focusedEngine) navigationHints.push("C configure");
     }
     navigationHints.push("Esc leave");
+  }
+
+  if (editingEngine && ttsEngineEditing) {
+    return <TtsEngineEditor engine={editingEngine} width={width} editing={ttsEngineEditing} onQuit={onQuit} onClose={(saved) => {
+      setEditingEngine(undefined);
+      if (saved) {
+        setCheckedTtsOptions(getTtsProviderOptions?.());
+        setMessage("Saved.");
+      }
+    }} />;
   }
 
   return <Box flexDirection="column" width={width}>
@@ -271,8 +298,8 @@ export function SettingsScreen({ workbook, backend, ttsOptions, savedTtsSettings
       </Text>
       {ttsDirty && !ttsPendingFits ? <Text color={auxiliary} wrap="truncate-end">{"  (pending save)"}</Text> : null}
       <Text>{" "}</Text>
-      <Text bold color={ttsDraft.enabled ? undefined : auxiliary}>ENGINE</Text>
-      <Text color={auxiliary} wrap="truncate-end">{`    ${padLine("Model", ttsNameWidth)} ${padLine("Status", ttsStatusWidth)} Hosting`}</Text>
+      <Text bold color={ttsDraft.enabled ? undefined : auxiliary}>  ENGINE</Text>
+      <Text color={ttsDraft.enabled ? undefined : auxiliary} wrap="truncate-end">{`    ${padLine("Model", ttsNameWidth)} ${padLine("Status", ttsStatusWidth)} Hosting`}</Text>
       {engineOptions.map((option, index) => {
         const focused = ttsDraft.enabled && contentFocused && index + 1 === ttsFocusIndex;
         const selected = option.id === ttsDraft.providerId;
@@ -283,9 +310,9 @@ export function SettingsScreen({ workbook, backend, ttsOptions, savedTtsSettings
           {padLine(`${focused ? ">" : " "} ${selected ? "✓" : " "} ${padLine(modelName, ttsNameWidth)} ${padLine(status, ttsStatusWidth)} ${hosting}`, width)}
         </Text>;
       })}
-      <Text color={auxiliary} wrap="truncate-end">{"    Voice          ‹ — ›    [▶ test]"}</Text>
+      <Text color={ttsDraft.enabled ? undefined : auxiliary} wrap="truncate-end">{enginePreferences ? `    Voice            ${voiceLabel}` : "    Voice            ‹ — ›    [▶ test]"}</Text>
       <Text>{" "}</Text>
-      <Text bold>CACHE</Text>
+      <Text bold>  CACHE</Text>
       <Text color={auxiliary} wrap="truncate-end">{"    Cache audio    ‹ Enabled ›"}</Text>
       <Text color={auxiliary} wrap="truncate-end">{"    Used           —"}</Text>
     </Box> : null}

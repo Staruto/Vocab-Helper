@@ -18,7 +18,7 @@ A modern TypeScript TUI for vocabulary memorization.
 - Node 24 LTS or newer
 - npm
 
-Japanese audio uses Windows PowerShell and the Windows SAPI speech engine by default. The catalog also includes local VOICEVOX and Azure Speech adapters. VOICEVOX reads `VOCAB_HELPER_VOICEVOX_ENDPOINT` and `VOCAB_HELPER_VOICEVOX_SPEAKER`; Azure reads `VOCAB_HELPER_AZURE_SPEECH_KEY`, `VOCAB_HELPER_AZURE_SPEECH_REGION`, and the optional `VOCAB_HELPER_AZURE_SPEECH_VOICE` (default `ja-JP-NanamiNeural`). Providers show as unavailable until their required configuration is present. Generated WAV audio is cached in the operating system cache directory and reused by provider, voice/model, language, text, and format. Other platforms remain fully usable without audio.
+Japanese audio uses Windows SAPI by default. VOICEVOX and Azure Speech can be configured from the TTS settings. Generated WAV files are cached in the operating system cache directory. Playback is currently available on Windows.
 
 VOICEVOX is a local engine: install and run the engine separately, and follow the license terms for the selected speaker/model. Azure Speech usage is subject to Microsoft's service terms and the selected voice's availability.
 
@@ -67,7 +67,14 @@ Drafts stay available when switching sections. Esc leaves Settings, offering **S
 
 In **TTS**, press Down or Enter to focus **Text-to-speech**. Left, Right, or Enter toggles it. When enabled, Down moves into the **Engine** table and Enter stages the focused engine. The checkmark identifies the staged choice. Availability reflects platform and configuration readiness, and hosting identifies where each engine runs. Language support is checked during playback.
 
-Turning TTS off grays out the engine table and skips it during navigation. Choose **Save changes** in the shared exit prompt to apply either change. The app remembers the selected engine across restarts, including while TTS is disabled. Playback stays silent when the saved engine is unavailable. The voice, test, and cache fields are read-only placeholders.
+Turning TTS off grays out the engine table and skips it during navigation. Choose **Save changes** in the shared exit prompt to apply either change. The app remembers the selected engine across restarts, including while TTS is disabled. Playback stays silent when the saved engine is unavailable. The Voice row shows the selected engine's voice. The cache fields are placeholders.
+
+With TTS enabled in the panel, focus VOICEVOX or Azure Speech and press `C` to configure it, even if its status is unavailable. **Save engine settings** applies changes immediately. `Esc` closes the editor and discards its draft. `Ctrl+R` resets the focused field to its inherited value, and `Ctrl+U` clears a text field. **Test voice** plays a fixed Japanese sample using the draft settings and bypasses the cache.
+
+- **VOICEVOX** lets you edit the endpoint, browse characters and speech styles from the running engine, and adjust speed from `0.5×` to `2.0×`. The endpoint defaults to `http://127.0.0.1:50021`. `VOCAB_HELPER_VOICEVOX_ENDPOINT` and `VOCAB_HELPER_VOICEVOX_SPEAKER` still work as defaults. Voice selections are specific to the endpoint.
+- **Azure Speech** lets you edit the region and Japanese voice name. `VOCAB_HELPER_AZURE_SPEECH_REGION` and `VOCAB_HELPER_AZURE_SPEECH_VOICE` still work as defaults. The default voice is `ja-JP-NanamiNeural`. Set `VOCAB_HELPER_AZURE_SPEECH_KEY` in the app's environment to enable speech synthesis. The editor shows only whether the key is configured.
+
+Saved fields override their environment defaults. Engine preferences are stored in `tts-voicevox.json` and `tts-azure.json` under `%LOCALAPPDATA%\VocabHelper` on Windows, `~/Library/Application Support/VocabHelper` on macOS, and `$XDG_CONFIG_HOME/vocabhelper` or `~/.config/vocabhelper` on Linux. SQLite stores the TTS toggle and engine selection.
 
 ## Language preset attributes
 
