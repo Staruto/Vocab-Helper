@@ -206,7 +206,7 @@ export function TtsEngineEditor({ engine, width, editing, onClose, onQuit }: Pro
     <Text color="cyan" bold>{title}</Text>
     {rows.map(renderRow)}
     {engine === "azure" ? <>
-      <Text color={auxiliary}>{hasAzureKey ? "Key configured in environment" : "Azure Speech key missing"}</Text>
+      <Text color={auxiliary}>{hasAzureKey ? "Key configured" : "Key missing"}</Text>
       {!hasAzureKey ? <Text color={auxiliary}>{AZURE_KEY_ENV}</Text> : null}
     </> : null}
     {message ? <Text>{message}</Text> : null}

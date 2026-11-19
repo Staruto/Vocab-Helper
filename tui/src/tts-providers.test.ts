@@ -3,7 +3,9 @@ import test from "node:test";
 import { AzureSpeechJapaneseTtsProvider } from "./azure-speech-ja-tts.js";
 import { listVoicevoxCharacters, VoicevoxJapaneseTtsProvider } from "./voicevox-ja-tts.js";
 import { TtsRouter, TtsSessionToken } from "./tts.js";
-import { createTtsVoicePreview } from "./tts-catalog.js";
+import { AZURE_SPEECH_JA_PROVIDER_ID, createTtsProviderCatalog, createTtsVoicePreview, VOICEVOX_JA_PROVIDER_ID } from "./tts-catalog.js";
+import { TtsCache } from "./tts-cache.js";
+import type { EnginePreferences } from "./tts-engine-config.js";
 
 function token(): TtsSessionToken {
   const controller = new AbortController();
@@ -108,6 +110,52 @@ test("test playback applies the same draft validation as Save", () => {
 test("providers accurately report missing configuration", () => {
   assert.equal(new VoicevoxJapaneseTtsProvider({ endpoint: "", speaker: "" }).isAvailable(), false);
   assert.equal(new AzureSpeechJapaneseTtsProvider({ key: "", region: "" }).isAvailable(), false);
+});
+
+test("preview and playback reject incomplete settings before cache lookup or synthesis", async (t) => {
+  t.mock.property(process, "env", {
+    ...process.env,
+    VOCAB_HELPER_VOICEVOX_ENDPOINT: "http://retired.example.test",
+    VOCAB_HELPER_VOICEVOX_SPEAKER: "3",
+    VOCAB_HELPER_AZURE_SPEECH_REGION: "eastus",
+    VOCAB_HELPER_AZURE_SPEECH_VOICE: "ja-JP-AoiNeural",
+    VOCAB_HELPER_AZURE_SPEECH_KEY: " ",
+  });
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected synthesis"); });
+  const cache = new TtsCache();
+  const lookup = t.mock.method(cache, "get", async () => null);
+  const audioPlayer = { async play() { assert.fail("Unexpected playback"); }, stop() {} };
+  const cases: { engine: keyof EnginePreferences; preferences: EnginePreferences; message: string }[] = [
+    { engine: "voicevox", preferences: { voicevox: {}, azure: {} }, message: "Choose a voice first." },
+    {
+      engine: "voicevox",
+      preferences: { voicevox: { voice: { endpoint: "http://previous.example.test", styleId: 0, character: "Character", style: "Style" } }, azure: {} },
+      message: "Choose a voice first.",
+    },
+    { engine: "azure", preferences: { voicevox: {}, azure: {} }, message: "Set an Azure region first." },
+    { engine: "azure", preferences: { voicevox: {}, azure: { region: "  " } }, message: "Set an Azure region first." },
+    { engine: "azure", preferences: { voicevox: {}, azure: { region: "japaneast" } }, message: "Azure Speech key missing." },
+  ];
+  for (const { engine, preferences, message } of cases) {
+    const id = engine === "azure" ? AZURE_SPEECH_JA_PROVIDER_ID : VOICEVOX_JA_PROVIDER_ID;
+    const router = new TtsRouter(createTtsProviderCatalog(preferences), id, { cache, audioPlayer });
+    assert.equal(router.selectedProviderId, "null");
+    assert.equal(router.supports("JP"), true);
+    assert.equal(router.supports("EN"), false);
+    assert.throws(() => createTtsVoicePreview(engine, preferences, audioPlayer), { message });
+    await assert.rejects(router.speak({ languageCode: "JP", text: "猫" }), { message });
+    router.setSelectedProviderId("null");
+    assert.equal(router.supports("JP"), false);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(lookup.mock.callCount(), 0);
+
+  const voicevox = new VoicevoxJapaneseTtsProvider();
+  assert.deepEqual(voicevox.cacheDescriptor(), { voice: "", model: '["voicevox","http://127.0.0.1:50021",1]', format: "wav" });
+  assert.equal(voicevox.getConfigurationError(), "Choose a voice first.");
+  const azure = new AzureSpeechJapaneseTtsProvider({ key: "configured" });
+  assert.equal(azure.cacheDescriptor().voice, "ja-JP-NanamiNeural");
+  assert.equal(azure.getConfigurationError(), "Set an Azure region first.");
 });
 
 test("Azure reports a missing key in the catalog and keeps other failures generic", () => {

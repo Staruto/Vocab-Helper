@@ -1,6 +1,6 @@
 import type { TtsProvider, TtsRequest, TtsSessionToken } from "./tts.js";
 import type { TtsAudio, TtsCacheDescriptor, TtsSynthesisProvider } from "./tts-audio.js";
-import { DEFAULT_VOICEVOX_SPEED, isEngineLabel, isVoicevoxStyleId, normalizeVoicevoxEndpoint } from "./tts-engine-config.js";
+import { DEFAULT_VOICEVOX_ENDPOINT, DEFAULT_VOICEVOX_SPEED, isEngineLabel, isVoicevoxStyleId, normalizeVoicevoxEndpoint } from "./tts-engine-config.js";
 
 export type VoicevoxJapaneseTtsOptions = {
   endpoint?: string;
@@ -18,23 +18,27 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
   private readonly fetcher: typeof globalThis.fetch;
 
   constructor(options: VoicevoxJapaneseTtsOptions = {}) {
-    this.endpoint = (options.endpoint ?? process.env.VOCAB_HELPER_VOICEVOX_ENDPOINT ?? "").trim().replace(/\/+$/, "");
-    this.speaker = String(options.speaker ?? process.env.VOCAB_HELPER_VOICEVOX_SPEAKER ?? "").trim();
+    this.endpoint = (options.endpoint ?? DEFAULT_VOICEVOX_ENDPOINT).trim().replace(/\/+$/, "");
+    this.speaker = String(options.speaker ?? "").trim();
     this.speedScale = options.speedScale ?? DEFAULT_VOICEVOX_SPEED;
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.fetcher = options.fetch ?? globalThis.fetch;
   }
 
   supports(languageCode: string): boolean { return /^(jp|ja|ja-jp)$/i.test(languageCode.trim()); }
-  isAvailable(): boolean { return Boolean(this.endpoint && this.speaker && this.fetcher); }
+  isAvailable(): boolean { return !this.getConfigurationError() && Boolean(this.fetcher); }
+  getConfigurationError(): string | undefined {
+    if (!this.speaker) return "Choose a voice first.";
+    if (!this.endpoint) return "Set a VOICEVOX endpoint first.";
+  }
   cacheDescriptor(): TtsCacheDescriptor {
     return { voice: this.speaker, model: JSON.stringify(["voicevox", this.endpoint, this.speedScale]), format: "wav" };
   }
 
   async synthesize(request: TtsRequest, token: TtsSessionToken): Promise<TtsAudio> {
     if (!this.supports(request.languageCode)) throw new Error(`VOICEVOX Japanese TTS does not support language ${request.languageCode}.`);
-    if (!this.endpoint) throw new Error("VOICEVOX engine endpoint is not configured (VOCAB_HELPER_VOICEVOX_ENDPOINT).");
-    if (!this.speaker) throw new Error("VOICEVOX speaker is not configured (VOCAB_HELPER_VOICEVOX_SPEAKER).");
+    const configurationError = this.getConfigurationError();
+    if (configurationError) throw new Error(configurationError);
     if (!this.fetcher) throw new Error("VOICEVOX engine is unavailable because fetch is not supported.");
     const query = new URLSearchParams({ text: request.text, speaker: this.speaker });
     const queryBody = await this.request(`${this.endpoint}/audio_query?${query}`, { method: "POST" }, token, "audio_query",

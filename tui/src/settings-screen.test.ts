@@ -60,9 +60,17 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
             { name: "ずんだもん", styles: [{ id: 3, name: "ノーマル" }] },
           ]);
         }
-        if (url.includes("/audio_query?")) return Response.json({ speedScale: 1 });
+        if (url.includes("/audio_query?")) {
+          if (!url.endsWith("&speaker=0")) throw new Error("Wrong preview speaker");
+          return Response.json({ speedScale: 1 });
+        }
         if (url.includes("/synthesis?")) {
           if (JSON.parse(init.body).speedScale !== 1.2) throw new Error("Wrong preview speed");
+          return new Response(new Uint8Array([1, 2]));
+        }
+        if (url === "https://japaneast.tts.speech.microsoft.com/cognitiveservices/v1") {
+          if (init.headers["Ocp-Apim-Subscription-Key"] !== process.env.VOCAB_HELPER_AZURE_SPEECH_KEY) throw new Error("Wrong Azure key");
+          if (!init.body.includes('name="ja-JP-NanamiNeural"')) throw new Error("Wrong Azure voice");
           return new Response(new Uint8Array([1, 2]));
         }
         throw new Error("Unexpected request");
@@ -103,8 +111,8 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
     output = ""; stderr = ""; rendered = "";
     const processHandle = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
       env: { ...process.env, ...(editEngineConfig ? {
-        VOCAB_HELPER_VOICEVOX_ENDPOINT: "", VOCAB_HELPER_VOICEVOX_SPEAKER: "",
-        VOCAB_HELPER_AZURE_SPEECH_REGION: "", VOCAB_HELPER_AZURE_SPEECH_VOICE: "ja-JP-AoiNeural",
+        VOCAB_HELPER_VOICEVOX_ENDPOINT: "http://127.0.0.1:50023", VOCAB_HELPER_VOICEVOX_SPEAKER: "3",
+        VOCAB_HELPER_AZURE_SPEECH_REGION: "eastus", VOCAB_HELPER_AZURE_SPEECH_VOICE: "ja-JP-AoiNeural",
         VOCAB_HELPER_AZURE_SPEECH_KEY: width === 80 ? "secret-not-for-terminal-output" : "",
       } : {}), VOCAB_HELPER_DB_PATH: path, FORCE_COLOR: "3", TERM: "xterm-256color", CI: "false", NODE_NO_WARNINGS: "1" },
       stdio: ["pipe", "pipe", "pipe"],
@@ -421,7 +429,7 @@ test("VOICEVOX can be configured from an unavailable row at 80 columns", { timeo
     await a.press(down, /> Text-to-speech/);
     const focused = await a.press(down, /> +VOICEVOX\s+○ unavailable/);
     assert.match(plain(focused), /C configure/);
-    await a.press("c", /Configure VOICEVOX/);
+    await a.press("c", /Endpoint: http:\/\/127\.0\.0\.1:50021/);
     await a.press("\x15");
     await a.press("http://127.0.0.1:50022/", /Endpoint: http:\/\/127\.0\.0\.1:50022\//);
     await a.press(down, /> Voice/);
@@ -431,7 +439,8 @@ test("VOICEVOX can be configured from an unavailable row at 80 columns", { timeo
     await a.press(up, /> 四国めたん/);
     await a.press("\r", /Style for 四国めたん/);
     await a.press(down, /> あまあま/);
-    await a.press("\r", /四国めたん › あまあま/);
+    await a.press(up, /> ノーマル/);
+    await a.press("\r", /四国めたん › ノーマル/);
     await a.press(down, /> Speed/);
     await a.press(right, /1\.1×/);
     await a.press(right, /1\.2×/);
@@ -440,7 +449,7 @@ test("VOICEVOX can be configured from an unavailable row at 80 columns", { timeo
     await a.press(down, /> Save engine settings/);
     await a.press("\r", /> +VOICEVOX\s+● available/);
     const selected = await a.press("\r", /> ✓ VOICEVOX/);
-    assert.match(plain(selected), /Voice\s+四国めたん › あまあま/);
+    assert.match(plain(selected), /Voice\s+四国めたん › ノーマル/);
     await a.press(esc, /Unsaved settings changes/);
     await a.press(down, /> Discard changes/);
     await a.press("\r", /Settings closed/);
@@ -448,21 +457,33 @@ test("VOICEVOX can be configured from an unavailable row at 80 columns", { timeo
     const saved = JSON.parse(readFileSync(join(a.directory, "tts-voicevox.json"), "utf8"));
     assert.deepEqual(saved, {
       endpoint: "http://127.0.0.1:50022", speed: 1.2,
-      voice: { endpoint: "http://127.0.0.1:50022", character: "四国めたん", style: "あまあま", styleId: 2 },
+      voice: { endpoint: "http://127.0.0.1:50022", character: "四国めたん", style: "ノーマル", styleId: 0 },
     });
     await a.restart();
     await openTts(a);
     await a.press(down, /> Text-to-speech/);
     await a.press(down, /> +VOICEVOX\s+● available/);
-    await a.press("c", /四国めたん › あまあま/);
+    await a.press("c", /四国めたん › ノーマル/);
     await a.press("\x12", /Endpoint: http:\/\/127\.0\.0\.1:50021/);
     await a.press(down, /Choose voice…/);
+    await a.press(down, /> Speed/);
+    await a.press("\x12", /1\.0×/);
+    await a.press(down, /> ▶ Test voice/);
+    await a.press("\r", /Choose a voice first\./);
     await a.press(esc, /Settings.*TTS/);
     assert.deepEqual(JSON.parse(readFileSync(join(a.directory, "tts-voicevox.json"), "utf8")), saved);
     await a.press(down, /> ✓ Windows SAPI/);
     await a.press(down, /> +Azure Speech/);
-    const azure = await a.press("c", /Key configured in environment/);
+    const azure = await a.press("c", /Key configured/);
     assert.doesNotMatch(plain(azure), /secret-not-for-terminal-output/);
+    await a.press("japaneast", /Region: japaneast/);
+    await a.press(down, /> Voice: ja-JP-NanamiNeural/);
+    await a.press(down, /> ▶ Test voice/);
+    const tested = await a.press("\r", /Test finished/);
+    assert.doesNotMatch(plain(tested), /secret-not-for-terminal-output/);
+    await a.press(down, /> Save engine settings/);
+    await a.press("\r", /Saved\./);
+    assert.deepEqual(JSON.parse(readFileSync(join(a.directory, "tts-azure.json"), "utf8")), { region: "japaneast" });
   } finally { await a.close(); }
 });
 
@@ -475,21 +496,26 @@ test("Azure preferences can be saved without a key at 40 columns", { timeout: 30
     await a.press(down);
     await a.press(down, /> +Azure Speech\s+○ no key/);
     const opened = await a.press("c", /VOCAB_HELPER_AZURE_SPEECH_KEY/);
-    assert.match(plain(opened), /> Region:/);
+    assert.match(plain(opened), /> Region:\s*$/m);
+    assert.match(plain(opened), /Key missing/);
     await a.press("japaneast", /Region: japaneast/);
-    await a.press(down, /> Voice: ja-JP-AoiNeural/);
+    await a.press(down, /> Voice: ja-JP-NanamiNeural/);
     await a.press("\x15");
     await a.press("ja-JP-KeitaNeural", /Voice: ja-JP-KeitaNeural/);
-    await a.press("\x12", /Voice: ja-JP-AoiNeural/);
-    await a.press("\x15");
-    await a.press("ja-JP-NanamiNeural", /Voice: ja-JP-NanamiNeural/);
+    await a.press("\x12", /Voice: ja-JP-NanamiNeural/);
     await a.press(down, /> ▶ Test voice/);
-    await a.press("\r", /Set the Azure Speech key/);
+    await a.press("\r", /Azure Speech key missing\./);
     await a.press(down, /> Save engine settings/);
     await a.press("\r", /Saved\./);
-    assert.deepEqual(JSON.parse(readFileSync(join(a.directory, "tts-azure.json"), "utf8")), { region: "japaneast", voice: "ja-JP-NanamiNeural" });
+    assert.deepEqual(JSON.parse(readFileSync(join(a.directory, "tts-azure.json"), "utf8")), { region: "japaneast" });
     await a.press("c", /Voice: ja-JP-NanamiNeural/);
-    await a.press(esc, /Settings.*TTS/);
+    await a.press("\x12", /> Region:\s*$/m);
+    await a.press(down, /> Voice/);
+    await a.press(down, /> ▶ Test voice/);
+    await a.press("\r", /Set an Azure region first\./);
+    await a.press(down, /> Save engine settings/);
+    await a.press("\r", /Saved\./);
+    assert.deepEqual(JSON.parse(readFileSync(join(a.directory, "tts-azure.json"), "utf8")), {});
     await a.press(esc, /Settings closed/);
   } finally { await a.close(); }
 });

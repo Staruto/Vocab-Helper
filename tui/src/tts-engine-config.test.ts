@@ -8,37 +8,30 @@ import {
   normalizeVoicevoxEndpoint, TtsEngineConfigStore,
 } from "./tts-engine-config.js";
 
-test("engine preferences override individual environment values and reset to inherited settings", async () => {
+test("engine preferences persist explicit values and reset to built-in defaults", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vocabhelper-engine-config-"));
   try {
-    const env = {
-      VOCAB_HELPER_VOICEVOX_ENDPOINT: "http://localhost:50022/",
-      VOCAB_HELPER_VOICEVOX_SPEAKER: "3",
-      VOCAB_HELPER_AZURE_SPEECH_REGION: "JAPANEAST",
-      VOCAB_HELPER_AZURE_SPEECH_VOICE: "ja-JP-AoiNeural",
-      VOCAB_HELPER_AZURE_SPEECH_KEY: "example-key-never-persisted",
-    };
     const store = new TtsEngineConfigStore(directory);
-    assert.equal(effectiveVoicevox(store.preferences.voicevox, {}).endpoint, DEFAULT_VOICEVOX_ENDPOINT);
-    assert.equal(effectiveAzure(store.preferences.azure, {}).voice, DEFAULT_AZURE_VOICE);
-    assert.equal(effectiveVoicevox(store.preferences.voicevox, env).speaker, 3);
+    assert.equal(effectiveVoicevox(store.preferences.voicevox).endpoint, DEFAULT_VOICEVOX_ENDPOINT);
+    assert.equal(effectiveAzure(store.preferences.azure).voice, DEFAULT_AZURE_VOICE);
+    assert.equal(effectiveVoicevox(store.preferences.voicevox).speaker, undefined);
     const endpoint = "https://voicevox.example.test/proxy";
     const voice = { endpoint, character: "四国めたん", style: "あまあま", styleId: 0 };
     await store.save("voicevox", { endpoint: `${endpoint}/`, voice, speed: 1.4 });
-    const azureDraft = { voice: "ja-JP-KeitaNeural", key: env.VOCAB_HELPER_AZURE_SPEECH_KEY };
+    const azureDraft = { region: "JAPANEAST", voice: "ja-JP-KeitaNeural", key: "example-key-never-persisted" };
     await store.save("azure", azureDraft);
 
     const reopened = new TtsEngineConfigStore(directory);
-    assert.deepEqual(effectiveVoicevox(reopened.preferences.voicevox, env), { endpoint, voice, speaker: 0, speed: 1.4 });
-    assert.deepEqual(effectiveAzure(reopened.preferences.azure, env), { region: "japaneast", voice: azureDraft.voice });
-    assert.deepEqual(JSON.parse(await readFile(join(directory, "tts-azure.json"), "utf8")), { voice: azureDraft.voice });
+    assert.deepEqual(effectiveVoicevox(reopened.preferences.voicevox), { endpoint, voice, speaker: 0, speed: 1.4 });
+    assert.deepEqual(effectiveAzure(reopened.preferences.azure), { region: "japaneast", voice: azureDraft.voice });
+    assert.deepEqual(JSON.parse(await readFile(join(directory, "tts-azure.json"), "utf8")), { region: "japaneast", voice: azureDraft.voice });
 
     await reopened.save("voicevox", { voice, endpoint: "http://another.example.test" });
-    assert.equal(effectiveVoicevox(reopened.preferences.voicevox, env).speaker, undefined);
+    assert.equal(effectiveVoicevox(reopened.preferences.voicevox).speaker, undefined);
     await reopened.save("voicevox", { voice });
-    await reopened.save("azure", {});
-    assert.deepEqual(effectiveVoicevox(reopened.preferences.voicevox, env), { endpoint: "http://localhost:50022", voice: undefined, speaker: 3, speed: 1 });
-    assert.deepEqual(effectiveAzure(reopened.preferences.azure, env), { region: "japaneast", voice: "ja-JP-AoiNeural" });
+    await reopened.save("azure", { region: " " });
+    assert.deepEqual(effectiveVoicevox(reopened.preferences.voicevox), { endpoint: DEFAULT_VOICEVOX_ENDPOINT, voice: undefined, speaker: undefined, speed: 1 });
+    assert.deepEqual(effectiveAzure(reopened.preferences.azure), { region: "", voice: DEFAULT_AZURE_VOICE });
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -70,5 +63,4 @@ test("engine addresses reject credentials and Azure hostname injection", () => {
   for (const endpoint of ["file:///etc/passwd", "https://voice.example.test?token=value", "https://user@voice.example.test", "http:\\localhost"]) {
     assert.throws(() => normalizeVoicevoxEndpoint(endpoint), /Enter an HTTP/);
   }
-  assert.equal(effectiveAzure({}, { VOCAB_HELPER_AZURE_SPEECH_REGION: "example.com/path" }).region, "");
 });

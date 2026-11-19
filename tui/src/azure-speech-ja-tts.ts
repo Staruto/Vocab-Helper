@@ -21,21 +21,26 @@ export class AzureSpeechJapaneseTtsProvider implements TtsProvider, TtsSynthesis
 
   constructor(options: AzureSpeechJapaneseTtsOptions = {}) {
     this.key = (options.key ?? process.env[AZURE_KEY_ENV] ?? "").trim();
-    const region = options.region ?? process.env.VOCAB_HELPER_AZURE_SPEECH_REGION ?? "";
+    const region = options.region ?? "";
     try { this.region = normalizeAzureRegion(region); } catch { this.region = ""; }
-    this.voice = (options.voice ?? process.env.VOCAB_HELPER_AZURE_SPEECH_VOICE ?? DEFAULT_AZURE_SPEECH_JA_VOICE).trim() || DEFAULT_AZURE_SPEECH_JA_VOICE;
+    this.voice = options.voice?.trim() || DEFAULT_AZURE_SPEECH_JA_VOICE;
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.fetcher = options.fetch ?? globalThis.fetch;
   }
 
   supports(languageCode: string): boolean { return /^(jp|ja|ja-jp)$/i.test(languageCode.trim()); }
-  isAvailable(): boolean { return Boolean(this.key && this.region && this.voice && this.fetcher); }
+  isAvailable(): boolean { return !this.getConfigurationError() && Boolean(this.fetcher); }
   getUnavailableReason(): "no key" | undefined { return this.key ? undefined : "no key"; }
+  getConfigurationError(): string | undefined {
+    if (!this.region) return "Set an Azure region first.";
+    if (!this.key) return "Azure Speech key missing.";
+  }
   cacheDescriptor(): TtsCacheDescriptor { return { voice: this.voice, model: "azure-speech", format: "wav" }; }
 
   async synthesize(request: TtsRequest, token: TtsSessionToken): Promise<TtsAudio> {
     if (!this.supports(request.languageCode)) throw new Error(`Azure Japanese TTS does not support language ${request.languageCode}.`);
-    if (!this.key || !this.region) throw new Error("Azure Speech credentials are not configured (VOCAB_HELPER_AZURE_SPEECH_KEY and VOCAB_HELPER_AZURE_SPEECH_REGION).");
+    const configurationError = this.getConfigurationError();
+    if (configurationError) throw new Error(configurationError);
     const escaped = escapeXml(request.text);
     const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ja-JP"><voice name="${escapeXml(this.voice)}">${escaped}</voice></speak>`;
     const controller = new AbortController();

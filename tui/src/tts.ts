@@ -16,6 +16,7 @@ export interface TtsProvider {
   /** Whether the host can run this provider. Providers may omit this when always available. */
   isAvailable?(): boolean;
   getUnavailableReason?(): "no key" | undefined;
+  getConfigurationError?(): string | undefined;
 }
 
 /** A generation-bound cancellation token shared by synthesis, cache, and playback. */
@@ -67,6 +68,8 @@ export class TtsRouter implements TtsProvider {
   private active: TtsProvider | null = null;
   private readonly registrations: readonly TtsProviderRegistration[];
   private readonly legacyRouting: boolean;
+  // Preserve the configured selection so playback can explain a fallback to Disabled.
+  private requestedId: string | undefined;
   private selectedId: string;
   private readonly nullId: string;
   private readonly cache: TtsCache;
@@ -85,6 +88,7 @@ export class TtsRouter implements TtsProvider {
     });
     this.legacyRouting = !registered;
     this.nullId = "null";
+    this.requestedId = selectedId;
     this.selectedId = this.resolveSelectedId(selectedId);
     this.cache = configuredOptions.cache ?? new TtsCache();
     this.audioPlayer = configuredOptions.audioPlayer ?? new WindowsWavAudioPlayer();
@@ -136,18 +140,29 @@ export class TtsRouter implements TtsProvider {
     if (requested && !this.availabilityFor(requested)) return this.selectedProviderId;
     const next = this.resolveSelectedId(id);
     if (next !== this.selectedId) this.stop();
+    this.requestedId = id;
     this.selectedId = next;
     return next;
   }
   selectProvider(id: string): string { return this.setSelectedProviderId(id); }
 
+  configurationErrorForLanguage(languageCode: string): string | undefined {
+    const provider = this.registrations.find((item) => item.id === this.requestedId)?.provider;
+    return provider?.supports(languageCode) ? provider.getConfigurationError?.() : undefined;
+  }
+
   supports(languageCode: string): boolean {
     if (this.legacyRouting) return this.registrations.some((registration) => this.availabilityFor(registration) && registration.provider.supports(languageCode));
+    if (this.configurationErrorForLanguage(languageCode)) return true;
     const registration = this.selectedRegistration();
     return Boolean(registration && this.availabilityFor(registration) && registration.provider.supports(languageCode));
   }
 
   async speak(request: TtsRequest): Promise<void> {
+    if (!this.legacyRouting) {
+      const configurationError = this.configurationErrorForLanguage(request.languageCode);
+      if (configurationError) { this.stop(); throw new Error(configurationError); }
+    }
     // Resolve readiness before creating the generation that will play audio.
     if (!this.legacyRouting) void this.selectedProviderId;
     const session = this.beginSession();

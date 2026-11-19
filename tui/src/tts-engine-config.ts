@@ -51,29 +51,19 @@ function usableEndpoint(value: string): string {
   catch { return ""; }
 }
 
-export function effectiveVoicevox(preferences: EnginePreferences["voicevox"], env = process.env) {
-  const envEndpoint = usableEndpoint(env.VOCAB_HELPER_VOICEVOX_ENDPOINT?.trim() || DEFAULT_VOICEVOX_ENDPOINT);
-  const endpoint = preferences.endpoint === undefined ? envEndpoint : usableEndpoint(preferences.endpoint);
+export function effectiveVoicevox(preferences: EnginePreferences["voicevox"]) {
+  const endpoint = usableEndpoint(preferences.endpoint ?? DEFAULT_VOICEVOX_ENDPOINT);
   const voice = preferences.voice?.endpoint === endpoint ? preferences.voice : undefined;
-  const envStyle = env.VOCAB_HELPER_VOICEVOX_SPEAKER?.trim();
-  const envStyleId = envStyle && /^\d+$/.test(envStyle) ? Number(envStyle) : undefined;
-  const inheritedStyle = endpoint && endpoint === envEndpoint && isVoicevoxStyleId(envStyleId) ? envStyleId : undefined;
-  return { endpoint, speaker: voice?.styleId ?? inheritedStyle, voice, speed: preferences.speed ?? DEFAULT_VOICEVOX_SPEED };
+  return { endpoint, speaker: voice?.styleId, voice, speed: preferences.speed ?? DEFAULT_VOICEVOX_SPEED };
 }
 
-export function effectiveAzure(preferences: EnginePreferences["azure"], env = process.env) {
-  let region = preferences.region ?? "";
-  if (preferences.region === undefined && env.VOCAB_HELPER_AZURE_SPEECH_REGION?.trim()) {
-    try { region = normalizeAzureRegion(env.VOCAB_HELPER_AZURE_SPEECH_REGION); } catch { /* Leave invalid inherited regions unconfigured. */ }
-  }
-  const envVoice = env.VOCAB_HELPER_AZURE_SPEECH_VOICE;
-  return { region, voice: preferences.voice ?? (isEngineLabel(envVoice) ? envVoice.trim() : DEFAULT_AZURE_VOICE) };
+export function effectiveAzure(preferences: EnginePreferences["azure"]) {
+  return { region: preferences.region?.trim() ?? "", voice: preferences.voice ?? DEFAULT_AZURE_VOICE };
 }
 
-export function voicevoxVoiceLabel(preferences: EnginePreferences["voicevox"], env = process.env): string {
-  const { voice, speaker } = effectiveVoicevox(preferences, env);
-  if (voice) return `${voice.character} › ${voice.style}`;
-  return speaker === undefined ? "Choose voice…" : "From environment";
+export function voicevoxVoiceLabel(preferences: EnginePreferences["voicevox"]): string {
+  const { voice } = effectiveVoicevox(preferences);
+  return voice ? `${voice.character} › ${voice.style}` : "Choose voice…";
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -109,7 +99,7 @@ function readAzurePreferences(value: unknown): EnginePreferences["azure"] {
   const preferences: EnginePreferences["azure"] = {};
   if (region !== undefined) {
     if (typeof region !== "string") throw new Error("Enter an Azure region such as japaneast.");
-    preferences.region = normalizeAzureRegion(region);
+    if (region.trim()) preferences.region = normalizeAzureRegion(region);
   }
   if (voice !== undefined) {
     if (!isEngineLabel(voice)) throw new Error("Enter an Azure voice name such as ja-JP-NanamiNeural.");
