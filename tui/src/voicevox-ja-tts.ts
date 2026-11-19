@@ -100,7 +100,8 @@ export async function listVoicevoxCharacters(endpoint: string, signal: AbortSign
       if (!isEngineLabel(character?.name) || !Array.isArray(character.styles)) continue;
       const styles: VoicevoxCharacter["styles"] = [];
       for (const style of character.styles) {
-        if (isVoicevoxStyleId(style?.id) && isEngineLabel(style?.name) && (style.type === undefined || style.type === "talk")) {
+        if (isVoicevoxStyleId(style?.id) && isEngineLabel(style?.name)
+          && (style.type === undefined || style.type === "talk" || style.type === "streaming_talk")) {
           styles.push({ id: style.id, name: style.name.trim() });
         }
       }

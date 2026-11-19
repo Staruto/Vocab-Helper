@@ -56,8 +56,8 @@ async function app(width: number, ttsOptions?: readonly TtsProviderOption[], una
         if (url.endsWith("/speakers")) {
           if (++speakerFetches === 1) throw new Error("offline");
           return Response.json([
-            { name: "四国めたん", styles: [{ id: 0, name: "ノーマル" }, { id: 2, name: "あまあま" }] },
-            { name: "ずんだもん", styles: [{ id: 3, name: "ノーマル" }] },
+            { name: "四国めたん", styles: [{ id: 0, name: "ノーマル", type: "streaming_talk" }, { id: 2, name: "あまあま", type: "streaming_talk" }] },
+            { name: "ずんだもん", styles: [{ id: 3, name: "ノーマル", type: "streaming_talk" }] },
           ]);
         }
         if (url.includes("/audio_query?")) {

@@ -44,12 +44,12 @@ test("Azure Speech escapes SSML and never exposes its key in errors", async () =
   await assert.rejects(failing.synthesize({ languageCode: "JP", text: "猫" }, token()), (error: Error) => !error.message.includes(secret) && error.message.includes("[redacted]"));
 });
 
-test("VOICEVOX groups available talk styles under characters", async () => {
+test("VOICEVOX groups talk and streaming talk styles under characters", async () => {
   const signal = new AbortController().signal;
   const characters = await listVoicevoxCharacters("http://localhost:50021/", signal, async (url) => {
     assert.equal(url, "http://localhost:50021/speakers");
     return Response.json([
-      { name: "四国めたん", styles: [{ id: 2, name: "ノーマル" }, { id: 0, name: "あまあま", type: "talk" }, { id: 9, name: "歌", type: "sing" }] },
+      { name: "四国めたん", styles: [{ id: 2, name: "ノーマル" }, { id: 0, name: "あまあま", type: "streaming_talk" }, { id: 9, name: "歌", type: "sing" }] },
       { name: "ずんだもん", styles: [{ id: 3, name: "ノーマル", type: "talk" }, { id: 4, name: "\x1b[2J" }] },
     ]);
   });
