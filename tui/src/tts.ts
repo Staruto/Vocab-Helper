@@ -2,10 +2,12 @@ import type { AudioPlayer } from "./audio-player.js";
 import { WindowsWavAudioPlayer } from "./audio-player.js";
 import { TtsCache, type TtsCacheKey, descriptorForCache, normalizeTtsLanguage } from "./tts-cache.js";
 import { isTtsSynthesisProvider, type TtsAudio, type TtsSynthesisProvider } from "./tts-audio.js";
+import type { TtsStatus } from "./tts-status.js";
 
 export type TtsRequest = {
   languageCode: string;
   text: string;
+  onStatus?: (message: string) => void;
 };
 
 /** The seam implemented by every concrete text-to-speech engine. */
@@ -15,7 +17,6 @@ export interface TtsProvider {
   stop(): void;
   /** Whether the host can run this provider. Providers may omit this when always available. */
   isAvailable?(): boolean;
-  getUnavailableReason?(): "no key" | undefined;
   getConfigurationError?(): string | undefined;
 }
 
@@ -38,7 +39,12 @@ export type TtsRouterOptions = {
   cache?: TtsCache;
   audioPlayer?: AudioPlayer;
   cacheEnabled?: boolean;
+  getEngineStatus?: (providerId: string) => TtsStatus | undefined;
+  observeSynthesis?: (providerId: string) => ((outcome: TtsSynthesisOutcome) => void) | undefined;
+  playbackUnavailable?: string;
 };
+
+export type TtsSynthesisOutcome = { ok: true } | { ok: false; error: unknown };
 
 export type TtsProviderRegistration = {
   id: string;
@@ -61,7 +67,6 @@ export type TtsProviderOption = {
   hosting?: "local" | "cloud";
   settingsLabel?: string;
   available: boolean;
-  unavailableReason?: "no key";
 };
 
 export class TtsRouter implements TtsProvider {
@@ -75,6 +80,9 @@ export class TtsRouter implements TtsProvider {
   private readonly cache: TtsCache;
   private readonly audioPlayer: AudioPlayer;
   private readonly cacheEnabled: boolean;
+  private readonly getEngineStatus: TtsRouterOptions["getEngineStatus"];
+  private readonly observeSynthesis: TtsRouterOptions["observeSynthesis"];
+  private readonly playbackUnavailable?: string;
   private generation = 0;
   private session: { token: TtsSessionToken; controller: AbortController } | null = null;
 
@@ -88,6 +96,9 @@ export class TtsRouter implements TtsProvider {
     });
     this.legacyRouting = !registered;
     this.nullId = "null";
+    this.getEngineStatus = configuredOptions.getEngineStatus;
+    this.observeSynthesis = configuredOptions.observeSynthesis;
+    this.playbackUnavailable = configuredOptions.playbackUnavailable;
     this.requestedId = selectedId;
     this.selectedId = this.resolveSelectedId(selectedId);
     this.cache = configuredOptions.cache ?? new TtsCache();
@@ -100,6 +111,7 @@ export class TtsRouter implements TtsProvider {
     if (requested && this.availabilityFor(requested)) return requested.id;
     const disabled = this.registrations.find((item) => item.id === this.nullId);
     if (disabled && this.availabilityFor(disabled)) return disabled.id;
+    if (this.getEngineStatus) return this.nullId;
     return this.registrations.find((item) => this.availabilityFor(item))?.id ?? this.nullId;
   }
 
@@ -109,6 +121,7 @@ export class TtsRouter implements TtsProvider {
   }
 
   private availabilityFor(registration: TtsProviderRegistration): boolean {
+    if (this.getEngineStatus) return true;
     return registration.available ?? registration.provider.isAvailable?.() ?? true;
   }
 
@@ -121,13 +134,11 @@ export class TtsRouter implements TtsProvider {
   getProviderOptions(): TtsProviderOption[] {
     return this.registrations.map((registration) => {
       const available = this.availabilityFor(registration);
-      const unavailableReason = available ? undefined : registration.provider.getUnavailableReason?.();
       return {
         id: registration.id, label: registration.label,
         ...(registration.modelName === undefined ? {} : { modelName: registration.modelName }),
         ...(registration.hosting === undefined ? {} : { hosting: registration.hosting }),
         ...(registration.settingsLabel === undefined ? {} : { settingsLabel: registration.settingsLabel }),
-        ...(unavailableReason === undefined ? {} : { unavailableReason }),
         available,
       };
     });
@@ -147,8 +158,11 @@ export class TtsRouter implements TtsProvider {
   selectProvider(id: string): string { return this.setSelectedProviderId(id); }
 
   configurationErrorForLanguage(languageCode: string): string | undefined {
-    const provider = this.registrations.find((item) => item.id === this.requestedId)?.provider;
-    return provider?.supports(languageCode) ? provider.getConfigurationError?.() : undefined;
+    const registration = this.registrations.find((item) => item.id === this.requestedId);
+    if (!registration?.provider.supports(languageCode)) return;
+    if (!this.getEngineStatus) return registration.provider.getConfigurationError?.();
+    const status = this.getEngineStatus(registration.id);
+    if (status?.state === "not-configured") return [status.detail ?? status.summary, ...(status.hints ?? [])].join(" ");
   }
 
   supports(languageCode: string): boolean {
@@ -162,6 +176,7 @@ export class TtsRouter implements TtsProvider {
     if (!this.legacyRouting) {
       const configurationError = this.configurationErrorForLanguage(request.languageCode);
       if (configurationError) { this.stop(); throw new Error(configurationError); }
+      if (this.playbackUnavailable) { this.stop(); throw new Error(this.playbackUnavailable); }
     }
     // Resolve readiness before creating the generation that will play audio.
     if (!this.legacyRouting) void this.selectedProviderId;
@@ -172,6 +187,8 @@ export class TtsRouter implements TtsProvider {
     if (!registration || !this.availabilityFor(registration)) { this.finishSession(session); throw new Error(`Selected TTS provider is unavailable.`); }
     const provider = registration.provider;
     if (!provider.supports(request.languageCode)) { this.finishSession(session); throw new Error(`No TTS provider supports language ${request.languageCode}.`); }
+    const status = this.getEngineStatus?.(registration.id);
+    if (status && status.state !== "ready") request.onStatus?.(`Engine ${status.summary}. Trying audio…`);
     this.active = provider;
     try {
       if (isTtsSynthesisProvider(provider)) await this.speakSynthesized(provider, registration.id, request, session.token);
@@ -210,17 +227,25 @@ export class TtsRouter implements TtsProvider {
   }
 
   private async speakSynthesized(provider: TtsSynthesisProvider, providerId: string, request: TtsRequest, token: TtsSessionToken): Promise<void> {
+    const observe = this.observeSynthesis?.(providerId);
+    const useCache = this.cacheEnabled && provider.cacheAudio !== false;
     const descriptor = descriptorForCache(provider.cacheDescriptor?.(request), "wav");
     const key: TtsCacheKey = { provider: providerId, voice: descriptor.voice, model: descriptor.model, languageCode: normalizeTtsLanguage(request.languageCode), text: request.text, format: descriptor.format };
     let audio: TtsAudio | null = null;
-    if (this.cacheEnabled) {
+    if (useCache) {
       try { audio = await this.cache.get(key, token); } catch { audio = null; }
     }
     if (!token.isCurrent()) return;
     if (!audio) {
-      audio = await provider.synthesize(request, token);
+      try {
+        audio = await provider.synthesize(request, token);
+      } catch (error) {
+        if (token.isCurrent()) observe?.({ ok: false, error });
+        throw error;
+      }
       if (!token.isCurrent()) return;
-      if (this.cacheEnabled) {
+      observe?.({ ok: true });
+      if (useCache) {
         try { await this.cache.set(key, audio, token); } catch { /* cache failures must not block playback */ }
       }
     }

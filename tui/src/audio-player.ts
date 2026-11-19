@@ -46,15 +46,23 @@ export class WindowsWavAudioPlayer implements AudioPlayer {
     await writeFile(path, audio.data);
     if (token.signal.aborted || !token.isCurrent()) { await rm(path, { force: true }); return; }
     const encodedPath = Buffer.from(path, "utf16le").toString("base64");
-    const script = `$player = New-Object System.Media.SoundPlayer ([System.Text.Encoding]::Unicode.GetString([System.Convert]::FromBase64String('${encodedPath}'))); $player.PlaySync(); $player.Dispose()`;
+    const script = `$ErrorActionPreference = 'Stop'
+$player = New-Object System.Media.SoundPlayer ([System.Text.Encoding]::Unicode.GetString([System.Convert]::FromBase64String('${encodedPath}')))
+try { $player.PlaySync() } finally { $player.Dispose() }`;
     let child: AudioProcess;
     try { child = this.processRunner(this.powershellCommand, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { shell: false, windowsHide: true, stdio: "ignore" }); }
     catch (error) { await rm(path, { force: true }); throw new Error(`Could not start Windows WAV playback: ${error instanceof Error ? error.message : String(error)}`); }
     return new Promise<void>((resolve, reject) => {
       let settled = false;
-      const finish = (callback: () => void): void => { if (settled) return; settled = true; if (this.active?.process === child) this.active = null; void rm(path, { force: true }).finally(callback); };
-      this.active = { process: child, path, resolve: () => finish(resolve) };
       const onAbort = (): void => { if (this.active?.process === child) { this.stop(); } };
+      const finish = (callback: () => void): void => {
+        if (settled) return;
+        settled = true;
+        if (this.active?.process === child) this.active = null;
+        token.signal.removeEventListener("abort", onAbort);
+        void rm(path, { force: true }).catch(() => undefined).then(callback);
+      };
+      this.active = { process: child, path, resolve: () => finish(resolve) };
       token.signal.addEventListener("abort", onAbort, { once: true });
       child.once("error", (error) => finish(() => reject(new Error(`Windows WAV playback failed: ${error.message}`))));
       child.once("close", (code, signal) => code === 0 || token.signal.aborted ? finish(resolve) : finish(() => reject(new Error(`Windows WAV playback exited unsuccessfully${code === null ? ` (${signal ?? "unknown signal"})` : ` with code ${code}`}.`))));

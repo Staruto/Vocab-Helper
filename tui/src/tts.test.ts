@@ -88,13 +88,14 @@ test("provider options expose model hosting metadata", () => {
   ]);
 });
 
-test("the application catalog lists every engine and its hosting", () => {
-  assert.deepEqual(createTtsProviderCatalog().map(({ id, modelName, hosting }) => ({ id, modelName, hosting })), [
-    { id: "windows-sapi-ja", modelName: "Windows SAPI", hosting: "local" },
-    { id: "null", modelName: "Disabled", hosting: undefined },
+test("the application catalog lists supported engines and their hosting", () => {
+  assert.deepEqual(createTtsProviderCatalog(undefined, "win32").map(({ id, modelName, hosting }) => ({ id, modelName, hosting })), [
     { id: "voicevox-ja", modelName: "VOICEVOX", hosting: "local" },
+    { id: "windows-sapi-ja", modelName: "Windows SAPI", hosting: "local" },
     { id: "azure-speech-ja", modelName: "Azure Speech", hosting: "cloud" },
+    { id: "null", modelName: "Disabled", hosting: undefined },
   ]);
+  assert.deepEqual(createTtsProviderCatalog(undefined, "linux").map(({ id }) => id), ["voicevox-ja", "azure-speech-ja", "null"]);
 });
 
 test("fallback uses the first available provider when Disabled is unavailable", () => {

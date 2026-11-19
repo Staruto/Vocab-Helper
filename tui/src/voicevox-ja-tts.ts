@@ -1,10 +1,12 @@
 import type { TtsProvider, TtsRequest, TtsSessionToken } from "./tts.js";
 import type { TtsAudio, TtsCacheDescriptor, TtsSynthesisProvider } from "./tts-audio.js";
 import { DEFAULT_VOICEVOX_ENDPOINT, DEFAULT_VOICEVOX_SPEED, isEngineLabel, isVoicevoxStyleId, normalizeVoicevoxEndpoint } from "./tts-engine-config.js";
+import { TtsFailure, ttsJson, ttsRequest, ttsWave } from "./tts-requests.js";
 
 export type VoicevoxJapaneseTtsOptions = {
   endpoint?: string;
   speaker?: string | number;
+  speakerUuid?: string;
   speedScale?: number;
   timeoutMs?: number;
   fetch?: typeof globalThis.fetch;
@@ -13,6 +15,7 @@ export type VoicevoxJapaneseTtsOptions = {
 export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisProvider {
   private readonly endpoint: string;
   private readonly speaker: string;
+  private readonly speakerUuid?: string;
   private readonly speedScale: number;
   private readonly timeoutMs: number;
   private readonly fetcher: typeof globalThis.fetch;
@@ -20,6 +23,7 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
   constructor(options: VoicevoxJapaneseTtsOptions = {}) {
     this.endpoint = (options.endpoint ?? DEFAULT_VOICEVOX_ENDPOINT).trim().replace(/\/+$/, "");
     this.speaker = String(options.speaker ?? "").trim();
+    this.speakerUuid = options.speakerUuid;
     this.speedScale = options.speedScale ?? DEFAULT_VOICEVOX_SPEED;
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.fetcher = options.fetch ?? globalThis.fetch;
@@ -28,29 +32,44 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
   supports(languageCode: string): boolean { return /^(jp|ja|ja-jp)$/i.test(languageCode.trim()); }
   isAvailable(): boolean { return !this.getConfigurationError() && Boolean(this.fetcher); }
   getConfigurationError(): string | undefined {
-    if (!this.speaker) return "Choose a voice first.";
-    if (!this.endpoint) return "Set a VOICEVOX endpoint first.";
+    const issues = [];
+    try { normalizeVoicevoxEndpoint(this.endpoint); } catch { issues.push("Set a valid VOICEVOX endpoint."); }
+    if (!this.speaker || !/^(0|[1-9]\d*)$/.test(this.speaker) || !isVoicevoxStyleId(Number(this.speaker))) issues.push("Choose a voice first.");
+    return issues.join(" ") || undefined;
   }
   cacheDescriptor(): TtsCacheDescriptor {
-    return { voice: this.speaker, model: JSON.stringify(["voicevox", this.endpoint, this.speedScale]), format: "wav" };
+    const model = ["voicevox", this.endpoint, this.speedScale];
+    if (this.speakerUuid) model.push(this.speakerUuid);
+    return { voice: this.speaker, model: JSON.stringify(model), format: "wav" };
+  }
+
+  async check(signal: AbortSignal, timeoutMs = 2_000): Promise<void> {
+    const versionError = "VOICEVOX returned an invalid version.";
+    const version = await ttsRequest(this.fetcher, `${this.endpoint}/version`, {}, signal, timeoutMs, "VOICEVOX version lookup",
+      (response) => ttsJson(response, versionError));
+    if (typeof version !== "string" || !version.trim()) throw new TtsFailure("response", versionError);
+    const characters = await fetchVoicevoxCharacters(this.endpoint, signal, this.fetcher, timeoutMs, true);
+    if (!characters.some(({ speakerUuid, styles }) => (!this.speakerUuid || this.speakerUuid === speakerUuid)
+      && styles.some(({ id }) => String(id) === this.speaker))) {
+      throw new TtsFailure("voice", "The selected voice was not found on this VOICEVOX engine.");
+    }
   }
 
   async synthesize(request: TtsRequest, token: TtsSessionToken): Promise<TtsAudio> {
     if (!this.supports(request.languageCode)) throw new Error(`VOICEVOX Japanese TTS does not support language ${request.languageCode}.`);
     const configurationError = this.getConfigurationError();
-    if (configurationError) throw new Error(configurationError);
+    if (configurationError) throw new TtsFailure("config", configurationError);
     if (!this.fetcher) throw new Error("VOICEVOX engine is unavailable because fetch is not supported.");
     const query = new URLSearchParams({ text: request.text, speaker: this.speaker });
-    const queryBody = await this.request(`${this.endpoint}/audio_query?${query}`, { method: "POST" }, token, "audio_query",
-      async (response): Promise<unknown> => {
-        try { return await response.json(); } catch { throw new Error("VOICEVOX returned an invalid audio query."); }
-      });
-    if (!queryBody || typeof queryBody !== "object" || Array.isArray(queryBody)) throw new Error("VOICEVOX returned an invalid audio query.");
-    if (!token.isCurrent()) throw new Error("VOICEVOX synthesis was cancelled.");
-    const data = await this.request(`${this.endpoint}/synthesis?speaker=${encodeURIComponent(this.speaker)}`, {
+    const queryError = "VOICEVOX returned an invalid audio query.";
+    const queryBody = await ttsRequest(this.fetcher, `${this.endpoint}/audio_query?${query}`, { method: "POST" }, token.signal,
+      this.timeoutMs, "VOICEVOX audio query", (response) => ttsJson(response, queryError), { classifyRefusal: true, followRedirects: true });
+    if (!queryBody || typeof queryBody !== "object" || Array.isArray(queryBody)) throw new TtsFailure("response", queryError);
+    const data = await ttsRequest(this.fetcher, `${this.endpoint}/synthesis?speaker=${encodeURIComponent(this.speaker)}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...queryBody, speedScale: this.speedScale }),
-    }, token, "synthesis", (response) => response.arrayBuffer());
-    return { data: new Uint8Array(data), format: "wav", mimeType: "audio/wav" };
+    }, token.signal, this.timeoutMs, "VOICEVOX synthesis", (response) => ttsWave(response, "VOICEVOX returned invalid WAV audio."),
+    { classifyRefusal: true, followRedirects: true });
+    return { data, format: "wav", mimeType: "audio/wav" };
   }
 
   async speak(request: TtsRequest, token?: TtsSessionToken): Promise<void> {
@@ -59,55 +78,47 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
   }
 
   stop(): void { /* cancellation is owned by TtsSessionToken */ }
-
-  private async request<Body>(url: string, init: RequestInit, token: TtsSessionToken, stage: string, readBody: (response: Response) => Promise<Body>): Promise<Body> {
-    if (!token.isCurrent()) throw new Error("VOICEVOX synthesis was cancelled.");
-    const controller = new AbortController();
-    const onAbort = (): void => controller.abort(token.signal.reason);
-    token.signal.addEventListener("abort", onAbort, { once: true });
-    const timeout = setTimeout(() => controller.abort(new Error("timeout")), this.timeoutMs);
-    try {
-      const response = await this.fetcher(url, { ...init, signal: controller.signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const body = await readBody(response);
-      if (!token.isCurrent()) throw new Error("VOICEVOX synthesis was cancelled.");
-      return body;
-    } catch (error) {
-      if (token.signal.aborted) throw new Error("VOICEVOX synthesis was cancelled.");
-      if (controller.signal.aborted) throw new Error(`VOICEVOX ${stage} request timed out after ${this.timeoutMs} ms.`);
-      throw new Error(`VOICEVOX ${stage} request failed: ${error instanceof Error ? error.message : String(error)}`);
-    } finally { clearTimeout(timeout); token.signal.removeEventListener("abort", onAbort); }
-  }
 }
 
-export type VoicevoxCharacter = { name: string; styles: { id: number; name: string }[] };
+export type VoicevoxCharacter = { name: string; speakerUuid?: string; styles: { id: number; name: string }[] };
 
 export async function listVoicevoxCharacters(endpoint: string, signal: AbortSignal, fetcher = globalThis.fetch): Promise<VoicevoxCharacter[]> {
   const address = normalizeVoicevoxEndpoint(endpoint);
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
-  let data: unknown;
+  let characters: VoicevoxCharacter[];
   try {
-    const response = await fetcher(`${address}/speakers`, { signal: requestSignal });
-    if (!response.ok) throw new Error();
-    data = await response.json();
+    characters = await fetchVoicevoxCharacters(address, signal, fetcher, 5_000, false);
   } catch {
     if (signal.aborted) throw signal.reason;
     throw new Error("Could not load voices. Check the endpoint and that VOICEVOX is running.");
   }
-  const characters: VoicevoxCharacter[] = [];
-  if (Array.isArray(data)) {
-    for (const character of data) {
-      if (!isEngineLabel(character?.name) || !Array.isArray(character.styles)) continue;
-      const styles: VoicevoxCharacter["styles"] = [];
-      for (const style of character.styles) {
-        if (isVoicevoxStyleId(style?.id) && isEngineLabel(style?.name)
-          && (style.type === undefined || style.type === "talk" || style.type === "streaming_talk")) {
-          styles.push({ id: style.id, name: style.name.trim() });
-        }
-      }
-      if (styles.length) characters.push({ name: character.name.trim(), styles });
-    }
-  }
   if (!characters.length) throw new Error("VOICEVOX returned no speech voices.");
+  return characters;
+}
+
+async function fetchVoicevoxCharacters(endpoint: string, signal: AbortSignal, fetcher: typeof fetch, timeoutMs: number, strict: boolean): Promise<VoicevoxCharacter[]> {
+  const invalid = () => new TtsFailure("response", "VOICEVOX returned an invalid speaker list.");
+  const data = await ttsRequest(fetcher, `${endpoint}/speakers`, {}, signal, timeoutMs, "VOICEVOX speaker lookup",
+    (response) => ttsJson(response, invalid().message), { classifyRefusal: true, followRedirects: !strict });
+  if (!Array.isArray(data)) throw invalid();
+  const characters: VoicevoxCharacter[] = [];
+  for (const character of data) {
+    if (!isEngineLabel(character?.name) || !Array.isArray(character.styles)
+      || (character.speaker_uuid !== undefined && !isEngineLabel(character.speaker_uuid))) {
+      if (strict) throw invalid();
+      continue;
+    }
+    const styles: VoicevoxCharacter["styles"] = [];
+    for (const style of character.styles) {
+      if (!isVoicevoxStyleId(style?.id) || !isEngineLabel(style?.name) || (style.type !== undefined && typeof style.type !== "string")) {
+        if (strict) throw invalid();
+        continue;
+      }
+      if (style.type === undefined || style.type === "talk" || style.type === "streaming_talk") styles.push({ id: style.id, name: style.name.trim() });
+    }
+    if (!styles.length) continue;
+    const entry: VoicevoxCharacter = { name: character.name.trim(), styles };
+    if (isEngineLabel(character.speaker_uuid)) entry.speakerUuid = character.speaker_uuid.trim();
+    characters.push(entry);
+  }
   return characters;
 }

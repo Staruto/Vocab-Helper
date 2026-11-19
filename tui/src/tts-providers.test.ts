@@ -7,6 +7,8 @@ import { AZURE_SPEECH_JA_PROVIDER_ID, createTtsProviderCatalog, createTtsVoicePr
 import { TtsCache } from "./tts-cache.js";
 import type { EnginePreferences } from "./tts-engine-config.js";
 
+const wave = Buffer.from("524946462600000057415645666d74201000000001000100c05d000080bb00000200100064617461020000000000", "hex");
+
 function token(): TtsSessionToken {
   const controller = new AbortController();
   return new TtsSessionToken(1, controller.signal, () => true);
@@ -16,10 +18,10 @@ test("VOICEVOX performs audio_query then synthesis and returns WAV bytes", async
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const provider = new VoicevoxJapaneseTtsProvider({ endpoint: "http://localhost:50021", speaker: 3, speedScale: 1.2, fetch: async (url, init) => {
     calls.push({ url: String(url), init });
-    return calls.length === 1 ? new Response('{"accent_phrases":[]}', { status: 200 }) : new Response(new Uint8Array([1, 2]), { status: 200 });
+    return calls.length === 1 ? Response.json({ accent_phrases: [] }) : new Response(wave);
   } });
   const audio = await provider.synthesize({ languageCode: "JP", text: "猫" }, token());
-  assert.deepEqual(Array.from(audio.data), [1, 2]);
+  assert.deepEqual(Buffer.from(audio.data), wave);
   assert.match(calls[0]!.url, /audio_query\?text=%E7%8C%AB&speaker=3/);
   assert.match(calls[1]!.url, /synthesis\?speaker=3/);
   assert.equal(calls[1]!.init?.method, "POST");
@@ -32,16 +34,16 @@ test("Azure Speech escapes SSML and never exposes its key in errors", async () =
   let init: RequestInit | undefined;
   const provider = new AzureSpeechJapaneseTtsProvider({ key: secret, region: "japaneast", fetch: async (_url, request) => {
     init = request;
-    return new Response(new Uint8Array([3, 4]), { status: 200 });
+    return new Response(wave);
   } });
   const audio = await provider.synthesize({ languageCode: "JP", text: "<猫 & 犬>" }, token());
-  assert.deepEqual(Array.from(audio.data), [3, 4]);
+  assert.deepEqual(Buffer.from(audio.data), wave);
   assert.match(String(init?.body), /&lt;猫 &amp; 犬&gt;/);
   assert.equal((init?.headers as Record<string, string>)["Ocp-Apim-Subscription-Key"], secret);
-  assert.equal(init?.redirect, "error");
+  assert.equal(init?.redirect, "manual");
 
   const failing = new AzureSpeechJapaneseTtsProvider({ key: secret, region: "japaneast", fetch: async () => { throw new Error(`request leaked ${secret}`); } });
-  await assert.rejects(failing.synthesize({ languageCode: "JP", text: "猫" }, token()), (error: Error) => !error.message.includes(secret) && error.message.includes("[redacted]"));
+  await assert.rejects(failing.synthesize({ languageCode: "JP", text: "猫" }, token()), { message: "Azure Speech synthesis failed." });
 });
 
 test("VOICEVOX groups talk and streaming talk styles under characters", async () => {
@@ -84,7 +86,7 @@ test("test playback uses draft settings, bypasses the cache, and cancels in-flig
       return Response.json({ speedScale: 1 });
     }
     assert.deepEqual(JSON.parse(String(init.body)), { speedScale: 1.4 });
-    return new Response(new Uint8Array([1, 2]));
+    return new Response(wave);
   });
   const preview = createTtsVoicePreview("voicevox", {
     voicevox: { endpoint, voice: { endpoint, character: "四国めたん", style: "あまあま", styleId: 0 }, speed: 1.4 }, azure: {},
@@ -132,8 +134,8 @@ test("preview and playback reject incomplete settings before cache lookup or syn
       preferences: { voicevox: { voice: { endpoint: "http://previous.example.test", styleId: 0, character: "Character", style: "Style" } }, azure: {} },
       message: "Choose a voice first.",
     },
-    { engine: "azure", preferences: { voicevox: {}, azure: {} }, message: "Set an Azure region first." },
-    { engine: "azure", preferences: { voicevox: {}, azure: { region: "  " } }, message: "Set an Azure region first." },
+    { engine: "azure", preferences: { voicevox: {}, azure: {} }, message: "Set an Azure region first. Azure Speech key missing." },
+    { engine: "azure", preferences: { voicevox: {}, azure: { region: "  " } }, message: "Set an Azure region first. Azure Speech key missing." },
     { engine: "azure", preferences: { voicevox: {}, azure: { region: "japaneast" } }, message: "Azure Speech key missing." },
   ];
   for (const { engine, preferences, message } of cases) {
@@ -156,18 +158,4 @@ test("preview and playback reject incomplete settings before cache lookup or syn
   const azure = new AzureSpeechJapaneseTtsProvider({ key: "configured" });
   assert.equal(azure.cacheDescriptor().voice, "ja-JP-NanamiNeural");
   assert.equal(azure.getConfigurationError(), "Set an Azure region first.");
-});
-
-test("Azure reports a missing key in the catalog and keeps other failures generic", () => {
-  const withoutKey = new AzureSpeechJapaneseTtsProvider({ key: " ", region: "japaneast" });
-  const withoutRegion = new AzureSpeechJapaneseTtsProvider({ key: "configured", region: "" });
-  const router = new TtsRouter([
-    { id: "without-key", label: "Azure without key", provider: withoutKey },
-    { id: "without-region", label: "Azure without region", provider: withoutRegion },
-  ]);
-  const [noKey, noRegion] = router.getProviderOptions();
-  assert.equal(noKey.available, false);
-  assert.equal(noKey.unavailableReason, "no key");
-  assert.equal(noRegion.available, false);
-  assert.equal(noRegion.unavailableReason, undefined);
 });

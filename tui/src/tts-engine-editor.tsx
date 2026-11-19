@@ -10,7 +10,7 @@ import { listVoicevoxCharacters, type VoicevoxCharacter } from "./voicevox-ja-tt
 
 export type TtsEngineEditing = {
   store: TtsEngineConfigStore;
-  onSaved: () => void;
+  onSaved: (engine: ConfigurableEngine) => void;
   createPreview?: typeof createTtsVoicePreview;
 };
 
@@ -79,7 +79,8 @@ export function TtsEngineEditor({ engine, width, editing, onClose, onQuit }: Pro
       const endpoint = normalizeVoicevoxEndpoint(draft.voicevox.endpoint ?? voicevox.endpoint);
       const characters = await listVoicevoxCharacters(endpoint, request.signal);
       if (request.signal.aborted) return;
-      const currentCharacter = characters.findIndex(({ styles }) => styles.some(({ id }) => id === voicevox.speaker));
+      const currentCharacter = characters.findIndex(({ speakerUuid, styles }) =>
+        (!voicevox.voice?.speakerUuid || speakerUuid === voicevox.voice.speakerUuid) && styles.some(({ id }) => id === voicevox.speaker));
       setPicker({ kind: "character", index: Math.max(0, currentCharacter), endpoint, characters });
     } catch (error) {
       if (request.signal.aborted) return;
@@ -109,7 +110,7 @@ export function TtsEngineEditor({ engine, width, editing, onClose, onQuit }: Pro
     setMessage("Saving engine settings…");
     try {
       await store.save(engine, draft[engine]);
-      editing.onSaved();
+      editing.onSaved(engine);
       onClose(true);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save engine settings.");
@@ -151,7 +152,9 @@ export function TtsEngineEditor({ engine, width, editing, onClose, onQuit }: Pro
           const style = character.styles[picker.index];
           changeDraft((current) => ({
             ...current,
-            voicevox: { ...current.voicevox, voice: { endpoint: picker.endpoint, styleId: style.id, character: character.name, style: style.name } },
+            voicevox: { ...current.voicevox, voice: {
+              endpoint: picker.endpoint, styleId: style.id, character: character.name, style: style.name, speakerUuid: character.speakerUuid,
+            } },
           }));
           setPicker(undefined);
         }

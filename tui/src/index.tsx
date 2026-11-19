@@ -22,8 +22,9 @@ import { createOrchestrationCapabilities } from "./orchestration-runner.js";
 import { createInitialState, update as updateOrchestration } from "./orchestration.js";
 import { createOrchestrationController, runTransitionEffects } from "./ink-orchestration.js";
 import { TtsRouter, type TtsProvider } from "./tts.js";
-import { createTtsProviderCatalog, NULL_TTS_PROVIDER_ID } from "./tts-catalog.js";
+import { createTtsProviderCatalog, createTtsVoicePreview, NULL_TTS_PROVIDER_ID, providerIdForEditor } from "./tts-catalog.js";
 import { TtsEngineConfigStore } from "./tts-engine-config.js";
+import { TtsEngineStatusStore } from "./tts-status.js";
 import { ttsHint, ttsTargetForKey } from "./tts-target.js";
 
 type ImportPreviewFocus = "path" | "filters" | "records";
@@ -106,9 +107,14 @@ const COMMANDS: CommandSpec[] = [
 const backend = new VocabularyBackend();
 const orchestrationCapabilities = createOrchestrationCapabilities(backend);
 const ttsEngineConfig = new TtsEngineConfigStore();
+const ttsStatus = new TtsEngineStatusStore(ttsEngineConfig);
 function createTtsRouter(): TtsRouter {
   const { enabled, providerId } = backend.getTtsSettings();
-  return new TtsRouter(createTtsProviderCatalog(ttsEngineConfig.preferences), enabled ? providerId : NULL_TTS_PROVIDER_ID);
+  return new TtsRouter(createTtsProviderCatalog(ttsEngineConfig.preferences), enabled ? providerId : NULL_TTS_PROVIDER_ID, {
+    getEngineStatus: (id) => ttsStatus.read(id)?.status,
+    observeSynthesis: (id) => ttsStatus.observeSynthesis(id),
+    playbackUnavailable: ttsStatus.playbackNotice,
+  });
 }
 let tts = createTtsRouter();
 
@@ -1689,12 +1695,38 @@ function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary = false
   </Box>;
 }
 
+function useTtsPlayback(tts: TtsProvider) {
+  const [message, setMessage] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  function stop() {
+    clearTimeout(timer.current);
+    tts.stop();
+    setMessage("");
+  }
+  useEffect(() => () => { clearTimeout(timer.current); tts.stop(); }, [tts]);
+  function play(languageCode: string, text: string) {
+    clearTimeout(timer.current);
+    setMessage("");
+    void tts.speak({
+      languageCode, text,
+      onStatus(status) {
+        setMessage(status);
+        timer.current = setTimeout(() => setMessage(""), 2_500);
+      },
+    }).catch((error: unknown) => {
+      clearTimeout(timer.current);
+      setMessage(error instanceof Error ? error.message : "Could not play audio.");
+    });
+  }
+  return { message, stop, play };
+}
+
 function EntryViewScreen({ workbook, entryId, editing = false, tts, onCreated, onNavigate, onCancel, onQuit }: { workbook: WorkbookRow; entryId: number | null; editing?: boolean; tts: TtsProvider; onCreated: (entryId: number) => void; onNavigate: (entryId: number) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
   const { stdout } = useStdout();
   const [size, setSize] = useState(() => ({ width: stdout?.columns ?? 80, height: stdout?.rows ?? 24 }));
   const { width, height } = size;
   const [boundaryMessage, setBoundaryMessage] = useState("");
-  const [audioMessage, setAudioMessage] = useState("");
+  const { message: audioMessage, stop: stopAudio, play: playAudio } = useTtsPlayback(tts);
   const [entries, setEntries] = useState(() => backend.listEntries(workbook.id));
   const [tagTypes] = useState(() => backend.listTagTypes(workbook.id));
   const [editor, setEditor] = useState(() => {
@@ -1712,8 +1744,7 @@ function EntryViewScreen({ workbook, entryId, editing = false, tts, onCreated, o
     const resize = () => setSize({ width: stdout.columns ?? 80, height: stdout.rows ?? 24 });
     stdout.on("resize", resize); return () => { stdout.off("resize", resize); };
   }, [stdout]);
-  useEffect(() => () => { tts.stop(); }, [tts]);
-  useEffect(() => { tts.stop(); setAudioMessage(""); }, [entryId, editing, tts]);
+  useEffect(() => { stopAudio(); }, [entryId, editing, tts]);
   useInput((input, key) => {
     if (key.ctrl && input === "c") { onQuit(); return; }
     const current = editorRef.current;
@@ -1735,17 +1766,17 @@ function EntryViewScreen({ workbook, entryId, editing = false, tts, onCreated, o
     }
     if (action) { setBoundaryMessage(""); dispatch(action); return; }
     if (current.mode !== "view" || entryId === null) return;
-    if (!key.ctrl && input.toLowerCase() === "s") { tts.stop(); return; }
+    if (!key.ctrl && input.toLowerCase() === "s") { stopAudio(); return; }
     if (!key.ctrl && current.original && workbook.vocabularyLanguageCode && tts.supports(workbook.vocabularyLanguageCode)) {
       const target = ttsTargetForKey(workbook, current.original, input);
-      if (target) { void tts.speak({ languageCode: workbook.vocabularyLanguageCode, text: target.text }).catch((error: unknown) => setAudioMessage(error instanceof Error ? error.message : "Could not play audio.")); return; }
+      if (target) { playAudio(workbook.vocabularyLanguageCode, target.text); return; }
     }
     if (key.escape) { onCancel(); return; }
     if (key.leftArrow || key.rightArrow) {
       const direction = key.leftArrow ? "previous" : "next";
       const adjacent = adjacentEntryId(entries, entryId, direction);
       if (adjacent === null) setBoundaryMessage(direction === "previous" ? "Already at the first vocabulary." : "Already at the last vocabulary.");
-      else { tts.stop(); setBoundaryMessage(""); onNavigate(adjacent); }
+      else { stopAudio(); setBoundaryMessage(""); onNavigate(adjacent); }
     }
   });
   if (!editor) return <Box flexDirection="column"><Text color="red">{padLine("This vocabulary is no longer available.", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine("Esc returns to the vocabulary list.", width)}</Text></Box>;
@@ -1810,10 +1841,9 @@ function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone }: { wo
   const practice = orchestration.practice;
   const tagTypes = orchestration.tagTypes;
   const current = practice.currentEntry;
-  const [audioMessage, setAudioMessage] = useState("");
+  const { message: audioMessage, stop: stopAudio, play: playAudio } = useTtsPlayback(tts);
   useEffect(() => { if (!stdout) return; const f = () => setWidth(stdout.columns ?? 80); stdout.on("resize", f); return () => { stdout.off("resize", f); }; }, [stdout]);
-  useEffect(() => () => { tts.stop(); }, [tts]);
-  useEffect(() => { tts.stop(); setAudioMessage(""); }, [practice.phase, current?.id, tts]);
+  useEffect(() => { stopAudio(); }, [practice.phase, current?.id, tts]);
   useLayoutEffect(() => {
     const nextController = createOrchestrationController(
       createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id)),
@@ -1829,7 +1859,7 @@ function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone }: { wo
   }
 
   function leave(callback: () => void): void {
-    tts.stop();
+    stopAudio();
     dispatch({ type: "practiceCancelled" });
     controller.current?.dispose();
     callback();
@@ -1840,12 +1870,12 @@ function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone }: { wo
     if (latest?.practice.phase === "saving") return;
     if (key.ctrl && input === "c") return leave(onQuit);
     if (latest?.practice.phase === "detail") {
-      if (!key.ctrl && input.toLowerCase() === "s") { tts.stop(); return; }
+      if (!key.ctrl && input.toLowerCase() === "s") { stopAudio(); return; }
       if (!key.ctrl && latest.practice.currentEntry && workbook.vocabularyLanguageCode && tts.supports(workbook.vocabularyLanguageCode)) {
         const target = ttsTargetForKey(workbook, latest.practice.currentEntry, input);
-        if (target) { void tts.speak({ languageCode: workbook.vocabularyLanguageCode, text: target.text }).catch((error: unknown) => setAudioMessage(error instanceof Error ? error.message : "Could not play audio.")); return; }
+        if (target) { playAudio(workbook.vocabularyLanguageCode, target.text); return; }
       }
-      if (key.return || key.escape) { tts.stop(); dispatch({ type: "practiceDetailContinued" }); }
+      if (key.return || key.escape) { stopAudio(); dispatch({ type: "practiceDetailContinued" }); }
       return;
     }
     if (key.escape) return leave(onCancel);
@@ -1924,6 +1954,7 @@ function App(): JSX.Element {
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   useEffect(() => {
+    if (backend.getTtsSettings().enabled) ttsStatus.checkLocalEngines();
     const next = backend.listWorkbooks();
     setWorkbooks(next);
     const currentWorkbookId = backend.getCurrentWorkbookId();
@@ -1935,6 +1966,8 @@ function App(): JSX.Element {
     }
 
     return () => {
+      ttsStatus.stop();
+      tts.stop();
       leaveAlternateScreen();
       backend.close();
     };
@@ -2034,12 +2067,26 @@ function App(): JSX.Element {
 
   if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} count={screen.count} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} onDone={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} />;
 
-  if (screen.kind === "settings") return <SettingsScreen workbook={screen.workbook} backend={backend} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
-    ttsOptions={tts.getProviderOptions()} getTtsProviderOptions={() => tts.getProviderOptions()} savedTtsSettings={backend.getTtsSettings()}
-    onTtsSettingsSaved={({ enabled, providerId }) => { tts.setSelectedProviderId(enabled ? providerId : NULL_TTS_PROVIDER_ID); }}
-    ttsEngineEditing={{ store: ttsEngineConfig, onSaved: () => { tts.stop(); tts = createTtsRouter(); } }}
+  if (screen.kind === "settings") {
+    const savedTtsSettings = backend.getTtsSettings();
+    return <SettingsScreen workbook={screen.workbook} backend={backend} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
+    ttsStatus={ttsStatus} savedTtsSettings={savedTtsSettings}
+    onTtsSettingsSaved={({ enabled, providerId }) => {
+      tts.setSelectedProviderId(enabled ? providerId : NULL_TTS_PROVIDER_ID);
+      if (enabled && !savedTtsSettings.enabled) ttsStatus.checkLocalEngines();
+    }}
+    ttsEngineEditing={{
+      store: ttsEngineConfig,
+      onSaved: (engine) => {
+        tts.stop();
+        tts = createTtsRouter();
+        void ttsStatus.recheck(providerIdForEditor(engine));
+      },
+      createPreview: (engine, draft) => createTtsVoicePreview(engine, draft, undefined, ttsStatus),
+    }}
     renderAttributes={(panel, draft, leave) => <MetadataSettingsScreen panel={panel} draft={draft} onCancel={leave} />}
     renderTags={(panel, draft, leave) => <TagSettingsScreen workbook={screen.workbook} panel={panel} draft={draft} onSave={() => {}} onCancel={leave} onQuit={quit} />} />;
+  }
   if (screen.kind === "tags") return <TagSettingsScreen workbook={screen.workbook} onSave={(draft, confirmDataLoss) => { backend.updateWorkbookTags(screen.workbook.id, draft, confirmDataLoss); setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) }); }} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
   if (screen.kind === "view" || screen.kind === "add") return <EntryViewScreen key={screen.kind === "add" ? "new" : screen.entryId} workbook={screen.workbook} entryId={screen.kind === "add" ? null : screen.entryId} editing={screen.kind === "view" && screen.editing} tts={tts} onCreated={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId })} onNavigate={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing: false, listContext: screen.kind === "view" ? screen.listContext : undefined })} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id), listContext: screen.kind === "view" ? screen.listContext : undefined })} onQuit={quit} />;
 

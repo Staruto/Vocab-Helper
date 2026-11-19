@@ -11,7 +11,7 @@ export const DEFAULT_VOICEVOX_SPEED = 1;
 export const MIN_VOICEVOX_SPEED = 0.5;
 export const MAX_VOICEVOX_SPEED = 2;
 
-export type VoicevoxVoice = { endpoint: string; styleId: number; character: string; style: string };
+export type VoicevoxVoice = { endpoint: string; styleId: number; character: string; style: string; speakerUuid?: string };
 export type EnginePreferences = {
   voicevox: { endpoint?: string; voice?: VoicevoxVoice; speed?: number };
   azure: { region?: string; voice?: string };
@@ -79,11 +79,13 @@ function readVoicevoxPreferences(value: unknown): EnginePreferences["voicevox"] 
     preferences.endpoint = normalizeVoicevoxEndpoint(endpoint);
   }
   if (voice !== undefined) {
-    const { endpoint: voiceEndpoint, styleId, character, style } = record(voice);
-    if (typeof voiceEndpoint !== "string" || !isVoicevoxStyleId(styleId) || !isEngineLabel(character) || !isEngineLabel(style)) {
+    const { endpoint: voiceEndpoint, styleId, character, style, speakerUuid } = record(voice);
+    if (typeof voiceEndpoint !== "string" || !isVoicevoxStyleId(styleId) || !isEngineLabel(character) || !isEngineLabel(style)
+      || (speakerUuid !== undefined && !isEngineLabel(speakerUuid))) {
       throw new Error("Choose a VOICEVOX voice from the picker.");
     }
     preferences.voice = { endpoint: normalizeVoicevoxEndpoint(voiceEndpoint), styleId, character: character.trim(), style: style.trim() };
+    if (typeof speakerUuid === "string") preferences.voice.speakerUuid = speakerUuid.trim();
   }
   if (speed !== undefined) {
     if (typeof speed !== "number" || speed < MIN_VOICEVOX_SPEED || speed > MAX_VOICEVOX_SPEED || !Number.isInteger(speed * 10)) {

@@ -20,7 +20,7 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
   repository.close();
   const env = { ...process.env, LOCALAPPDATA: directory, XDG_CONFIG_HOME: directory, XDG_CACHE_HOME: directory, HOME: directory,
     VOCAB_HELPER_DB_PATH: path, VOCAB_HELPER_VOICEVOX_SPEAKER: "3", FORCE_COLOR: "3", TERM: "xterm-256color", CI: "false", NODE_NO_WARNINGS: "1" };
-  const store = new TtsEngineConfigStore(defaultTtsConfigDirectory(process.platform, env, directory));
+  const store = new TtsEngineConfigStore(defaultTtsConfigDirectory("win32", env, directory));
   await store.save("voicevox", { voice: { endpoint: DEFAULT_VOICEVOX_ENDPOINT, styleId: 0, character: "Character", style: "Style" } });
   const source = `
     process.stdin.isTTY = true;
@@ -28,11 +28,19 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
     process.stdout.isTTY = true;
     process.stdout.columns = 80;
     process.stdout.rows = 24;
+    Object.defineProperty(process, "platform", { value: "win32" });
     const { WindowsWavAudioPlayer } = await import(${JSON.stringify(new URL("./audio-player.ts", import.meta.url).href)});
+    const { WindowsJapaneseTtsProvider } = await import(${JSON.stringify(new URL("./windows-japanese-tts.ts", import.meta.url).href)});
     WindowsWavAudioPlayer.prototype.play = async () => console.log("Played style 0");
-    globalThis.fetch = async (url) => {
+    WindowsJapaneseTtsProvider.prototype.check = async () => {};
+    const fetchOriginal = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      if (new URL(url).protocol === "data:") return fetchOriginal(url, init);
+      if (url.endsWith("/version")) return Response.json("0.24.0");
+      if (url.endsWith("/speakers")) return Response.json([{ name: "Character", styles: [{ name: "Style", id: 0 }] }]);
       if (!url.endsWith("speaker=0")) throw new Error("Wrong playback speaker");
-      return url.includes("/audio_query?") ? Response.json({}) : new Response(new Uint8Array([1, 2]));
+      const wav = Buffer.from("524946462600000057415645666d74201000000001000100c05d000080bb00000200100064617461020000000000", "hex");
+      return url.includes("/audio_query?") ? Response.json({}) : new Response(wav);
     };
     await import(${JSON.stringify(new URL("./index.tsx", import.meta.url).href)});
   `;
