@@ -78,7 +78,7 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
       await key("\x1b[C", section);
     }
     await key("\x1b[B", /> Text-to-speech/);
-    await key("\x1b[B", /> VOICEVOX in use/);
+    await key("\x1b[B", /> {3}VOICEVOX in use/);
     await key("c", /VOICEVOX settings +✓ in use/);
     assert.match(stripVTControlCharacters(output), /Character › Style/);
     await key("\x1b[B", /> Voice/);

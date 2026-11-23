@@ -34,7 +34,7 @@ type Props = {
 const selectedColor = "#c5a8ff";
 const auxiliary = "#8a8a8a";
 const ttsColumnGap = "   ";
-const ttsModelIndent = "  ";
+const ttsModelIndent = "    ";
 const ttsInUseLabel = " in use";
 const ttsFocusBackground: Record<TtsStatus["state"], string> = {
   ready: "#16c60c",
@@ -249,9 +249,12 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
   const wideTtsTable = width >= 64;
   const inUseEngine = savedTtsSettings.enabled ? engineOptions.find(({ id }) => id === savedTtsSettings.providerId) : undefined;
   const inUseName = inUseEngine ? (inUseEngine.modelName ?? inUseEngine.label) + ttsInUseLabel : "";
-  const ttsNameWidth = Math.max(1, Math.min(Math.max(14, displayWidth(inUseName)), width - ttsStatusWidth - displayWidth(ttsModelIndent) - 1));
+  const preferredTtsNameWidth = Math.max(14, displayWidth(inUseName));
+  const ttsModelSpace = width - ttsStatusWidth - ttsModelIndent.length;
+  const ttsModelGapWidth = Math.max(1, Math.min(5, ttsModelSpace - preferredTtsNameWidth));
+  const ttsNameWidth = Math.max(1, Math.min(preferredTtsNameWidth, ttsModelSpace - ttsModelGapWidth));
   const enginePreferences = ttsEngineEditing?.store.preferences;
-  const ttsTableHeader = `${ttsModelIndent}${padLine("Model", ttsNameWidth)} ${padLine("Status", ttsStatusWidth)}`;
+  const ttsTableHeader = `${ttsModelIndent}${padLine("Model", ttsNameWidth)}${" ".repeat(ttsModelGapWidth)}${padLine("Status", ttsStatusWidth)}`;
   const hostingHeading = "Hosting";
   const maxTtsVoiceWidth = Math.min(31, width - displayWidth(ttsTableHeader + ttsColumnGap.repeat(2) + hostingHeading));
   const ttsVoices = wideTtsTable ? engineOptions.map(({ id }) => engineVoiceLabel(id, maxTtsVoiceWidth, enginePreferences)) : [];
@@ -372,8 +375,8 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
         const inUse = option.id === inUseEngine?.id;
         const inUseLabel = inUse && ttsNameWidth > displayWidth(ttsInUseLabel) ? ttsInUseLabel : "";
         const modelName = truncate(option.modelName ?? option.label, ttsNameWidth - displayWidth(inUseLabel));
-        const modelPadding = " ".repeat(ttsNameWidth - displayWidth(modelName + inUseLabel) + 1);
-        const cursor = focused ? "> " : ttsModelIndent;
+        const modelPadding = " ".repeat(ttsNameWidth - displayWidth(modelName + inUseLabel) + ttsModelGapWidth);
+        const cursor = focused ? `>${ttsModelIndent.slice(1)}` : ttsModelIndent;
         const state = option.status.state;
         const { icon, label, color } = ttsStatusDisplay[state];
         const status = padLine(`${icon} ${label}`, ttsStatusWidth);
