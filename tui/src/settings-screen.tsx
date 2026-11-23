@@ -8,10 +8,10 @@ import { CaretInputLine } from "./text-input.js";
 import { parseDailyGoalInput } from "./workbook-display.js";
 import truncate from "cli-truncate";
 import displayWidth from "string-width";
-import { AZURE_SPEECH_JA_PROVIDER_ID, VOICEVOX_JA_PROVIDER_ID, WINDOWS_SAPI_JA_PROVIDER_ID } from "./tts-catalog.js";
-import { effectiveAzure, voicevoxVoiceLabel, type ConfigurableEngine } from "./tts-engine-config.js";
+import { AZURE_SPEECH_JA_PROVIDER_ID, VOICEVOX_JA_PROVIDER_ID, WINDOWS_SAPI_JA_PROVIDER_ID, providerIdForEditor } from "./tts-catalog.js";
+import { effectiveAzure, effectiveVoicevox, type ConfigurableEngine, type EnginePreferences } from "./tts-engine-config.js";
 import { TtsEngineEditor, type TtsEngineEditing } from "./tts-engine-editor.js";
-import { ttsStatusDisplay, type TtsEngineStatusStore, type TtsStatus } from "./tts-status.js";
+import { checkedAge, ttsStatusDisplay, type TtsEngineStatusStore, type TtsStatus } from "./tts-status.js";
 
 export type SettingsPanelControls = {
   focused: boolean;
@@ -39,12 +39,17 @@ function padLine(text: string, width: number): string {
   return `${clipped}${" ".repeat(Math.max(0, width - displayWidth(clipped)))}`;
 }
 
-function checkedAge(checkedAt: number): string {
-  const minutes = Math.max(0, Math.floor((Date.now() - checkedAt) / 60_000));
-  if (minutes === 0) return "checked just now";
-  if (minutes < 60) return `checked ${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `checked ${hours}h ago` : `checked ${Math.floor(hours / 24)}d ago`;
+function engineVoiceLabel(id: string, width: number, preferences?: Readonly<EnginePreferences>): string {
+  if (id === WINDOWS_SAPI_JA_PROVIDER_ID) return truncate("automatic", width);
+  if (id === AZURE_SPEECH_JA_PROVIDER_ID && preferences) return truncate(effectiveAzure(preferences.azure).voice, width);
+  if (id === VOICEVOX_JA_PROVIDER_ID && preferences) {
+    const { voice, speed } = effectiveVoicevox(preferences.voicevox);
+    const label = voice ? `${voice.character} · ${voice.style}` : "Choose voice…";
+    const speedLabel = ` · ${speed.toFixed(1)}×`;
+    const available = width - displayWidth(speedLabel);
+    return available > 0 ? `${truncate(label, available)}${speedLabel}` : truncate(`${speed.toFixed(1)}×`, width);
+  }
+  return "—";
 }
 
 function configurationMessage(status: TtsStatus): string {
@@ -81,7 +86,7 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
   const [, refreshCheckAge] = useState(0);
   useEffect(() => {
     if (section !== "TTS") return;
-    const timer = setInterval(() => refreshCheckAge((value) => value + 1), 15_000);
+    const timer = setInterval(() => refreshCheckAge((value) => value + 1), 1_000);
     return () => clearInterval(timer);
   }, [section]);
   const engineOptions = section === "TTS" ? ttsStatus.getOptions() : [];
@@ -229,23 +234,34 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
   const panel: SettingsPanelControls = { focused: contentFocused, onTop: () => setFocus("sections"), setNavigationHint: setPanelNavigationHint };
   const tabs = settingsTabWindow(width, sectionIndex);
   const ttsStatusWidth = displayWidth("○ not configured");
-  const ttsNameWidth = Math.max(1, Math.min(16, width - ttsStatusWidth - 11));
+  const wideTtsTable = width >= 64;
+  const ttsNameWidth = Math.max(1, Math.min(14, width - ttsStatusWidth - 5));
+  const ttsVoiceWidth = width - ttsNameWidth - ttsStatusWidth - 14;
   const ttsToggleFocused = contentFocused && ttsFocusIndex === 0;
   const ttsToggleLine = `${ttsToggleFocused ? ">" : " "} Text-to-speech   ‹ ${ttsDraft.enabled ? "Enabled" : "Disabled"} ›`;
   const ttsPending = ttsDirty ? " (pending save)" : "";
   const ttsPendingFits = displayWidth(ttsToggleLine + ttsPending) <= width;
   const focusedStatus = contentFocused && ttsDraft.enabled ? focusedOption?.status : undefined;
-  const statusDetail = focusedStatus
-    ? [focusedStatus.checkedAt === undefined ? undefined : checkedAge(focusedStatus.checkedAt),
-      focusedStatus.detail, ...(focusedStatus.hints ?? [])].filter(Boolean).join(" · ")
-    : "";
   const selectionNotice = section === "TTS" ? ttsStatus.selectionNotice(ttsDraft.providerId) : undefined;
   const enginePreferences = ttsEngineEditing?.store.preferences;
-  let voiceLabel = "—";
-  if (enginePreferences && !selectionNotice) {
-    if (ttsDraft.providerId === VOICEVOX_JA_PROVIDER_ID) voiceLabel = voicevoxVoiceLabel(enginePreferences.voicevox);
-    else if (ttsDraft.providerId === AZURE_SPEECH_JA_PROVIDER_ID) voiceLabel = effectiveAzure(enginePreferences.azure).voice;
-    else if (ttsDraft.providerId === WINDOWS_SAPI_JA_PROVIDER_ID) voiceLabel = "Automatic";
+  let detailLine = "";
+  let detailHint = "";
+  if (focusedStatus && focusedOption) {
+    const { icon, label } = ttsStatusDisplay[focusedStatus.state];
+    const age = focusedStatus.checkedAt === undefined ? "" : ` · ${checkedAge(focusedStatus.checkedAt)}`;
+    let detail = focusedStatus.detail ?? label;
+    if (focusedStatus.state === "unreachable" && focusedOption.id === VOICEVOX_JA_PROVIDER_ID && enginePreferences) {
+      const { endpoint } = effectiveVoicevox(enginePreferences.voicevox);
+      if (endpoint && wideTtsTable) detail += ` at ${new URL(endpoint).origin}`;
+      detailHint = "Is VOICEVOX running? Is the endpoint correct?";
+    }
+    detailLine = `${padLine(`${icon} ${detail}`, Math.max(1, width - 4 - displayWidth(age))).trimEnd()}${age}`;
+    detailHint = focusedStatus.hints?.join(" ") || detailHint;
+    if (!wideTtsTable && !detailHint) {
+      const hosting = ` · ${focusedOption.hosting}`;
+      const voice = engineVoiceLabel(focusedOption.id, Math.max(1, width - 4 - displayWidth(hosting)), enginePreferences);
+      detailHint = `${voice}${hosting}`;
+    }
   }
 
   const navigationHints: string[] = [];
@@ -262,15 +278,23 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
       navigationHints.push("↑↓ select", "Space toggles");
     }
     if (section === "TTS") {
-      navigationHints.push("↑↓ select", ttsFocusIndex === 0 ? "←/→/Enter toggle" : "Enter use");
-      if (ttsDraft.enabled && focusedOption) navigationHints.push("R recheck");
-      if (ttsEngineEditing && focusedOption?.editor) navigationHints.push("C configure");
+      const compact = width < 64;
+      navigationHints.push(compact ? "↑↓" : "↑↓ select");
+      if (ttsFocusIndex === 0) navigationHints.push(compact ? "←/→ toggle" : "←/→/Enter toggle");
+      if (ttsDraft.enabled && focusedOption) {
+        if (focusedOption.status.state !== "not-configured") navigationHints.push("Enter use");
+        if (ttsEngineEditing && focusedOption.editor) navigationHints.push(compact ? "C" : "C configure");
+        navigationHints.push("R recheck");
+      }
     }
-    navigationHints.push("Esc leave");
+    navigationHints.push(section === "TTS" && width < 64 ? "Esc" : "Esc leave");
   }
 
   if (editingEngine && ttsEngineEditing) {
-    return <TtsEngineEditor engine={editingEngine} width={width} editing={ttsEngineEditing} onQuit={onQuit} onClose={(saved) => {
+    const id = providerIdForEditor(editingEngine);
+    return <TtsEngineEditor engine={editingEngine} width={width} editing={ttsEngineEditing}
+      status={ttsStatus.read(id)?.status} inUse={savedTtsSettings.enabled && savedTtsSettings.providerId === id}
+      playbackNotice={ttsStatus.playbackNotice} onQuit={onQuit} onClose={(saved) => {
       setEditingEngine(undefined);
       if (saved) setMessage("Saved.");
     }} />;
@@ -317,29 +341,35 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
       {ttsDirty && !ttsPendingFits ? <Text color={auxiliary} wrap="truncate-end">{"  (pending save)"}</Text> : null}
       <Text>{" "}</Text>
       <Text bold color={ttsDraft.enabled ? undefined : auxiliary}>  ENGINE</Text>
-      <Text color={ttsDraft.enabled ? undefined : auxiliary} wrap="truncate-end">{`    ${padLine("Model", ttsNameWidth)} ${padLine("Status", ttsStatusWidth)} ${width < 50 ? "Host" : "Hosting"}`}</Text>
+      <Text color={ttsDraft.enabled ? undefined : auxiliary} wrap="truncate-end">
+        {`    ${padLine("Model", ttsNameWidth)} ${padLine("Status", ttsStatusWidth)}`}
+        {wideTtsTable ? ` ${padLine("Voice", ttsVoiceWidth)} Hosting` : ""}
+      </Text>
       {engineOptions.map((option, index) => {
         const focused = ttsDraft.enabled && contentFocused && index + 1 === ttsFocusIndex;
         const selected = option.id === ttsDraft.providerId;
         const modelName = option.modelName ?? option.label;
-        const hosting = option.hosting ?? "—";
-        const { icon, label } = ttsStatusDisplay[option.status.state];
-        const status = `${icon} ${label}`;
-        return <Text key={option.id} wrap="truncate-end" inverse={focused} dimColor={option.rechecking}
-          color={!ttsDraft.enabled || option.status.state === "not-configured" ? auxiliary : focused ? selectedColor : "white"}>
-          {padLine(`${focused ? ">" : " "} ${selected ? "✓" : " "} ${padLine(modelName, ttsNameWidth)} ${padLine(status, ttsStatusWidth)} ${hosting}`, width)}
+        const { icon, label, color } = ttsStatusDisplay[option.status.state];
+        return <Text key={option.id} wrap="truncate-end" color={ttsDraft.enabled ? undefined : auxiliary}>
+          <Text color={focused ? selectedColor : undefined} bold={focused}>
+            {`${focused ? ">" : " "} ${selected ? "✓" : " "} ${padLine(modelName, ttsNameWidth)}`}
+          </Text>
+          {" "}<Text color={ttsDraft.enabled ? color : auxiliary} dimColor={option.rechecking}>
+            {padLine(`${icon} ${label}`, ttsStatusWidth)}
+          </Text>
+          {wideTtsTable ? ` ${padLine(engineVoiceLabel(option.id, ttsVoiceWidth, enginePreferences), ttsVoiceWidth)} ${option.hosting}` : ""}
         </Text>;
       })}
       {selectionNotice ? <Text color={auxiliary}>{selectionNotice}</Text> : null}
-      {ttsStatus.playbackNotice ? <Text color={auxiliary}>{ttsStatus.playbackNotice}</Text> : null}
-      {statusDetail ? <Text color={auxiliary}>{statusDetail}</Text> : null}
-      <Text color={ttsDraft.enabled ? undefined : auxiliary} wrap="truncate-end">{`    Voice            ${voiceLabel}`}</Text>
+      {ttsStatus.playbackNotice ? <Text color={auxiliary} wrap="truncate-end">{ttsStatus.playbackNotice}</Text> : null}
+      <Text color={auxiliary} wrap="truncate-end">{`    ${detailLine}`}</Text>
+      <Text color={auxiliary} wrap="truncate-end">{`    ${detailHint}`}</Text>
       <Text>{" "}</Text>
       <Text bold>  CACHE</Text>
       <Text color={auxiliary} wrap="truncate-end">{"    Cache audio    ‹ Enabled ›"}</Text>
       <Text color={auxiliary} wrap="truncate-end">{"    Used           —"}</Text>
     </Box> : null}
-    <Text>{" "}</Text><Text color={auxiliary} wrap={section === "TTS" ? "wrap" : "truncate-end"}>{navigationHints.join(" | ")}</Text>
+    <Text>{" "}</Text><Text color={auxiliary} wrap="truncate-end">{navigationHints.join(" | ")}</Text>
     </Box>
   </Box>;
 }

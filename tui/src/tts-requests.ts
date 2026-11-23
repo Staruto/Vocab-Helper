@@ -24,11 +24,20 @@ export function classifyTtsFailure(error: unknown): { state: TtsFailureState; de
 
 const networkCodes = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]);
 
-function isConnectionFailure(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  if ("code" in error && typeof error.code === "string" && networkCodes.has(error.code)) return true;
-  if (error instanceof AggregateError && error.errors.some(isConnectionFailure)) return true;
-  return isConnectionFailure(error.cause);
+function connectionFailure(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return;
+  if ("code" in error && typeof error.code === "string" && networkCodes.has(error.code)) {
+    if (error.code === "ECONNREFUSED") return "Connection refused";
+    if (error.code === "ENOTFOUND" || error.code === "EAI_AGAIN") return "DNS lookup failed";
+    return "Connection timed out";
+  }
+  if (error instanceof AggregateError) {
+    for (const cause of error.errors) {
+      const detail = connectionFailure(cause);
+      if (detail) return detail;
+    }
+  }
+  return connectionFailure(error.cause);
 }
 
 async function namesVoiceOrRegion(response: Response): Promise<boolean> {
@@ -78,7 +87,8 @@ export async function ttsRequest<Body>(
     if (signal.aborted) throw signal.reason;
     if (timeout.aborted) throw new TtsFailure("timeout", `${stage} timed out.`);
     if (error instanceof TtsFailure) throw error;
-    if (isConnectionFailure(error)) throw new TtsFailure("connection", `${stage} could not reach the engine.`);
+    const connection = connectionFailure(error);
+    if (connection) throw new TtsFailure("connection", connection);
     throw new TtsFailure("response", `${stage} failed.`);
   }
 }

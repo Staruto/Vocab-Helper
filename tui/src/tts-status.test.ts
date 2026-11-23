@@ -123,6 +123,7 @@ test("Azure classifies probe responses and invalidates on credential removal and
   reply = () => { throw new TypeError("second-secret-key", { cause: Object.assign(new Error(), { code: "ENOTFOUND" }) }); };
   await store.recheck(azureId);
   assert.equal(read().state, "unreachable");
+  assert.equal(read().detail, "DNS lookup failed");
   assert.doesNotMatch(JSON.stringify(read()), /secret-key/);
 });
 
@@ -172,6 +173,7 @@ test("VOICEVOX checks HTTP responses, voice identity, timeouts and refusal throu
   }
   await store.recheck(voicevoxId);
   assert.equal(store.read(voicevoxId)?.status.state, "unreachable");
+  assert.match(store.read(voicevoxId)?.status.detail ?? "", /Connection refused/);
 });
 
 test("status keeps the last result while checking and discards obsolete checks and observations", async (t) => {
@@ -247,7 +249,7 @@ test("fresh playback alone updates status and permits recovery; output errors an
   await speak();
   assert.equal(read().state, "ready");
   mode = "offline";
-  await assert.rejects(speak(), /could not reach the engine/);
+  await assert.rejects(speak(), /Connection refused/);
   assert.equal(read().state, "unreachable");
   mode = "refused";
   await assert.rejects(speak(), /HTTP 403/);
@@ -261,7 +263,7 @@ test("fresh playback alone updates status and permits recovery; output errors an
   await assert.rejects(speak(), /Device busy/);
   assert.equal(read().checkedAt, 4);
   assert.equal(syntheses, 4);
-  assert.ok(notices.some((message) => message.includes("configured")));
+  assert.ok(notices.some((message) => message.includes("Unchecked")));
   assert.ok(notices.some((message) => message.includes("rejected")));
 });
 

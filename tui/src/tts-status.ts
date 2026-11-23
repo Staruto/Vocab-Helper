@@ -6,15 +6,25 @@ import type { TtsSynthesisOutcome } from "./tts.js";
 
 export type TtsStatusState = "checking" | "configured" | "ready" | TtsFailureState;
 
-export const ttsStatusDisplay: Record<TtsStatusState, { icon: string; label: string }> = {
-  checking: { icon: "…", label: "checking" },
-  "not-configured": { icon: "○", label: "not configured" },
-  configured: { icon: "◐", label: "configured" },
-  ready: { icon: "●", label: "ready" },
-  unreachable: { icon: "✗", label: "unreachable" },
-  rejected: { icon: "✗", label: "rejected" },
-  error: { icon: "!", label: "error" },
+export const ttsStatusDisplay: Record<TtsStatusState, { icon: string; label: string; color: string }> = {
+  checking: { icon: "…", label: "checking", color: "#8a8a8a" },
+  "not-configured": { icon: "○", label: "not configured", color: "#8a8a8a" },
+  configured: { icon: "◐", label: "Unchecked", color: "cyan" },
+  ready: { icon: "●", label: "ready", color: "green" },
+  unreachable: { icon: "✗", label: "unreachable", color: "red" },
+  rejected: { icon: "✗", label: "rejected", color: "red" },
+  error: { icon: "!", label: "error", color: "yellow" },
 };
+
+export function checkedAge(checkedAt: number, now = Date.now()): string {
+  const seconds = Math.max(0, Math.floor((now - checkedAt) / 1_000));
+  if (seconds < 5) return "checked just now";
+  if (seconds < 60) return `checked ${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `checked ${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `checked ${hours}h ago` : `checked ${Math.floor(hours / 24)}d ago`;
+}
 
 export type TtsStatus = {
   state: TtsStatusState;
@@ -89,7 +99,7 @@ export class TtsEngineStatusStore {
     if (slot.result) return { status: slot.result.status, rechecking: Boolean(slot.pending) };
     const status = slot.pending
       ? statusRecord("checking", fingerprint)
-      : statusRecord("configured", fingerprint, "Not checked yet.");
+      : statusRecord("configured", fingerprint, "Setup complete.", "Press R to check.");
     return { status, rechecking: false };
   }
 
