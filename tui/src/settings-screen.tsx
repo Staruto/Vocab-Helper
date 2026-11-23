@@ -34,6 +34,8 @@ type Props = {
 const selectedColor = "#c5a8ff";
 const auxiliary = "#8a8a8a";
 const ttsColumnGap = "   ";
+const ttsModelIndent = "  ";
+const ttsInUseLabel = " in use";
 const ttsFocusBackground: Record<TtsStatus["state"], string> = {
   ready: "#16c60c",
   configured: "#3a96dd",
@@ -245,16 +247,21 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
   const tabs = settingsTabWindow(width, sectionIndex);
   const ttsStatusWidth = displayWidth("○ not configured");
   const wideTtsTable = width >= 64;
-  const ttsNameWidth = Math.max(1, Math.min(14, width - ttsStatusWidth - 5));
+  const inUseEngine = savedTtsSettings.enabled ? engineOptions.find(({ id }) => id === savedTtsSettings.providerId) : undefined;
+  const inUseName = inUseEngine ? (inUseEngine.modelName ?? inUseEngine.label) + ttsInUseLabel : "";
+  const ttsNameWidth = Math.max(1, Math.min(Math.max(14, displayWidth(inUseName)), width - ttsStatusWidth - displayWidth(ttsModelIndent) - 1));
   const enginePreferences = ttsEngineEditing?.store.preferences;
-  const ttsTableHeader = `    ${padLine("Model", ttsNameWidth)} ${padLine("Status", ttsStatusWidth)}`;
+  const ttsTableHeader = `${ttsModelIndent}${padLine("Model", ttsNameWidth)} ${padLine("Status", ttsStatusWidth)}`;
   const hostingHeading = "Hosting";
   const maxTtsVoiceWidth = Math.min(31, width - displayWidth(ttsTableHeader + ttsColumnGap.repeat(2) + hostingHeading));
   const ttsVoices = wideTtsTable ? engineOptions.map(({ id }) => engineVoiceLabel(id, maxTtsVoiceWidth, enginePreferences)) : [];
   const ttsVoiceWidth = Math.max(displayWidth("Voice"), ...ttsVoices.map((voice) => displayWidth(voice)));
   const ttsToggleFocused = contentFocused && ttsFocusIndex === 0;
   const ttsToggleLine = `${ttsToggleFocused ? ">" : " "} Text-to-speech   ‹ ${ttsDraft.enabled ? "Enabled" : "Disabled"} ›`;
-  const ttsPending = ttsDirty ? " (pending save)" : "";
+  const stagedEngine = ttsDraft.enabled && ttsDraft.providerId !== savedTtsSettings.providerId
+    ? engineOptions.find(({ id }) => id === ttsDraft.providerId) : undefined;
+  const stagedEngineName = stagedEngine?.modelName ?? stagedEngine?.label;
+  const ttsPending = ttsDirty ? ` (${stagedEngineName ? `${stagedEngineName} ` : ""}pending save)` : "";
   const ttsPendingFits = displayWidth(ttsToggleLine + ttsPending) <= width;
   const focusedStatus = contentFocused && ttsDraft.enabled ? focusedOption?.status : undefined;
   const selectionNotice = section === "TTS" ? ttsStatus.selectionNotice(ttsDraft.providerId) : undefined;
@@ -353,29 +360,33 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
         backgroundColor={ttsToggleFocused ? "#0c0c0c" : undefined} wrap="truncate-end">
         {padLine(ttsToggleLine + (ttsPendingFits ? ttsPending : ""), width)}
       </Text>
-      {ttsDirty && !ttsPendingFits ? <Text color={auxiliary} wrap="truncate-end">{"  (pending save)"}</Text> : null}
+      {ttsDirty && !ttsPendingFits ? <Text color={auxiliary} wrap="truncate-end">{` ${ttsPending}`}</Text> : null}
       <Text>{" "}</Text>
       <Text bold color={ttsDraft.enabled ? undefined : auxiliary}>  ENGINE</Text>
-      <Text color={ttsDraft.enabled ? undefined : auxiliary} wrap="truncate-end">
+      <Text color={auxiliary} wrap="truncate-end">
         {ttsTableHeader}
         {wideTtsTable ? `${ttsColumnGap}${padLine("Voice", ttsVoiceWidth)}${ttsColumnGap}${hostingHeading}` : ""}
       </Text>
       {engineOptions.map((option, index) => {
         const focused = ttsDraft.enabled && contentFocused && index + 1 === ttsFocusIndex;
-        const selected = option.id === ttsDraft.providerId;
-        const modelName = option.modelName ?? option.label;
+        const inUse = option.id === inUseEngine?.id;
+        const inUseLabel = inUse && ttsNameWidth > displayWidth(ttsInUseLabel) ? ttsInUseLabel : "";
+        const modelName = truncate(option.modelName ?? option.label, ttsNameWidth - displayWidth(inUseLabel));
+        const modelPadding = " ".repeat(ttsNameWidth - displayWidth(modelName + inUseLabel) + 1);
+        const cursor = focused ? "> " : ttsModelIndent;
         const state = option.status.state;
         const { icon, label, color } = ttsStatusDisplay[state];
-        const model = `${focused ? ">" : " "} ${selected ? "✓" : " "} ${padLine(modelName, ttsNameWidth)} `;
         const status = padLine(`${icon} ${label}`, ttsStatusWidth);
         const voiceAndHosting = wideTtsTable ? `${ttsColumnGap}${padLine(ttsVoices[index], ttsVoiceWidth)}${ttsColumnGap}${option.hosting}` : "";
-        const rowPadding = focused ? " ".repeat(Math.max(0, width - displayWidth(model + status + voiceAndHosting))) : "";
+        const rowPadding = focused ? " ".repeat(Math.max(0, width - displayWidth(cursor + modelName + inUseLabel + modelPadding + status + voiceAndHosting))) : "";
         // ANSI inverse swaps these colors, so the foreground becomes the bar.
         const focusText = state === "ready" || state === "configured" || state === "error" ? "#0c0c0c" : "#f2f2f2";
         return <Text key={option.id} wrap="truncate-end" inverse={focused}
           color={focused ? ttsFocusBackground[state] : ttsDraft.enabled ? undefined : auxiliary}
           backgroundColor={focused ? focusText : undefined}>
-          <Text bold={focused}>{model}</Text>
+          {cursor}<Text bold={inUse}>{modelName}</Text>
+          {inUseLabel && <Text color={!focused && ttsDraft.enabled ? selectedColor : undefined}>{inUseLabel}</Text>}
+          {modelPadding}
           <Text color={!focused && ttsDraft.enabled ? color : undefined} dimColor={option.rechecking}>{status}</Text>
           {voiceAndHosting}{rowPadding}
         </Text>;
@@ -383,10 +394,10 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
       {selectionNotice ? <Text color={auxiliary}>{selectionNotice}</Text> : null}
       {ttsStatus.playbackNotice ? <Text color={auxiliary} wrap="truncate-end">{ttsStatus.playbackNotice}</Text> : null}
       <Text>{" "}</Text>
-      {detailLine && <Text color={auxiliary} wrap="truncate-end">{`    ${detailLine}`}</Text>}
-      {detailHint && <Text color={auxiliary} wrap="truncate-end">{`    ${detailHint}`}</Text>}
+      {detailLine && <Text  wrap="truncate-end">{`  ${detailLine}`}</Text>}
+      {detailHint && <Text color={auxiliary} wrap="truncate-end">{`  ${detailHint}`}</Text>}
       <Text>{" "}</Text>
-      <Text bold color={auxiliary}>  CACHE (Experimental)</Text>
+      <Text bold>  CACHE (Experimental)</Text>
       <Text color={auxiliary} wrap="truncate-end">{"    Cache audio    ‹ Enabled ›"}</Text>
       <Text color={auxiliary} wrap="truncate-end">{"    Used           —"}</Text>
     </Box> : null}
