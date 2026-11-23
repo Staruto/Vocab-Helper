@@ -1,4 +1,4 @@
-# VocabHelper 3.9.0
+# VocabHelper 3.10.0
 
 A modern TypeScript TUI for vocabulary memorization.
 
@@ -65,9 +65,9 @@ Open `/setting` to see **Settings  Attributes  Tags  Import  Appearance  TTS  Da
 
 Drafts stay available when switching sections. Esc leaves Settings, offering **Save changes**, **Discard changes**, or **Continue editing** for all pending settings together. Saving validates every pending section and commits them together; removals of populated attributes or assigned tags require typing `yes`. Import and Daily Goal also support Enter to save only that section and stay on the page. Appearance toggles save immediately and are retained when other drafts are discarded. During an add or rename edit, Esc cancels that edit first. `/tag` still opens the direct Tags editor.
 
-In **TTS**, press Down or Enter to focus **Text-to-speech**. Left, Right, or Enter toggles it. When enabled, Down moves into the **Engine** table and Enter stages the focused engine. The checkmark identifies the staged choice. **Unchecked** means setup is complete and the current settings have yet to be verified. Use **R** to recheck the focused engine. Its details show the result and when it was checked. Windows SAPI is listed on Windows and requires an installed Japanese speech voice.
+In **TTS**, press Down or Enter to focus **Text-to-speech**. Left, Right, or Enter toggles it. When enabled, Down moves into the **Engine** table and Enter stages the focused engine. A violet inverse bar marks the focused toggle, and a status-colored inverse bar marks the focused engine. The current engine is labeled **in use**. A staged engine appears in the pending-save message until you save. **Unchecked** means setup is complete and the current settings have yet to be verified. Use **R** to recheck the focused engine. The detail area shows the result, check time, and any available hints. Windows SAPI is listed on Windows and requires an installed Japanese speech voice.
 
-Turning TTS off grays out the engine table and skips it during navigation. Choose **Save changes** in the shared exit prompt to apply either change. When TTS is enabled at startup or enabled through a Settings save, the app checks the local engines in the background. Azure is checked when you save its engine settings or press **R**. Fresh synthesis also updates engine status. The app remembers your choice across restarts and prompts you to choose another engine if the saved choice is unsupported on your platform. The Voice row shows the selected engine's voice. The cache fields are placeholders.
+Turning TTS off grays out the engine table and skips it during navigation. Choose **Save changes** in the shared exit prompt to apply either change. When TTS is enabled at startup or enabled through a Settings save, the app checks the local engines in the background. Azure is checked when you save its engine settings or press **R**. Fresh synthesis also updates engine status. The app remembers your choice across restarts and prompts you to choose another engine if the saved choice is unsupported on your platform. The Voice and Hosting columns show each engine's voice and whether it runs locally or in the cloud. Below 64 columns, that information appears in the focused engine's details when there is no status hint. The cache fields are placeholders.
 
 With TTS enabled in the panel, focus VOICEVOX or Azure Speech and press `C` to configure it. Use `Enter` to start and confirm a text edit, or `Esc` to cancel that field edit. `Ctrl+U` clears the text while editing, and `Ctrl+R` stages a field reset. From the main editor, `Esc` saves all changed fields together, returns to the table, and starts a check when the required fields are set. Use `Ctrl+D` and then Enter to discard the draft. **Test voice** plays a fixed Japanese sample using the draft settings and bypasses the cache.
 
@@ -149,7 +149,8 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
-- Version 3.9.0 upgrades the database to schema 12, adding the app-wide TTS provider selection (defaulting to Windows Japanese SAPI) while keeping primary meaning optional.
+- Version 3.10.0 upgrades the database to schema 13, which stores the app-wide TTS engine and playback toggle separately. It preserves saved engines and carries forward a legacy Disabled choice as playback off with Windows Japanese SAPI remembered. Databases upgraded to schema 13 require VocabHelper 3.10.0 or newer.
+- Version 3.9.0 upgrades the database to schema 11, making the primary meaning optional.
 - Version 3.8.0 upgrades the database to schema 10, adding a saved list order for each workbook. Existing workbooks default to oldest first; vocabulary content, learning statistics, and practice history are preserved. No manual migration is required. Older app versions reject schema 10 databases, so opening an upgraded database requires version 3.8.0 or newer.
 - On first launch of v3.4.2, tested entries with missing deadlines are repaired automatically using the local calendar date of Last tested and the current Error Count. Existing deadlines and other learning data are preserved; never-tested entries remain unscheduled. Historical deadlines may already be overdue.
 - Legacy Python and hybrid database formats are no longer supported.
