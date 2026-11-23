@@ -33,6 +33,16 @@ type Props = {
 };
 const selectedColor = "#c5a8ff";
 const auxiliary = "#8a8a8a";
+const ttsColumnGap = "   ";
+const ttsFocusBackground: Record<TtsStatus["state"], string> = {
+  ready: "#16c60c",
+  configured: "#3a96dd",
+  checking: "#767676",
+  "not-configured": "#767676",
+  unreachable: "#c50f1f",
+  rejected: "#c50f1f",
+  error: "#f9f1a5",
+};
 
 function padLine(text: string, width: number): string {
   const clipped = truncate(text, width);
@@ -236,14 +246,18 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
   const ttsStatusWidth = displayWidth("○ not configured");
   const wideTtsTable = width >= 64;
   const ttsNameWidth = Math.max(1, Math.min(14, width - ttsStatusWidth - 5));
-  const ttsVoiceWidth = width - ttsNameWidth - ttsStatusWidth - 14;
+  const enginePreferences = ttsEngineEditing?.store.preferences;
+  const ttsTableHeader = `    ${padLine("Model", ttsNameWidth)} ${padLine("Status", ttsStatusWidth)}`;
+  const hostingHeading = "Hosting";
+  const maxTtsVoiceWidth = Math.min(31, width - displayWidth(ttsTableHeader + ttsColumnGap.repeat(2) + hostingHeading));
+  const ttsVoices = wideTtsTable ? engineOptions.map(({ id }) => engineVoiceLabel(id, maxTtsVoiceWidth, enginePreferences)) : [];
+  const ttsVoiceWidth = Math.max(displayWidth("Voice"), ...ttsVoices.map((voice) => displayWidth(voice)));
   const ttsToggleFocused = contentFocused && ttsFocusIndex === 0;
   const ttsToggleLine = `${ttsToggleFocused ? ">" : " "} Text-to-speech   ‹ ${ttsDraft.enabled ? "Enabled" : "Disabled"} ›`;
   const ttsPending = ttsDirty ? " (pending save)" : "";
   const ttsPendingFits = displayWidth(ttsToggleLine + ttsPending) <= width;
   const focusedStatus = contentFocused && ttsDraft.enabled ? focusedOption?.status : undefined;
   const selectionNotice = section === "TTS" ? ttsStatus.selectionNotice(ttsDraft.providerId) : undefined;
-  const enginePreferences = ttsEngineEditing?.store.preferences;
   let detailLine = "";
   let detailHint = "";
   if (focusedStatus && focusedOption) {
@@ -256,7 +270,7 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
       detailHint = "Is VOICEVOX running? Is the endpoint correct?";
     }
     detailLine = `${padLine(`${icon} ${detail}`, Math.max(1, width - 4 - displayWidth(age))).trimEnd()}${age}`;
-    detailHint = focusedStatus.hints?.join(" ") || detailHint;
+    detailHint = focusedStatus.hints?.join(" ").trim() || detailHint;
     if (!wideTtsTable && !detailHint) {
       const hosting = ` · ${focusedOption.hosting}`;
       const voice = engineVoiceLabel(focusedOption.id, Math.max(1, width - 4 - displayWidth(hosting)), enginePreferences);
@@ -335,36 +349,42 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
     {section === "Daily Goal" ? <Box flexDirection="column"><CaretInputLine prefix="  Daily goal (Words per day): " value={goal} onChange={(value) => { setGoal(value); setMessage(""); }} focus={contentFocused} width={width} inputKey="settings-goal" /></Box> : null}
     {section === "Appearance" ? <Box flexDirection="column">{[{ label: "Tier colors", enabled: tierColors }, { label: "Workbook homepage progress", enabled: progress }].map((option, index) => <Text key={option.label} wrap="truncate-end" color={contentFocused && index === appearanceIndex ? selectedColor : option.enabled ? "green" : auxiliary}>{`${contentFocused && index === appearanceIndex ? ">" : " "} [${option.enabled ? "●" : " "}] ${option.label}`}</Text>)}</Box> : null}
     {section === "TTS" ? <Box flexDirection="column">
-      <Text  color={ttsToggleFocused ? selectedColor : undefined} wrap="truncate-end">
+      <Text inverse={ttsToggleFocused} color={ttsToggleFocused ? "#b4a0ff" : undefined}
+        backgroundColor={ttsToggleFocused ? "#0c0c0c" : undefined} wrap="truncate-end">
         {padLine(ttsToggleLine + (ttsPendingFits ? ttsPending : ""), width)}
       </Text>
       {ttsDirty && !ttsPendingFits ? <Text color={auxiliary} wrap="truncate-end">{"  (pending save)"}</Text> : null}
       <Text>{" "}</Text>
       <Text bold color={ttsDraft.enabled ? undefined : auxiliary}>  ENGINE</Text>
       <Text color={ttsDraft.enabled ? undefined : auxiliary} wrap="truncate-end">
-        {`    ${padLine("Model", ttsNameWidth)} ${padLine("Status", ttsStatusWidth)}`}
-        {wideTtsTable ? ` ${padLine("Voice", ttsVoiceWidth)} Hosting` : ""}
+        {ttsTableHeader}
+        {wideTtsTable ? `${ttsColumnGap}${padLine("Voice", ttsVoiceWidth)}${ttsColumnGap}${hostingHeading}` : ""}
       </Text>
       {engineOptions.map((option, index) => {
         const focused = ttsDraft.enabled && contentFocused && index + 1 === ttsFocusIndex;
         const selected = option.id === ttsDraft.providerId;
         const modelName = option.modelName ?? option.label;
-        const { icon, label, color } = ttsStatusDisplay[option.status.state];
-        return <Text key={option.id} wrap="truncate-end" color={ttsDraft.enabled ? undefined : auxiliary}>
-          <Text color={focused ? selectedColor : undefined} bold={focused}>
-            {`${focused ? ">" : " "} ${selected ? "✓" : " "} ${padLine(modelName, ttsNameWidth)}`}
-          </Text>
-          {" "}<Text color={ttsDraft.enabled ? color : auxiliary} dimColor={option.rechecking}>
-            {padLine(`${icon} ${label}`, ttsStatusWidth)}
-          </Text>
-          {wideTtsTable ? ` ${padLine(engineVoiceLabel(option.id, ttsVoiceWidth, enginePreferences), ttsVoiceWidth)} ${option.hosting}` : ""}
+        const state = option.status.state;
+        const { icon, label, color } = ttsStatusDisplay[state];
+        const model = `${focused ? ">" : " "} ${selected ? "✓" : " "} ${padLine(modelName, ttsNameWidth)} `;
+        const status = padLine(`${icon} ${label}`, ttsStatusWidth);
+        const voiceAndHosting = wideTtsTable ? `${ttsColumnGap}${padLine(ttsVoices[index], ttsVoiceWidth)}${ttsColumnGap}${option.hosting}` : "";
+        const rowPadding = focused ? " ".repeat(Math.max(0, width - displayWidth(model + status + voiceAndHosting))) : "";
+        // ANSI inverse swaps these colors, so the foreground becomes the bar.
+        const focusText = state === "ready" || state === "configured" || state === "error" ? "#0c0c0c" : "#f2f2f2";
+        return <Text key={option.id} wrap="truncate-end" inverse={focused}
+          color={focused ? ttsFocusBackground[state] : ttsDraft.enabled ? undefined : auxiliary}
+          backgroundColor={focused ? focusText : undefined}>
+          <Text bold={focused}>{model}</Text>
+          <Text color={!focused && ttsDraft.enabled ? color : undefined} dimColor={option.rechecking}>{status}</Text>
+          {voiceAndHosting}{rowPadding}
         </Text>;
       })}
       {selectionNotice ? <Text color={auxiliary}>{selectionNotice}</Text> : null}
       {ttsStatus.playbackNotice ? <Text color={auxiliary} wrap="truncate-end">{ttsStatus.playbackNotice}</Text> : null}
       <Text>{" "}</Text>
-      <Text color={auxiliary} wrap="truncate-end">{`    ${detailLine}`}</Text>
-      <Text color={auxiliary} wrap="truncate-end">{`    ${detailHint}`}</Text>
+      {detailLine && <Text color={auxiliary} wrap="truncate-end">{`    ${detailLine}`}</Text>}
+      {detailHint && <Text color={auxiliary} wrap="truncate-end">{`    ${detailHint}`}</Text>}
       <Text>{" "}</Text>
       <Text bold color={auxiliary}>  CACHE (Experimental)</Text>
       <Text color={auxiliary} wrap="truncate-end">{"    Cache audio    ‹ Enabled ›"}</Text>

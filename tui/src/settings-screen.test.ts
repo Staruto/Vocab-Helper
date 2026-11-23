@@ -350,24 +350,42 @@ function settingsRow(rendered: string, label: string): string {
   return row;
 }
 
+function assertTtsFocus(rendered: string, label: string, color: string, width: number): void {
+  const row = settingsRow(rendered, label);
+  assert.match(row, /^\x1b\[7m/);
+  assert.ok(row.includes(`\x1b[38;2;${color}m`));
+  assert.equal((row.match(/\x1b\[27m/g) ?? []).length, 1);
+  assert.equal(displayWidth(plain(row)), width);
+}
+
+function ttsDetails(rendered: string): string[] {
+  const lines = plain(rendered).split("\n");
+  const lastEngine = lines.findIndex((line) => line.includes("Azure Speech"));
+  const cache = lines.findIndex((line) => line.startsWith("  CACHE"));
+  assert.ok(lastEngine >= 0 && cache > lastEngine);
+  return lines.slice(lastEngine + 1, cache).map((line) => line.trim());
+}
+
 test("interactive startup and committed enable check only supported local engines", { timeout: 30_000 }, async () => {
-  const a = await app(80, undefined, false, false, true);
+  const a = await app(64, undefined, false, false, true);
   const requests = () => readFileSync(join(a.directory, "requests.log"), "utf8").trim().split("\n").filter(Boolean);
   try {
     let rendered = await openTts(a);
     assert.doesNotMatch(plain(rendered), /^\s*[>✓\s]*Windows SAPI\s+[○◐●✗!…] /m);
-    assert.match(plain(rendered), /Windows SAPI isn't available on this platform\. Choose another engine\./);
+    assert.match(plain(rendered), /Windows SAPI isn't available on this platform\. Choose another\s+engine\./);
     assert.match(plain(rendered), /Audio playback requires Windows/);
     assert.match(plain(rendered), /VOICEVOX\s+◐ Unchecked/);
     assert.match(plain(rendered), /Azure Speech\s+◐ Unchecked/);
     const voicevoxRow = plain(settingsRow(rendered, "VOICEVOX"));
     const azureRow = plain(settingsRow(rendered, "Azure Speech"));
-    assert.match(voicevoxRow, /四国めたん.*… · 1\.0× +local$/);
+    assert.match(voicevoxRow, /四国めた… · 1\.0× {3}local$/);
+    assert.equal(displayWidth(plain(settingsRow(rendered, "Hosting"))), 64);
     assert.equal(displayWidth(voicevoxRow.slice(0, -5)), displayWidth(azureRow.slice(0, -5)));
     assert.deepEqual(requests(), []);
     await a.press(down, /> Text-to-speech/);
     await a.press("\r", /‹ Enabled ›/);
-    await a.press(down, /Setup complete/);
+    rendered = await a.press(down, /Setup complete/);
+    assertTtsFocus(rendered, "VOICEVOX", "58;150;221", 64);
     assert.deepEqual(requests(), []);
     await a.press(esc, /Unsaved settings changes/);
     await a.press("\r", /Page 1\/1/);
@@ -386,21 +404,33 @@ test("TTS shows engine metadata, selection separately from focus, and read-only 
   try {
     let rendered = await openTts(a);
     assert.match(plain(rendered), /Text-to-speech\s+‹ Enabled ›\s+ENGINE\s+Model\s+Status\s+Voice\s+Hosting\s+VOICEVOX\s+✗ unreachable\s+—\s+local\s+✓ Windows SAPI\s+● ready\s+automatic\s+local\s+Azure Speech\s+○ not configured\s+—\s+cloud/);
-    assert.match(plain(rendered), /CACHE\s+Cache audio\s+‹ Enabled ›\s+Used\s+—/);
-    const cacheRow = plain(rendered).split("\n").findIndex((line) => /^  CACHE/.test(line));
+    assert.match(plain(rendered), /CACHE \(Experimental\)\s+Cache audio\s+‹ Enabled ›\s+Used\s+—/);
+    assert.match(plain(settingsRow(rendered, "Azure Speech")), /○ not configured {3}—/);
+    const modelHeader = plain(settingsRow(rendered, "Hosting"));
+    assert.equal(modelHeader.indexOf("Hosting"), plain(settingsRow(rendered, "Windows SAPI")).indexOf("local"));
+    assert.match(plain(settingsRow(rendered, "Windows SAPI")), /automatic {3}local$/);
+    assert.ok(displayWidth(modelHeader) < 80);
+    assert.deepEqual(ttsDetails(rendered), ["", ""]);
     assert.doesNotMatch(plain(rendered), /Using model|Disabled/);
-    await a.press(down, /> Text-to-speech/);
+    rendered = await a.press(down, /> Text-to-speech/);
+    assertTtsFocus(rendered, "Text-to-speech", "180;160;255", 80);
+    assert.doesNotMatch(settingsRow(rendered, "Windows SAPI"), /\x1b\[7m/);
+    assert.deepEqual(ttsDetails(rendered), ["", ""]);
     rendered = await a.press(down, /> +VOICEVOX/);
-    assert.match(settingsRow(rendered, "VOICEVOX"), /\x1b\[38;2;197;168;255m/);
-    assert.equal(plain(rendered).split("\n").findIndex((line) => /^  CACHE/.test(line)), cacheRow);
+    assertTtsFocus(rendered, "VOICEVOX", "197;15;31", 80);
+    assert.doesNotMatch(settingsRow(rendered, "Text-to-speech"), /\x1b\[7m/);
+    assert.match(plain(settingsRow(rendered, "Windows SAPI")), /✓ Windows SAPI/);
+    assert.deepEqual(ttsDetails(rendered), ["", "✗ unreachable", ""]);
     assert.match(plain(rendered), /Enter use/);
-    await a.press(down, /> ✓ Windows SAPI/);
+    rendered = await a.press(down, /> ✓ Windows SAPI/);
+    assertTtsFocus(rendered, "Windows SAPI", "22;198;12", 80);
+    assert.deepEqual(ttsDetails(rendered), ["", "● ready", ""]);
     await a.press(down, /> +Azure Speech/);
     rendered = await a.press(down);
     const row = settingsRow(rendered, "Azure Speech");
     assert.match(plain(row), /> +Azure Speech/);
-    assert.doesNotMatch(row, /\x1b\[7m/);
-    assert.match(row, /\x1b\[38;2;138;138;138m/);
+    assertTtsFocus(rendered, "Azure Speech", "118;118;118", 80);
+    assert.deepEqual(ttsDetails(rendered), ["", "○ not configured", "Press C to configure.", ""]);
     await a.press("\r", /Press C to configure/);
     rendered = await a.press(esc, /Settings closed/);
     assert.doesNotMatch(plain(rendered), /Unsaved settings changes/);
@@ -502,6 +532,7 @@ test("at 40 columns, the TTS fields fit and reverting the toggle leaves settings
     await a.press(down, /> +VOICEVOX/);
     rendered = await a.press(down, /automatic · local/);
     assert.match(plain(rendered), /> ✓ Windows SAPI/);
+    assertTtsFocus(rendered, "Windows SAPI", "22;198;12", 40);
     assert.match(plain(rendered), /↑↓ \| Enter use \| R recheck \| Esc/);
     await a.press("\r");
     await a.press(up, /> +VOICEVOX/);
@@ -545,6 +576,7 @@ test("VOICEVOX and Azure can be configured, tested, saved and rechecked", { time
     await a.press("\r", /Test finished/);
     assert.equal(existsSync(join(a.directory, "tts-voicevox.json")), false);
     const checking = await a.press(esc, /> +VOICEVOX\s+… checking/);
+    assertTtsFocus(checking, "VOICEVOX", "118;118;118", 80);
     const ready = await a.frame(/> +VOICEVOX\s+● ready/);
     const cacheRow = (frame: string) => plain(frame).split("\n").findIndex((line) => /^  CACHE/.test(line));
     assert.ok(cacheRow(ready) >= 0);
