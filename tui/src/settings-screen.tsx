@@ -335,7 +335,7 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
     {section === "Daily Goal" ? <Box flexDirection="column"><CaretInputLine prefix="  Daily goal (Words per day): " value={goal} onChange={(value) => { setGoal(value); setMessage(""); }} focus={contentFocused} width={width} inputKey="settings-goal" /></Box> : null}
     {section === "Appearance" ? <Box flexDirection="column">{[{ label: "Tier colors", enabled: tierColors }, { label: "Workbook homepage progress", enabled: progress }].map((option, index) => <Text key={option.label} wrap="truncate-end" color={contentFocused && index === appearanceIndex ? selectedColor : option.enabled ? "green" : auxiliary}>{`${contentFocused && index === appearanceIndex ? ">" : " "} [${option.enabled ? "●" : " "}] ${option.label}`}</Text>)}</Box> : null}
     {section === "TTS" ? <Box flexDirection="column">
-      <Text inverse={ttsToggleFocused} color={ttsToggleFocused ? selectedColor : undefined} wrap="truncate-end">
+      <Text  color={ttsToggleFocused ? selectedColor : undefined} wrap="truncate-end">
         {padLine(ttsToggleLine + (ttsPendingFits ? ttsPending : ""), width)}
       </Text>
       {ttsDirty && !ttsPendingFits ? <Text color={auxiliary} wrap="truncate-end">{"  (pending save)"}</Text> : null}
@@ -362,10 +362,11 @@ export function SettingsScreen({ workbook, backend, ttsStatus, savedTtsSettings,
       })}
       {selectionNotice ? <Text color={auxiliary}>{selectionNotice}</Text> : null}
       {ttsStatus.playbackNotice ? <Text color={auxiliary} wrap="truncate-end">{ttsStatus.playbackNotice}</Text> : null}
+      <Text>{" "}</Text>
       <Text color={auxiliary} wrap="truncate-end">{`    ${detailLine}`}</Text>
       <Text color={auxiliary} wrap="truncate-end">{`    ${detailHint}`}</Text>
       <Text>{" "}</Text>
-      <Text bold>  CACHE</Text>
+      <Text bold color={auxiliary}>  CACHE (Experimental)</Text>
       <Text color={auxiliary} wrap="truncate-end">{"    Cache audio    ‹ Enabled ›"}</Text>
       <Text color={auxiliary} wrap="truncate-end">{"    Used           —"}</Text>
     </Box> : null}
