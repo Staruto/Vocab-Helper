@@ -4,6 +4,7 @@ import { calendarDay } from "./calendar.js";
 import { visibleAssignedTagGroups, VisibleTagGroup } from "./tag-display.js";
 import { parseSimilarWords, SimilarWord } from "./similar-words.js";
 import { parseExampleSentence, StyledTextSpan } from "./styled-text.js";
+import { VERB_PAIR_PRESET } from "./language-presets.js";
 
 export type DetailField = { key: string; value: string; similarWords?: SimilarWord[]; spans?: StyledTextSpan[] };
 
@@ -32,7 +33,9 @@ export function buildDetailSections(workbook: WorkbookRow, entry: Pick<EntryRow,
   const attributes = entryAttributes(workbook.metadataAttributes)
     .map((attribute): DetailField => {
       const value = entry.attributes[attribute.key]?.trim() || "—";
-      const similarWords = attribute.presetKey === "similar_words" ? parseSimilarWords(value) : null;
+      const similarWords = attribute.presetKey === "similar_words" || attribute.presetKey === VERB_PAIR_PRESET.key
+        ? parseSimilarWords(value)
+        : null;
       const spans = /^example_sentence_[1-5]$/.test(attribute.presetKey ?? "") ? parseExampleSentence(value) : null;
       return { key: attribute.label, value, ...(similarWords ? { similarWords } : {}), ...(spans ? { spans } : {}) };
     });

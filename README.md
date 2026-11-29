@@ -78,7 +78,7 @@ Engine preferences are stored in `tts-voicevox.json` and `tts-azure.json` under 
 
 ## Language preset attributes
 
-Japanese, English, German, Chinese, Korean, Spanish, and French workbooks automatically include Example Sentence 1–5, Common Collocations, and Similar Words. Japanese also includes 読み方 (kana). All preset fields start active and hidden from list columns.
+Japanese, English, German, Chinese, Korean, Spanish, and French workbooks automatically include Example Sentence 1–5, Common Collocations, and Similar Words. Japanese also includes 読み方 (kana) and the optional Verb Pair field. All preset fields start active and hidden from list columns.
 
 During creation, choose which exclusive attributes are active. Later, open `/setting` → **Attributes** → **Language Preset Attributes**, between Meanings and Optional Attributes. Use Up/Down to select, **T** to toggle activation, **Space** to toggle list visibility, and **Ctrl+R** to rename. The selected field uses the selected color; other fields are white. Inactive preset names are crossed out; visibility labels remain separate. While renaming, T types normally. Preset fields cannot be added or removed. Settings changes use the shared save/discard prompt.
 
@@ -92,12 +92,13 @@ In any Example Sentence 1-5 preset, surround keywords with `{...}` and translati
 
 This works with `/add`, `/edit`, and `/import`, including renamed presets. The original text, including braces, is kept for editing. Workbook list columns keep their compact display.
 
-### Similar Words
+### Similar Words and Verb Pair
 
 In `/add`, `/edit`, or an import field, enter `{word} (explanation)`. Explanations are optional: `{word}` also works. Separate multiple items with spaces or commas, for example:
 
 ```text
 Similar Words: {near} (short distance), {close} (little separation), {adjacent}
+Verb Pair: {開く}(intransitive), {開ける}(transitive)
 ```
 
 Entry details and practice review show each item on a separate line, with the word in cyan bold followed by two spaces and its explanation in normal text. Braces and enclosing parentheses are hidden. Spaces and commas inside words or explanations are preserved; explanations may contain balanced parentheses. Renaming the preset does not change this behavior; imports use its current label. Existing plain text and values that do not fully match the format display unchanged. Workbook list columns keep their compact display.

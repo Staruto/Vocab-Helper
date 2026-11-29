@@ -1,8 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "./calendar.js";
-import { LANGUAGE_PRESET_DEFINITIONS } from "./language-presets.js";
+import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "./language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 13;
+export const CURRENT_SCHEMA_VERSION = 14;
 
 export type SchemaMigration = {
   version: number;
@@ -239,7 +239,7 @@ SCHEMA_MIGRATIONS.push({
       CREATE UNIQUE INDEX idx_fields_preset_identity ON workbook_fields(workbook_id, preset_key) WHERE preset_key IS NOT NULL;`);
     const workbooks = db.prepare("SELECT id, vocabulary_language_code FROM workbooks WHERE vocabulary_kind = 'preset_language' ORDER BY id").all() as Array<{ id: number; vocabulary_language_code: string }>;
     for (const workbook of workbooks) {
-      const definitions = LANGUAGE_PRESET_DEFINITIONS[workbook.vocabulary_language_code]?.attributes;
+      const definitions = LANGUAGE_PRESET_DEFINITIONS[workbook.vocabulary_language_code]?.attributes.filter((definition) => definition.key !== VERB_PAIR_PRESET.key);
       if (!definitions) continue;
       const fields = db.prepare("SELECT id, field_key, label, provenance, position FROM workbook_fields WHERE workbook_id = ? AND role = 'optional' ORDER BY position, id").all(workbook.id) as Array<{ id: number; field_key: string; label: string; provenance: string; position: number }>;
       const usedKeys = new Set((db.prepare("SELECT field_key FROM workbook_fields WHERE workbook_id = ?").all(workbook.id) as Array<{ field_key: string }>).map((field) => field.field_key));
@@ -324,6 +324,41 @@ SCHEMA_MIGRATIONS.push({
       CHECK (tts_enabled IN (0, 1));
       UPDATE app_settings SET tts_enabled = 0, tts_provider_id = 'windows-sapi-ja'
       WHERE tts_provider_id = 'null';`);
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 14,
+  apply(db) {
+    const { key, label, languageCode } = VERB_PAIR_PRESET;
+    const workbooks = db.prepare(`SELECT id FROM workbooks
+      WHERE vocabulary_kind = 'preset_language' AND vocabulary_language_code = ?
+      AND NOT EXISTS (SELECT 1 FROM workbook_fields WHERE workbook_id = workbooks.id AND preset_key = ?)`)
+      .all(languageCode, key) as Array<{ id: number }>;
+    const findMatchingField = db.prepare(`SELECT id FROM workbook_fields
+      WHERE workbook_id = ? AND role = 'optional' AND preset_key IS NULL AND trim(label) = ? COLLATE NOCASE
+      ORDER BY position LIMIT 1`);
+    const promote = db.prepare(`UPDATE workbook_fields SET preset_key = ?, provenance = 'preset', is_required = 0
+      WHERE id = ?`);
+    const findKey = db.prepare("SELECT 1 FROM workbook_fields WHERE workbook_id = ? AND field_key = ?");
+    const insert = db.prepare(`INSERT INTO workbook_fields
+      (workbook_id, field_key, role, position, label, language_code, provenance, preset_key)
+      SELECT ?, ?, 'optional', COALESCE(MAX(position), 0) + 1, ?, ?, 'preset', ?
+      FROM workbook_fields WHERE workbook_id = ? AND role = 'optional'`);
+    const backfill = db.prepare(`INSERT INTO entry_field_values (entry_id, field_id, workbook_id, value)
+      SELECT id, ?, workbook_id, '' FROM entries WHERE workbook_id = ?`);
+    for (const { id } of workbooks) {
+      const existing = findMatchingField.get(id, label) as { id: number } | undefined;
+      if (existing) {
+        promote.run(key, existing.id);
+        continue;
+      }
+      let fieldKey = key;
+      let suffix = 2;
+      while (findKey.get(id, fieldKey)) fieldKey = `${key}_${suffix++}`;
+      const result = insert.run(id, fieldKey, label, languageCode, key, id);
+      backfill.run(result.lastInsertRowid, id);
+    }
   },
 });
 

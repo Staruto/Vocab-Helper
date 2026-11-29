@@ -30,7 +30,7 @@ test("every supported language automatically receives its complete, ordered, act
       const presets = workbook.metadataAttributes.filter((field) => field.presetKey);
       assert.deepEqual(presets.map((field) => field.label), [
         ...(code === "JP" ? ["読み方 (kana)"] : []),
-        ...Array.from({ length: 5 }, (_, index) => `Example Sentence ${index + 1}`), "Common Collocations", "Similar Words",
+        ...Array.from({ length: 5 }, (_, index) => `Example Sentence ${index + 1}`), "Common Collocations", "Similar Words", ...(code === "JP" ? ["Verb Pair"] : []),
       ]);
       assert.ok(presets.every((field) => field.active && !field.visible && !field.required));
       assert.deepEqual(presets.map((field) => field.presetKey), createPresetAttributes(code).map((field) => field.key));
@@ -166,7 +166,7 @@ test("v6 migration promotes by identity then name, preserves all values and stat
     const repository = new VocabularyRepository(path);
     handles.push(repository);
     const jp = repository.getWorkbook(1)!;
-    assert.equal(jp.metadataAttributes.filter((field) => field.presetKey).length, 8);
+    assert.equal(jp.metadataAttributes.filter((field) => field.presetKey).length, 9);
     assert.deepEqual(jp.metadataAttributes.filter((field) => field.presetKey).map((field) => field.presetKey), createPresetAttributes("JP").map((field) => field.presetKey));
     assert.equal(jp.metadataAttributes.find((field) => field.id === 2)?.label, "読み方 (kana)");
     assert.equal(jp.metadataAttributes.find((field) => field.id === 2)?.key, "custom_reading");
@@ -201,6 +201,41 @@ test("v6 migration promotes by identity then name, preserves all values and stat
     for (const handle of handles) { try { handle.close(); } catch { /* Already closed. */ } }
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("existing Japanese workbooks get an optional Verb Pair with Similar Words formatting", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    runSchemaMigrations(db, SCHEMA_MIGRATIONS.filter((migration) => migration.version <= 13));
+    db.exec(`INSERT INTO workbooks (id, name, vocabulary_kind, vocabulary_label, vocabulary_language_code, created_at, updated_at) VALUES
+      (1, 'Japanese', 'preset_language', 'Japanese', 'JP', 'old', 'old'),
+      (2, 'With custom field', 'preset_language', 'Japanese', 'JP', 'old', 'old'),
+      (3, 'English', 'preset_language', 'English', 'EN', 'old', 'old');
+      INSERT INTO workbook_fields (id, workbook_id, field_key, role, position, label) VALUES
+      (1, 1, 'verb_pair', 'optional', 1, 'Notes'),
+      (2, 2, 'custom_pair', 'optional', 1, 'Verb Pair');
+      INSERT INTO entries (id, workbook_id, vocabulary, created_at, updated_at) VALUES
+      (1, 1, 'open', 'old', 'old'), (2, 2, 'open', 'old', 'old');
+      INSERT INTO entry_field_values VALUES (2, 2, 2, '{開く}(intransitive), {開ける}(transitive)');`);
+    runSchemaMigrations(db);
+    runSchemaMigrations(db);
+    const fields = db.prepare(`SELECT id, workbook_id, field_key, is_required, is_active, is_visible
+      FROM workbook_fields WHERE preset_key = 'verb_pair' ORDER BY workbook_id`).all();
+    assert.deepEqual(fields.map(Object.values), [[3, 1, "verb_pair_2", 0, 1, 0], [2, 2, "custom_pair", 0, 1, 0]]);
+    assert.equal(db.prepare("SELECT value FROM entry_field_values WHERE entry_id = 1 AND field_id = 3").get()?.value, "");
+
+    const repository = new VocabularyRepository(":memory:");
+    try {
+      const workbook = repository.createWorkbook("Japanese", "Japanese", "JP");
+      const value = String(db.prepare("SELECT value FROM entry_field_values WHERE entry_id = 2 AND field_id = 2").get()?.value);
+      const entry = repository.addEntry(workbook.id, "open", "open", ["open"], { verb_pair: value, similar_words: value });
+      const details = buildDetailSections(workbook, entry, []).attributes;
+      const pair = details.find((field) => field.key === "Verb Pair");
+      assert.equal(pair?.similarWords?.length, 2);
+      assert.deepEqual(pair?.similarWords, details.find((field) => field.key === "Similar Words")?.similarWords);
+    } finally { repository.close(); }
+    assertDatabaseIntegrity(db);
+  } finally { db.close(); }
 });
 
 test("a failed preset migration rolls back field changes and its ledger entry", () => {
