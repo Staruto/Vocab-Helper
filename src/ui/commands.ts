@@ -32,8 +32,15 @@ export function normalizeCommand(input: string): string[] {
   return cleaned.split(/\s+/);
 }
 
-export function buildHelpText(): string {
-  return ["Commands:", ...COMMANDS.map((command) => `/${command.name}  ${command.hint}`), "/edit <id> opens detail editing; Ctrl+E edits while viewing.", "↑/↓ navigates rows, search, and command; Enter opens the selected entry.", "Esc cancels forms.", "←/→ to change pages."].join("\n");
+export function buildHelpLines(): string[] {
+  return [
+    "Commands:",
+    ...COMMANDS.map((command) => `  ${`/${command.name}`.padEnd(10)}${command.hint}`),
+    "/edit <id> opens detail editing; Ctrl+E edits while viewing.",
+    "↑/↓ navigates rows, search, and command; Enter opens the selected entry.",
+    "←/→ changes pages.",
+    "Esc closes the command list or a form, clears a search, or opens the menu.",
+  ];
 }
 
 export function getCommandPrefix(buffer: string): string | null {
@@ -72,18 +79,18 @@ function buildSuggestionLine(command: CommandSpec, width: number): { commandText
   };
 }
 
-export function buildSuggestionLines(suggestions: CommandSpec[], selectedIndex: number, width: number, scrollOffset = 0): Array<{ commandText: string; hintText: string }> {
+export function buildSuggestionLines(suggestions: CommandSpec[], selectedIndex: number, width: number, scrollOffset = 0, rowCount = COMMAND_SUGGESTION_ROWS): Array<{ commandText: string; hintText: string }> {
   if (suggestions.length === 0) {
     return [
-      { commandText: padLine("No matching commands.", width), hintText: "" },
-      ...Array.from({ length: COMMAND_SUGGESTION_ROWS - 1 }, () => ({ commandText: "", hintText: "" })),
+      { commandText: padLine("No matching commands.", width - 1), hintText: "" },
+      ...Array.from({ length: rowCount - 1 }, () => ({ commandText: "", hintText: "" })),
     ];
   }
 
-  const rows = suggestions.slice(scrollOffset, scrollOffset + COMMAND_SUGGESTION_ROWS).map((command) =>
+  const rows = suggestions.slice(scrollOffset, scrollOffset + rowCount).map((command) =>
     buildSuggestionLine(command, width),
   );
-  while (rows.length < COMMAND_SUGGESTION_ROWS) {
+  while (rows.length < rowCount) {
     rows.push({ commandText: "", hintText: "" });
   }
   return rows;

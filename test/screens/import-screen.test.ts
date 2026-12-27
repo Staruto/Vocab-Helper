@@ -108,7 +108,7 @@ test("import keyboard confirmation stages writes and preview header follows filt
     await key("/import", /\/import/);
     await key("\r", /Preview\s+12 words/);
     await key("\r", /Unsaved import changes/);
-    await key("\r", /Page 1\/1/);
+    await key("\r", /Page 1\/2/); // 11 entries, 8 per page in a 24-row terminal.
     const saved = new VocabularyRepository(path);
     try {
       assert.equal(saved.getEntry(entry.id)!.meaning, "new");

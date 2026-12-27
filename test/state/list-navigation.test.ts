@@ -57,3 +57,12 @@ test("restoration follows entry identity after reorder and falls back when it di
   assert.deepEqual(restoreListPosition(removed, position), { ...position, selectedEntryId: removed[20].id });
   assert.deepEqual(restoreListPosition(entries.slice(0, 3), position), { ...position, pageIndex: 0, selectedEntryId: entries[0].id });
 });
+
+test("a smaller page size bounds row focus and paging, and keeps the selected entry visible", () => {
+  const search = { ...initial, inputFocus: "search" as const };
+  assert.equal(moveListFocus(entries, search, -1, 8).selectedEntryId, entries[7].id);
+  const second = changeListPage(entries, { ...initial, selectedEntryId: entries[3].id }, 1, 8);
+  assert.deepEqual(second, { pageIndex: 1, selectedEntryId: entries[11].id, inputFocus: "command" });
+  assert.equal(changeListPage(entries, second, 20, 8).pageIndex, 5);
+  assert.deepEqual(restoreListPosition(entries, second, 5), { ...second, pageIndex: 2 });
+});

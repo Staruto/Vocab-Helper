@@ -4,7 +4,7 @@ import type { ImportPreview, ImportPreviewFilter, ImportDiagnostic } from "../do
 import { IMPORT_EXIT_CHOICES } from "../domain/import.js";
 import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, parseListOrder, type ListOrder } from "../domain/list-order.js";
 import { filterEntriesForSearch } from "../domain/search.js";
-import { changeListPage, moveListFocus, restoreListPosition, type VocabularyListFocus } from "./list-navigation.js";
+import { changeListPage, moveListFocus, restoreListPosition, VOCABULARY_PAGE_SIZE, type VocabularyListFocus } from "./list-navigation.js";
 import { createPracticeSessionState, updatePracticeSession, type PracticeSessionIntent, type PracticeSessionState } from "./practice-session.js";
 
 export type { ImportPreview, ImportPreviewFilter, ImportDiagnostic };
@@ -17,6 +17,7 @@ export type UiMode =
   | { kind: "listOrder"; choice: number; saving?: boolean; error?: string }
   | { kind: "commandArg"; command: ParameterizedCommand }
   | { kind: "delete"; entryId: number; label: string }
+  | { kind: "help" }
   | { kind: "importPath"; alternate: boolean }
   | { kind: "importLoading"; path: string; alternate: boolean; requestId?: number }
   | { kind: "importSaveDefault"; path: string; save: boolean; resultMessage: string }
@@ -33,6 +34,7 @@ export type OrchestrationState = {
   tagTypes: TagType[];
   activeSearchQuery: string;
   pageIndex: number;
+  pageSize: number;
   selectedEntryId: number | null;
   commandBuffer: string;
   inputFocus: VocabularyListFocus;
@@ -62,6 +64,7 @@ export type Intent =
   | { type: "commandSubmitted"; raw: string }
   | { type: "searchChanged"; query: string }
   | { type: "pageChanged"; delta: number }
+  | { type: "pageSizeChanged"; pageSize: number }
   | { type: "deleteConfirmationSubmitted"; value: string }
   | { type: "importPathLoadRequested"; path: string; alternate?: boolean }
   | { type: "importReloadRequested" }
@@ -114,8 +117,8 @@ const status = (message: string, count = 5): string[] => [...message.split("\n")
 const normalize = (raw: string): string[] => raw.trim().replace(/^\/+/, "").split(/\s+/).filter(Boolean);
 const entryLabel = (entry: EntryRow) => `#${entry.id} ${entry.vocabulary}`;
 
-export function createInitialState(workbook: WorkbookRow, entries: EntryRow[] = [], tagTypes: TagType[] = []): OrchestrationState {
-  return { workbook, entries, tagTypes, activeSearchQuery: "", pageIndex: 0, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", statusLines: status("Ready."), mode: { kind: "command" }, importRequestId: 0, practice: { ...createPracticeSessionState(), requestId: 0 } };
+export function createInitialState(workbook: WorkbookRow, entries: EntryRow[] = [], tagTypes: TagType[] = [], pageSize = VOCABULARY_PAGE_SIZE): OrchestrationState {
+  return { workbook, entries, tagTypes, activeSearchQuery: "", pageIndex: 0, pageSize, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", statusLines: status("Ready."), mode: { kind: "command" }, importRequestId: 0, practice: { ...createPracticeSessionState(), requestId: 0 } };
 }
 
 function visibleListEntries(state: OrchestrationState): EntryRow[] {
@@ -164,6 +167,7 @@ function commitImport(state: OrchestrationState, previous: ImportPreviewMode, pr
 export function update(state: OrchestrationState, intent: Intent): Transition {
   let next = state;
   const effects: Effect[] = [];
+  if (intent.type === "pageSizeChanged") return { state: { ...state, pageSize: intent.pageSize, ...restoreListPosition(visibleListEntries(state), state, intent.pageSize) }, effects: [] };
   if (state.mode.kind === "listOrder" && state.mode.saving && intent.type !== "listOrderSaved" && intent.type !== "listOrderFailed") return { state, effects: [] };
   if (intent.type === "listOrderMoved") return state.mode.kind === "listOrder"
     ? { state: { ...state, mode: { kind: "listOrder", choice: (state.mode.choice + intent.delta + LIST_ORDER_OPTIONS.length) % LIST_ORDER_OPTIONS.length } }, effects: [] }
@@ -174,7 +178,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   }
   if (intent.type === "listOrderSaved") {
     const refreshed = { ...state, workbook: intent.workbook, entries: intent.entries };
-    const position = restoreListPosition(visibleListEntries(refreshed), { pageIndex: 0, selectedEntryId: null, inputFocus: "command" });
+    const position = restoreListPosition(visibleListEntries(refreshed), { pageIndex: 0, selectedEntryId: null, inputFocus: "command" }, state.pageSize);
     return { state: { ...refreshed, ...position, mode: { kind: "command" }, commandBuffer: "", statusLines: status(`List order saved: ${LIST_ORDER_OPTIONS.find((option) => option.value === intent.workbook.listOrder)!.label}. Loaded ${intent.entries.length} entries.`) }, effects: [] };
   }
   if (intent.type === "listOrderFailed") return { state: { ...state, mode: state.mode.kind === "listOrder" ? { ...state.mode, saving: false, error: intent.error } : state.mode, statusLines: status(intent.error) }, effects: [] };
@@ -182,7 +186,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   if (intent.type === "modeCancelled") return { state: { ...state, importRequestId: state.importRequestId + 1, mode: { kind: "command" }, commandBuffer: "", statusLines: status(intent.message ?? "Cancelled.") }, effects: [] };
   if (intent.type === "inputFocusChanged") return { state: { ...state, inputFocus: intent.focus }, effects: [] };
   if (intent.type === "listFocusMoved") return state.mode.kind === "command"
-    ? { state: { ...state, ...moveListFocus(visibleListEntries(state), state, intent.delta) }, effects: [] }
+    ? { state: { ...state, ...moveListFocus(visibleListEntries(state), state, intent.delta, state.pageSize) }, effects: [] }
     : { state, effects: [] };
   if (intent.type === "practiceCandidatesRequested") {
     const requestId = state.practice.requestId + 1;
@@ -193,13 +197,13 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   }
   if (intent.type === "entriesLoaded") {
     const refreshed = { ...state, entries: intent.entries };
-    return { state: { ...refreshed, ...restoreListPosition(visibleListEntries(refreshed), state), statusLines: status(intent.message ?? `Loaded ${intent.entries.length} entr${intent.entries.length === 1 ? "y" : "ies"}.`) }, effects: [] };
+    return { state: { ...refreshed, ...restoreListPosition(visibleListEntries(refreshed), state, state.pageSize), statusLines: status(intent.message ?? `Loaded ${intent.entries.length} entr${intent.entries.length === 1 ? "y" : "ies"}.`) }, effects: [] };
   }
   if (intent.type === "searchChanged") {
     const searched = { ...state, commandBuffer: "", activeSearchQuery: intent.query.trim() };
-    return { state: { ...searched, ...restoreListPosition(visibleListEntries(searched), { ...state, pageIndex: 0, selectedEntryId: null }), statusLines: status(intent.query.trim() ? "Search updated." : "Search cleared.") }, effects: [] };
+    return { state: { ...searched, ...restoreListPosition(visibleListEntries(searched), { ...state, pageIndex: 0, selectedEntryId: null }, state.pageSize), statusLines: status(intent.query.trim() ? "Search updated." : "Search cleared.") }, effects: [] };
   }
-  if (intent.type === "pageChanged") return { state: { ...state, ...changeListPage(visibleListEntries(state), state, intent.delta) }, effects: [] };
+  if (intent.type === "pageChanged") return { state: { ...state, ...changeListPage(visibleListEntries(state), state, intent.delta, state.pageSize) }, effects: [] };
   if (intent.type === "commandSubmitted") {
     const [command, ...args] = normalize(intent.raw); const lower = command?.toLowerCase();
     if (lower === "list") {
@@ -209,6 +213,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
       const selection = { ...state, commandBuffer: "", inputFocus: "command" as const, mode: { kind: "listOrder" as const, choice } };
       return order ? update(selection, { type: "listOrderConfirmed" }) : { state: selection, effects: [] };
     }
+    if (lower === "help") return { state: { ...state, mode: { kind: "help" }, commandBuffer: "" }, effects: [] };
     if (lower === "search") return update(state, { type: "searchChanged", query: args.join(" " ) });
     if (lower === "import") { const saved = state.workbook.importFilePath; return saved ? update(state, { type: "importPathLoadRequested", path: saved, alternate: false }) : { state: { ...state, mode: { kind: "importPath", alternate: true }, commandBuffer: "", statusLines: status("Enter the path to a UTF-8 .txt import file.") }, effects: [] }; }
     if (lower === "edit") return { state: { ...state, mode: { kind: "commandArg", command: "edit" }, commandBuffer: "/edit ", statusLines: status("Enter id for /edit.") }, effects: [] };

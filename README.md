@@ -55,6 +55,10 @@ Run `npm run check` to build, type-check, and run all tests.
 
 Workbooks open with command input focused. Up moves from command input to search, then to the last vocabulary row on the current page. Up/Down navigates rows in screen order; Down after the last row returns to search and then command input. Navigation stops at the top and bottom, and empty lists skip row selection. The selected row uses inverse highlighting; Enter opens its details. Left/Right changes pages while preserving the selected row's position where possible. In a nonempty text input, Left/Right moves the caret instead.
 
+Pages hold up to 20 entries and shrink to fit shorter terminals, so the title, column headers, and selected row stay visible down to 14 rows. Resizing keeps the selected entry on the visible page. Command suggestions and the list-order picker may temporarily cover part of the page. Below 24 rows, the daily progress rows are hidden.
+
+Esc closes the command suggestions first, then clears an active search, then returns to the workbook menu. `/help` opens a full-page command list; Up/Down scrolls it when it does not fit, and Esc or Enter closes it.
+
 Returning from details restores your search, drafts, page, focus, and original row selection, even after browsing other entries in details. If editing moves that entry in the list order, its new page is shown; if it no longer matches the search, the first row on the saved page is selected (or the nearest remaining page). Reopening a workbook starts fresh. Search and list-order changes reset selection to the first result on the first page.
 
 Run `/list` to choose **Added: oldest first**, **Added: newest first**, **Error count: ascending**, or **Error count: descending** in the command palette area. Up/Down selects, Enter saves and refreshes, and Esc cancels. The current order is selected initially; confirming it refreshes the list too.

@@ -3,27 +3,24 @@ import { Text } from "ink";
 import { isActiveAttribute } from "../../domain/attributes.js";
 import { EntryRow, MetadataAttribute, TagType } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
-import { VOCABULARY_PAGE_SIZE } from "../../state/list-navigation.js";
 import { padLine, displayWidth, truncate } from "../text-layout.js";
 import { TAG_BADGE_COLOR } from "../theme.js";
-
-export const PAGE_SIZE = VOCABULARY_PAGE_SIZE;
 
 function buildEntryLabel(entry: EntryRow): string {
   return `#${entry.id} ${entry.vocabulary}`;
 }
 
-export function getPageCount(totalEntries: number): number {
-  return Math.max(1, Math.ceil(totalEntries / PAGE_SIZE));
+export function getPageCount(totalEntries: number, pageSize: number): number {
+  return Math.max(1, Math.ceil(totalEntries / pageSize));
 }
 
-export function clampPageIndex(pageIndex: number, totalEntries: number): number {
-  return Math.max(0, Math.min(pageIndex, getPageCount(totalEntries) - 1));
+export function clampPageIndex(pageIndex: number, totalEntries: number, pageSize: number): number {
+  return Math.max(0, Math.min(pageIndex, getPageCount(totalEntries, pageSize) - 1));
 }
 
 type VocabularyTableLayout = { border: string; header: string; columns: Array<Pick<MetadataAttribute, "key" | "label" | "role" | "displayOrder">>; widths: number[]; entries: EntryRow[] };
 
-export function buildTableLayout(entries: EntryRow[], pageIndex: number, width: number, availableRows: number, vocabularyLabel: string, meaningLabel: string, attributes?: MetadataAttribute[]): VocabularyTableLayout {
+export function buildTableLayout(entries: EntryRow[], pageIndex: number, width: number, pageSize: number, visibleRows: number, vocabularyLabel: string, meaningLabel: string, attributes?: MetadataAttribute[]): VocabularyTableLayout {
   const totalWidth = Math.max(width, 40);
   const innerWidth = Math.max(20, totalWidth - 2);
   const columns = (attributes?.filter((a) => a.visible && isActiveAttribute(a)) ?? [
@@ -33,8 +30,7 @@ export function buildTableLayout(entries: EntryRow[], pageIndex: number, width: 
   const columnWidth = Math.max(12, Math.floor((innerWidth - columns.length + 1) / columns.length));
   const widths = columns.map((_c, i) => i === columns.length - 1 ? innerWidth - (columnWidth + 1) * (columns.length - 1) : columnWidth);
   const border = `+${widths.map((w) => "─".repeat(w)).join("+")}+`;
-  const visibleRows = Math.max(1, Math.min(PAGE_SIZE, availableRows));
-  const pageEntries = entries.slice(pageIndex * PAGE_SIZE, pageIndex * PAGE_SIZE + visibleRows);
+  const pageEntries = entries.slice(pageIndex * pageSize, pageIndex * pageSize + Math.min(pageSize, visibleRows));
   const header = `|${columns.map((c, i) => padLine(c.label, widths[i])).join("|")}|`;
   return { border, header, columns, widths, entries: pageEntries };
 }

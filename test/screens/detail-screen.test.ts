@@ -166,7 +166,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     assert.match(stripVTControlCharacters(rendered), /Tests:\s+0/);
     assert.match(stripVTControlCharacters(rendered), /Tier:\s+Gray/);
     // Creation uses the same editor and does not insert on blank exit or discard.
-    await key("\x1b", /Page 1\/1/);
+    await key("\x1b", /Page 1\/2/); // The 12-row terminal fits one of the two entries per page.
     output = ""; child.send({ width: 80, height: 40 });
     await frame(/Page 1\/1/);
     await key("/add", /\/add/);

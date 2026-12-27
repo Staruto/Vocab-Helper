@@ -6,17 +6,18 @@ import { formatImportPreviewFilter, formatImportPreviewRecord, importPreviewPage
 import { CaretInputLine } from "../components/text-input.js";
 import { filterEntriesForSearch } from "../../domain/search.js";
 import { LIST_ORDER_OPTIONS } from "../../domain/list-order.js";
-import { restoreListPosition, type VocabularyListContext } from "../../state/list-navigation.js";
+import { restoreListPosition, type VocabularyListContext, type VocabularyListFocus } from "../../state/list-navigation.js";
 import { buildWorkbookProgress } from "../display/workbook-display.js";
+import { vocabularyScreenLayout } from "../display/vocabulary-layout.js";
 import { UiMode } from "../../state/orchestration.js";
 import { createInitialState, update as updateOrchestration } from "../../state/orchestration.js";
 import { runTransitionEffects } from "../../state/ink-orchestration.js";
 import { backend, orchestrationCapabilities } from "../services.js";
-import { buildCommandSuggestions, COMMAND_SUGGESTION_ROWS, getCommandPrefix, buildSuggestionLines, type ParameterizedCommand, normalizeCommand, buildHelpText } from "../commands.js";
-import { getPageCount, clampPageIndex, buildTableLayout, PAGE_SIZE, VocabularyTableCell } from "../components/vocabulary-table.js";
+import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, type ParameterizedCommand, normalizeCommand, buildHelpLines } from "../commands.js";
+import { getPageCount, clampPageIndex, buildTableLayout, VocabularyTableCell } from "../components/vocabulary-table.js";
 import { TITLE } from "../title.js";
 import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR, GRAY_TIER_COLOR, tierColor } from "../theme.js";
-import { centerLine, padLine, truncate, rightLine } from "../text-layout.js";
+import { centerLine, displayWidth, padLine, truncate, rightLine } from "../text-layout.js";
 
 type ImportPreviewFocus = "path" | "filters" | "records";
 
@@ -40,21 +41,38 @@ function buildStatusLines(message: string, lineCount = 5): string[] {
   }
   return visible;
 }
+
+function idleStatus(activeSearchQuery: string): string {
+  return `/ for commands, Esc ${activeSearchQuery ? "clears search" : "for menu"}.`;
+}
+
+function buildFooterHint(mode: UiMode, inputFocus: VocabularyListFocus, paletteActive: boolean, searching: boolean, width: number): string {
+  if (mode.kind === "listOrder") return "↑↓ select | Esc cancel";
+  if (mode.kind === "importLoading") return "Esc cancel";
+  if (mode.kind !== "command") return "Enter confirm | Esc cancel";
+  if (paletteActive) return "↑↓ select | Esc close";
+  if (inputFocus === "table") return "↑↓ rows | Enter view | ←/→ pages";
+  const escape = searching ? "Esc clears" : "Esc menu";
+  const full = `↑↓ rows/inputs | ←/→ pages | ${escape}`;
+  return displayWidth(full) <= width ? full : `←/→ pages | ${escape}`;
+}
+
 export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, onQuit, onOpenSettings, onOpenTags, onOpenProfile, onAddEntry, onViewEntry, onStartPractice }: VocabularyScreenProps): JSX.Element {
   const { stdout } = useStdout();
   const [width, setWidth] = useState(() => stdout?.columns ?? 80);
   const [rows, setRows] = useState(() => stdout?.rows ?? 24);
   const [orchestration, setOrchestration] = useState(() => {
-    const initial = createInitialState(backend.getWorkbook(workbook.id) ?? workbook, orchestrationCapabilities.reads.listEntries(workbook.id), orchestrationCapabilities.reads.listTagTypes(workbook.id));
-    initial.statusLines = buildStatusLines("/ for commands, Esc to exit.");
+    const initial = createInitialState(backend.getWorkbook(workbook.id) ?? workbook, orchestrationCapabilities.reads.listEntries(workbook.id), orchestrationCapabilities.reads.listTagTypes(workbook.id), vocabularyScreenLayout(rows).pageSize);
+    initial.statusLines = buildStatusLines(idleStatus(initialListContext?.activeSearchQuery ?? ""));
     if (!initialListContext) return initial;
     const visible = filterEntriesForSearch(initial.entries, initial.workbook, initial.tagTypes, initialListContext.activeSearchQuery);
-    return { ...initial, activeSearchQuery: initialListContext.activeSearchQuery, commandBuffer: initialListContext.commandBuffer, ...restoreListPosition(visible, initialListContext) };
+    return { ...initial, activeSearchQuery: initialListContext.activeSearchQuery, commandBuffer: initialListContext.commandBuffer, ...restoreListPosition(visible, initialListContext, initial.pageSize) };
   });
-  const { entries, pageIndex, mode, commandBuffer: buffer, activeSearchQuery, inputFocus, selectedEntryId, statusLines } = orchestration;
+  const { entries, pageIndex, pageSize, mode, commandBuffer: buffer, activeSearchQuery, inputFocus, selectedEntryId, statusLines } = orchestration;
   const orchestrationRef = useRef(orchestration);
   const [searchDraft, setSearchDraft] = useState(initialListContext?.searchDraft ?? "");
   const [suggestionIndex, setSuggestionIndex] = useState(0);
+  const [helpOffset, setHelpOffset] = useState(0);
   const [tierColorsEnabled, setTierColorsEnabled] = useState(() => backend.getTierColorsEnabled());
   const [workbookProgressEnabled] = useState(() => backend.getWorkbookProgressEnabled());
   const [savedImportFilePath, setSavedImportFilePath] = useState(workbook.importFilePath);
@@ -70,7 +88,10 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
 
     const onResize = () => {
       setWidth(stdout.columns ?? 80);
-      setRows(stdout.rows ?? 24);
+      const nextRows = stdout.rows ?? 24;
+      // Repaginate first so no frame combines the new height with the old page position.
+      dispatchIntent({ type: "pageSizeChanged", pageSize: vocabularyScreenLayout(nextRows).pageSize });
+      setRows(nextRows);
     };
 
     stdout.on("resize", onResize);
@@ -114,16 +135,22 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
 
   const commandSuggestions = useMemo(() => buildCommandSuggestions(buffer), [buffer]);
   const commandSuggestionIndex = commandSuggestions.length === 0 ? 0 : Math.min(suggestionIndex, commandSuggestions.length - 1);
-  const commandSuggestionScrollOffset = commandSuggestions.length <= COMMAND_SUGGESTION_ROWS
+  const commandPaletteActive = mode.kind === "command" && inputFocus === "command" && getCommandPrefix(buffer) !== null;
+  const layout = vocabularyScreenLayout(rows, commandPaletteActive ? "palette" : mode.kind === "listOrder" ? "listOrder" : "status");
+  const { suggestionRows } = layout;
+  const commandSuggestionScrollOffset = commandSuggestions.length <= suggestionRows
     ? 0
     : Math.min(
-        Math.max(0, commandSuggestionIndex - COMMAND_SUGGESTION_ROWS + 1),
-        commandSuggestions.length - COMMAND_SUGGESTION_ROWS,
+        Math.max(0, commandSuggestionIndex - suggestionRows + 1),
+        commandSuggestions.length - suggestionRows,
       );
-  const commandPaletteActive = mode.kind === "command" && inputFocus === "command" && getCommandPrefix(buffer) !== null;
+  const helpLines = buildHelpLines();
+  const helpRows = Math.max(1, rows - 4); // Title, blank row, footer, and the row Ink needs free.
+  const maxHelpOffset = Math.max(0, helpLines.length - helpRows);
+  const safeHelpOffset = Math.min(helpOffset, maxHelpOffset);
   const suggestionLines = useMemo(
-    () => buildSuggestionLines(commandSuggestions, commandSuggestionIndex, width, commandSuggestionScrollOffset),
-    [commandSuggestions, commandSuggestionIndex, commandSuggestionScrollOffset, width],
+    () => buildSuggestionLines(commandSuggestions, commandSuggestionIndex, width, commandSuggestionScrollOffset, suggestionRows),
+    [commandSuggestions, commandSuggestionIndex, commandSuggestionScrollOffset, suggestionRows, width],
   );
 
   useEffect(() => {
@@ -199,7 +226,8 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
       return;
     }
     if (lower === "help") {
-      setStatusLines(buildStatusLines(buildHelpText()));
+      setHelpOffset(0);
+      dispatchIntent({ type: "commandSubmitted", raw: "/help" });
       return;
     }
 
@@ -298,6 +326,11 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
       else if (key.return) dispatchIntent({ type: "listOrderConfirmed" });
       return;
     }
+    if (mode.kind === "help") {
+      if (key.escape || key.return) cancelActiveMode(idleStatus(activeSearchQuery));
+      else if (key.upArrow || key.downArrow) setHelpOffset(Math.max(0, Math.min(maxHelpOffset, safeHelpOffset + (key.upArrow ? -1 : 1))));
+      return;
+    }
     if (mode.kind === "importPending") return;
     if (mode.kind === "importConfirm") {
       if (key.escape) dispatchIntent({ type: "importPreviewReturned" });
@@ -311,6 +344,8 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
         continueImportAfterSaveChoice({ ...mode, save: false });
       } else if (mode.kind !== "command") {
         cancelActiveMode("Cancelled.");
+      } else if (commandPaletteActive) {
+        setBuffer("");
       } else if (activeSearchQuery) {
         applySearch("");
       } else {
@@ -416,21 +451,30 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
 
   });
 
-  const pageCount = getPageCount(visibleEntries.length);
-  const safePageIndex = clampPageIndex(pageIndex, visibleEntries.length);
+  const pageCount = getPageCount(visibleEntries.length, pageSize);
+  const safePageIndex = clampPageIndex(pageIndex, visibleEntries.length, pageSize);
   const pageText = activeSearchQuery
     ? visibleEntries.length === 0 ? "0 matches" : `Page ${safePageIndex + 1}/${pageCount} | ${visibleEntries.length} matches`
     : `Page ${safePageIndex + 1}/${pageCount}`;
   const tableLayout = useMemo(
-    () => buildTableLayout(visibleEntries, safePageIndex, width, PAGE_SIZE, workbook.vocabularyLabel, workbook.meaningAttributes[0]?.label ?? "Primary Meaning", workbook.metadataAttributes),
-    [visibleEntries, safePageIndex, width, workbook.vocabularyLabel, workbook.meaningAttributes, workbook.metadataAttributes],
+    () => buildTableLayout(visibleEntries, safePageIndex, width, pageSize, layout.tableRows, workbook.vocabularyLabel, workbook.meaningAttributes[0]?.label ?? "Primary Meaning", workbook.metadataAttributes),
+    [visibleEntries, safePageIndex, width, pageSize, layout.tableRows, workbook.vocabularyLabel, workbook.meaningAttributes, workbook.metadataAttributes],
   );
   const screenTitle = `${TITLE} - ${workbook.name}`;
   const dailyProgress = buildWorkbookProgress(workbook);
   const searchBoxWidth = Math.min(34, Math.max(12, width - 56));
   const footerLeftWidth = Math.floor((width - searchBoxWidth) / 2);
   const footerRightWidth = Math.max(0, width - searchBoxWidth - footerLeftWidth);
-  const footerHint = inputFocus === "table" ? "↑↓ rows | Enter view | ←/→ pages" : activeSearchQuery ? "↑↓ rows/inputs | ←/→ pages | Esc clears" : "↑↓ rows/inputs | ←/→ pages | Esc menu";
+  const footerHint = buildFooterHint(mode, inputFocus, commandPaletteActive, Boolean(activeSearchQuery), footerRightWidth);
+
+  if (mode.kind === "help") {
+    return <Box flexDirection="column">
+      <Text color="cyan" bold>{centerLine(`Help - ${workbook.name}`, width)}</Text>
+      <Text>{padLine("", width)}</Text>
+      {helpLines.slice(safeHelpOffset, safeHelpOffset + helpRows).map((line) => <Text key={line}>{padLine(line, width)}</Text>)}
+      <Text color={AUXILIARY_TEXT_COLOR}>{rightLine(maxHelpOffset > 0 ? "↑↓ scroll | Esc close" : "Esc close", width)}</Text>
+    </Box>;
+  }
 
   if (mode.kind === "importPending") {
     return <Text color={AUXILIARY_TEXT_COLOR}>{mode.phase === "checking" ? "Checking import updates..." : "Importing entries..."}</Text>;
@@ -513,21 +557,23 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
       <Text color="cyan" bold>
         {centerLine(screenTitle, width)}
       </Text>
-      <Text>{tableLayout.border}</Text>
-      <Text>{tableLayout.header}</Text>
-      <Text>{tableLayout.border}</Text>
+      <Text wrap="truncate">{tableLayout.border}</Text>
+      <Text wrap="truncate">{tableLayout.header}</Text>
+      <Text wrap="truncate">{tableLayout.border}</Text>
       {tableLayout.entries.map((entry) => {
         const selected = mode.kind === "command" && inputFocus === "table" && entry.id === selectedEntryId;
-        return <Text key={entry.id} inverse={selected} color={!selected && tierColorsEnabled ? tierColor(entry.tier) : undefined}>
+        return <Text key={entry.id} wrap="truncate" inverse={selected} color={!selected && tierColorsEnabled ? tierColor(entry.tier) : undefined}>
           |{tableLayout.columns.map((column, index) => <React.Fragment key={column.key}>{column.key === "vocab" ? <VocabularyTableCell entry={entry} width={tableLayout.widths[index]} tagTypes={tagTypes} selected={selected} /> : padLine(entryAttributeValue(entry, column), tableLayout.widths[index])}|</React.Fragment>)}
         </Text>
       })}
-      {activeSearchQuery && tableLayout.entries.length === 0 ? (
+      {activeSearchQuery && visibleEntries.length === 0 ? (
         <Text color={AUXILIARY_TEXT_COLOR}>|{padLine(`No vocabulary matches "${activeSearchQuery}".`, Math.max(1, tableLayout.border.length - 2))}|</Text>
       ) : null}
-      <Text>{tableLayout.border}</Text>
-      <Text color={dailyProgress.color}>{centerLine(workbookProgressEnabled ? dailyProgress.label : "", width)}</Text>
-      <Text color={dailyProgress.color}>{centerLine(workbookProgressEnabled ? dailyProgress.bar : "", width)}</Text>
+      <Text wrap="truncate">{tableLayout.border}</Text>
+      {layout.showProgress ? <>
+        <Text color={dailyProgress.color}>{centerLine(workbookProgressEnabled ? dailyProgress.label : "", width)}</Text>
+        <Text color={dailyProgress.color}>{centerLine(workbookProgressEnabled ? dailyProgress.bar : "", width)}</Text>
+      </> : null}
       <Box flexDirection="row" width={width} alignItems="center">
         <Box width={footerLeftWidth}><Text color={AUXILIARY_TEXT_COLOR}>{padLine(pageText, footerLeftWidth)}</Text></Box>
         <Box width={searchBoxWidth} borderStyle="single" borderColor={inputFocus === "search" ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR} paddingX={1}>
@@ -535,17 +581,17 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
         </Box>
         <Box width={footerRightWidth}><Text color={AUXILIARY_TEXT_COLOR} italic>{rightLine(footerHint, footerRightWidth)}</Text></Box>
       </Box>
-      <Text>{padLine("", width)}</Text>
+      {layout.showProgress ? <Text>{padLine("", width)}</Text> : null}
       <Text color={inputFocus === "command" ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>{"─".repeat(width)}</Text>
       <CaretInputLine key={textInputKey} prefix="> " value={buffer} onChange={setBuffer} width={width} focus={textInputActive} inputKey={textInputKey} />
       <Text color={inputFocus === "command" ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>{"─".repeat(width)}</Text>
       {mode.kind === "listOrder" ? <>
         <Text bold color={SELECTED_TEXT_COLOR}>{padLine("Select a list order", width)}</Text>
-        <Text>{padLine("", width)}</Text>
+        {layout.spaciousPanel ? <Text>{padLine("", width)}</Text> : null}
         {LIST_ORDER_OPTIONS.map((option, index) => <Text key={option.value} inverse={index === mode.choice} color={index === mode.choice ? undefined : "white"}>{padLine(`${index === mode.choice ? ">" : " "} ${option.label}`, width)}</Text>)}
-        <Text>{padLine("", width)}</Text>
+        {layout.spaciousPanel ? <Text>{padLine("", width)}</Text> : null}
         <Text color={mode.error ? "red" : AUXILIARY_TEXT_COLOR} italic>{padLine(mode.error ?? (mode.saving ? "Saving list order..." : "↑↓ select | Enter apply | Esc cancel"), width)}</Text>
-        <Text>{padLine("", width)}</Text>
+        {layout.spaciousPanel ? <Text>{padLine("", width)}</Text> : null}
       </> : null}
       {commandPaletteActive
         ? suggestionLines.map((line, index) => {
@@ -565,9 +611,9 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
           );
         })
         : null}
-      {commandPaletteActive ? <Text>{padLine("", width)}</Text> : null}
+      {commandPaletteActive && layout.spaciousPanel ? <Text>{padLine("", width)}</Text> : null}
       {!commandPaletteActive && mode.kind !== "listOrder"
-        ? statusLines.map((line, index) => (
+        ? statusLines.slice(0, layout.statusRows).map((line, index) => (
             <Text key={`status-${index}-${line}`} color={AUXILIARY_TEXT_COLOR}>
               {padLine(line, width)}
             </Text>
