@@ -7,9 +7,13 @@ vocab.db.backup-*
 vocab.db.v1.tmp
 *.conversion-report.json
 
+# dependencies
+node_modules/
+
 # build artifacts
 build/
 dist/
+*.tsbuildinfo
 *.spec
 
 # miscellaneous

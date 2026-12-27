@@ -25,7 +25,6 @@ VOICEVOX is a local engine: install and run the engine separately, and follow th
 ## Run
 
 ```powershell
-cd tui
 npm install
 npm run dev
 ```
@@ -40,18 +39,17 @@ npm run start
 ## Project structure
 
 ```text
-tui/
-  src/
-    index.tsx       Entry point
-    domain/         Vocabulary rules: attributes, presets, import parsing, search, calendar
-    data/           SQLite schema, migrations, and repository
-    state/          State transitions and effects for the list, editor, and practice
-    tts/            Playback, cache, and engine status; engines live in providers/
-    ui/             App shell, shared helpers, components/, display/, and screens/
-  test/             Tests by area; screens/ runs the real TUI in a child process
+src/
+  index.tsx       Entry point
+  domain/         Vocabulary rules: attributes, presets, import parsing, search, calendar
+  data/           SQLite schema, migrations, and repository
+  state/          State transitions and effects for the list, editor, and practice
+  tts/            Playback, cache, and engine status; engines live in providers/
+  ui/             App shell, shared helpers, components/, display/, and screens/
+test/             Tests by area; screens/ runs the real TUI in a child process
 ```
 
-Run `npm run check` in `tui` to build, type-check, and run all tests.
+Run `npm run check` to build, type-check, and run all tests.
 
 ## Vocabulary list ordering
 

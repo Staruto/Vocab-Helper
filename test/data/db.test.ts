@@ -167,7 +167,7 @@ test("the default database path is stable and the environment override wins", ()
   try {
     delete process.env.VOCAB_HELPER_DB_PATH;
     process.chdir(temp.directory);
-    assert.equal(defaultDbPath(), resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "vocab.db"));
+    assert.equal(defaultDbPath(), resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "vocab.db"));
     process.env.VOCAB_HELPER_DB_PATH = temp.path;
     assert.equal(defaultDbPath(), temp.path);
   } finally {

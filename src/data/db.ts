@@ -77,7 +77,7 @@ export class ValidationError extends Error {}
 const MODULE_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 
 export function defaultDbPath(): string {
-  return process.env.VOCAB_HELPER_DB_PATH?.trim() || resolve(MODULE_DIRECTORY, "..", "..", "..", "vocab.db");
+  return process.env.VOCAB_HELPER_DB_PATH?.trim() || resolve(MODULE_DIRECTORY, "..", "..", "vocab.db");
 }
 
 function trimRequired(value: string, label: string): string {
