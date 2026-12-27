@@ -4,6 +4,7 @@ export const AUXILIARY_TEXT_COLOR = "#8a8a8a"; // light gray
 export const GRAY_TIER_COLOR = "#777777"; // medium gray
 export const SELECTED_TEXT_COLOR = "#c5a8ff";
 export const ACCENT_COLOR = "#b4a0ff"; // focus bars, rules, and add rows
+export const FOCUS_BAR_TEXT_COLOR = "#0c0c0c"; // text on a colored bar
 export const SHOWN_TEXT_COLOR = "#3fc13f";
 export const DANGER_COLOR = "#ff8a80";
 export const TAG_BADGE_COLOR = "#5fd7d7";

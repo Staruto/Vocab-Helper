@@ -6,8 +6,8 @@ import type { TtsSettings } from "../../../data/db.js";
 import { AZURE_SPEECH_JA_PROVIDER_ID, VOICEVOX_JA_PROVIDER_ID, WINDOWS_SAPI_JA_PROVIDER_ID } from "../../../tts/tts-catalog.js";
 import { effectiveAzure, effectiveVoicevox, type ConfigurableEngine, type EnginePreferences } from "../../../tts/tts-engine-config.js";
 import { checkedAge, ttsStatusDisplay, type TtsEngineStatusStore, type TtsStatus } from "../../../tts/tts-status.js";
-import { FOCUS_BAR_TEXT_COLOR, padCell, SettingFooter, type KeyHint } from "../../components/setting-rows.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR } from "../../theme.js";
+import { padCell, SettingFooter, type KeyHint } from "../../components/setting-rows.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR } from "../../theme.js";
 import { handlePanelKey, panelHints, type SettingsPanel } from "./settings-panel.js";
 import type { TtsEngineEditing } from "./tts-engine-editor.js";
 

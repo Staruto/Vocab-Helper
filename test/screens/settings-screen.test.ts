@@ -424,6 +424,42 @@ test("an inactive preset shows no list column until it is activated", { timeout:
   } finally { await a.close(); }
 });
 
+test("tier-colored selection highlights each row in its own color once saved", { timeout: 30_000 }, async () => {
+  const a = await app(80);
+  const bar = (rendered: string) => {
+    const row = rendered.split("\n").find((line) => line.includes("\x1b[7m") && /^\|#\d+ /.test(plain(line)));
+    assert.ok(row, `No selected row: ${plain(rendered)}`);
+    return row;
+  };
+  try {
+    a.read((r) => {
+      const mixed = r.addEntry(a.workbook.id, "mixed", "sometimes right");
+      r.completePracticeSession(a.workbook.id, [{ entryId: mixed.id, answers: [false, true] }], "2020-01-01");
+      assert.equal(r.getEntry(mixed.id)?.tier, "yellow");
+    });
+    await a.frame(/Selected: Settings keyboard test/); await a.press("\r", /Page 1\/1/);
+    await a.press(up); assert.doesNotMatch(bar(await a.press(up)), /\x1b\[[34]8;2;/); // White by default.
+    await a.press("/", /> \//); await a.press("setting", /\/setting/); await a.press("\r", /General +Attributes/);
+    await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
+    await a.press(down, /> Tier colors/); await a.press(down, /> Tier-colored selection +‹ Off ›/);
+    await a.press(" ", /> Tier-colored selection \* +‹ On ›/);
+    await a.press("\x13", /Saved\./);
+    assert.equal(a.read((r) => r.getTierSelectionEnabled()), true);
+    await a.leave(/Page 1\/1/);
+    await a.press(up);
+    const yellow = bar(await a.press(up));
+    assert.match(plain(yellow), /mixed/);
+    assert.match(yellow, /38;2;229;198;95m/); assert.match(yellow, /48;2;12;12;12m/);
+    const gray = bar(await a.press(up));
+    assert.match(plain(gray), /atom.*\[Tag 00\]/);
+    assert.match(gray, /38;2;119;119;119m/); assert.doesNotMatch(gray, /38;2;95;215;215m/);
+    a.read((r) => r.setTierColorsEnabled(false)); // Without tier colors the text is white, so the bar is too.
+    await a.restart();
+    await a.frame(/Selected: Settings keyboard test/); await a.press("\r", /Page 1\/1/);
+    await a.press(up); assert.doesNotMatch(bar(await a.press(up)), /\x1b\[[34]8;2;/);
+  } finally { await a.close(); }
+});
+
 test("narrow settings retain the selected tab and discard every draft", { timeout: 30_000 }, async () => {
   const a = await app(40);
   try {
@@ -433,6 +469,7 @@ test("narrow settings retain the selected tab and discard every draft", { timeou
     await a.press("\r", /Enter keep/); await a.press("8", /Daily goal +8/); await a.press("\r", /8 words per day/);
     await a.press(up, /←\/→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
     await a.press(down, /> Tier colors/); await a.press(" ", /> Tier colors \* +‹ Off ›/);
+    await a.press(down, /> Tier-colored selection +‹ Off ›[^]*Has no effect while Tier colors is\s+off/);
     rendered = await a.press(down, /> Workbook homepage progress +‹ On ›/);
     assert.match(plain(await a.press(down)), /> Workbook homepage progress/);
     await a.leave(/Unsaved settings changes/);

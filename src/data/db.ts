@@ -32,7 +32,7 @@ export type MeaningPromotionImpact = { emptyEntryCount: number };
 export type WorkbookAttributesDraft = { vocabularyLabel: string; fields: MetadataAttribute[] };
 export type WorkbookTagsDraft = { types: TagTypeDraft[] };
 export type TtsSettings = { enabled: boolean; providerId: string };
-export type AppearanceSettings = { tierColors: boolean; homepageProgress: boolean };
+export type AppearanceSettings = { tierColors: boolean; tierSelection: boolean; homepageProgress: boolean };
 export type WorkbookSettingsChanges = {
   attributes?: WorkbookAttributesDraft;
   tags?: WorkbookTagsDraft;
@@ -255,6 +255,14 @@ export class VocabularyRepository {
     this.db.prepare("UPDATE app_settings SET tier_colors_enabled = ? WHERE singleton_id = 1").run(enabled ? 1 : 0);
     return enabled;
   }
+  /** Whether the selected list row is highlighted in its own text color instead of white. */
+  getTierSelectionEnabled(): boolean {
+    return Number((this.db.prepare("SELECT tier_selection_enabled FROM app_settings WHERE singleton_id = 1").get() as { tier_selection_enabled: number }).tier_selection_enabled) === 1;
+  }
+  setTierSelectionEnabled(enabled: boolean): boolean {
+    this.db.prepare("UPDATE app_settings SET tier_selection_enabled = ? WHERE singleton_id = 1").run(enabled ? 1 : 0);
+    return enabled;
+  }
   getTtsSettings(): TtsSettings {
     const row = this.db.prepare("SELECT tts_enabled, tts_provider_id FROM app_settings WHERE singleton_id = 1")
       .get() as { tts_enabled: number; tts_provider_id: string };
@@ -298,6 +306,7 @@ export class VocabularyRepository {
       if (changes.dailyGoal !== undefined) this.writeSetWorkbookDailyGoal(workbookId, changes.dailyGoal);
       if (changes.appearance) {
         this.setTierColorsEnabled(changes.appearance.tierColors);
+        this.setTierSelectionEnabled(changes.appearance.tierSelection);
         this.setWorkbookProgressEnabled(changes.appearance.homepageProgress);
       }
       if (tts) {

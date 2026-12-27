@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "../domain/calendar.js";
 import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 14;
+export const CURRENT_SCHEMA_VERSION = 15;
 
 export type SchemaMigration = {
   version: number;
@@ -359,6 +359,14 @@ SCHEMA_MIGRATIONS.push({
       const result = insert.run(id, fieldKey, label, languageCode, key, id);
       backfill.run(result.lastInsertRowid, id);
     }
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 15,
+  apply(db) {
+    db.exec(`ALTER TABLE app_settings ADD COLUMN tier_selection_enabled INTEGER NOT NULL DEFAULT 0
+      CHECK (tier_selection_enabled IN (0, 1));`);
   },
 });
 

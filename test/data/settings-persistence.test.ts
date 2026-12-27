@@ -32,11 +32,12 @@ test("combined settings save retains identities, values, assignments and practic
     const updated = r.updateWorkbookSettingsSections(w.id, {
       attributes: { vocabularyLabel: "Term", fields: w.metadataAttributes.filter((field) => field.role !== "vocabulary").map((field) => ({ ...field, visible: true })) },
       tags: { types: f.types.map((type) => ({ ...type, name: "Subject" })) },
-      importFilePath: "words.txt", dailyGoal: 25, appearance: { tierColors: false, homepageProgress: false },
+      importFilePath: "words.txt", dailyGoal: 25, appearance: { tierColors: false, tierSelection: true, homepageProgress: false },
     });
     assert.equal(updated.vocabularyLabel, "Term");
     assert.equal(updated.dailyGoal, 25);
     assert.equal(r.getTierColorsEnabled(), false);
+    assert.equal(r.getTierSelectionEnabled(), true);
     assert.equal(r.getWorkbookProgressEnabled(), false);
     assert.equal(updated.importFilePath, resolve("words.txt"));
     assert.deepEqual(updated.metadataAttributes.map((field) => field.id), w.metadataAttributes.map((field) => field.id));
@@ -58,9 +59,10 @@ test("a later section failure rolls back attribute deletion and preserves all sa
     const before = { workbook: r.getWorkbook(w.id), entry: r.getEntry(f.entry.id), types: r.listTagTypes(w.id), history: r.listDailyPractice(w.id) };
     assert.throws(() => r.updateWorkbookSettingsSections(w.id, {
       attributes: { vocabularyLabel: "Changed", fields: w.metadataAttributes.filter((field) => field.role === "meaning") },
-      tags: { types: [{ ...f.types[0], name: "" }] }, importFilePath: "changed.txt", dailyGoal: 99, appearance: { tierColors: false, homepageProgress: false },
+      tags: { types: [{ ...f.types[0], name: "" }] }, importFilePath: "changed.txt", dailyGoal: 99, appearance: { tierColors: false, tierSelection: true, homepageProgress: false },
     }, true), /Tag type name is required/);
     assert.equal(r.getTierColorsEnabled(), true);
+    assert.equal(r.getTierSelectionEnabled(), false);
     assert.deepEqual({ workbook: r.getWorkbook(w.id), entry: r.getEntry(f.entry.id), types: r.listTagTypes(w.id), history: r.listDailyPractice(w.id) }, before);
   } finally { f.cleanup(); }
 });

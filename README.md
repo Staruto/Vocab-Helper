@@ -53,7 +53,7 @@ Run `npm run check` to build, type-check, and run all tests.
 
 ## Vocabulary list ordering
 
-Workbooks open with command input focused. Up moves from command input to search, then to the last vocabulary row on the current page. Up/Down navigates rows in screen order; Down after the last row returns to search and then command input. Navigation stops at the top and bottom, and empty lists skip row selection. The selected row uses inverse highlighting; Enter opens its details, and `/` jumps to command input and starts a new command, replacing any unfinished one. Left/Right changes pages while preserving the selected row's position where possible. In a nonempty text input, Left/Right moves the caret instead.
+Workbooks open with command input focused. Up moves from command input to search, then to the last vocabulary row on the current page. Up/Down navigates rows in screen order; Down after the last row returns to search and then command input. Navigation stops at the top and bottom, and empty lists skip row selection. The selected row uses inverse highlighting, in white or in the word's tier color (`/setting` → **Appearance** → **Tier-colored selection**); Enter opens its details, and `/` jumps to command input and starts a new command, replacing any unfinished one. Left/Right changes pages while preserving the selected row's position where possible. In a nonempty text input, Left/Right moves the caret instead.
 
 Pages hold up to 20 entries and shrink to fit shorter terminals, so the title, column headers, and selected row stay visible down to 14 rows. Resizing keeps the selected entry on the visible page. Command suggestions and the list-order picker may temporarily cover part of the page. Below 24 rows, the daily progress rows are hidden.
 
@@ -87,7 +87,7 @@ Open `/setting` to see **General  Attributes  Tags  Import  Appearance  TTS** ac
 - **Attributes** lists the vocabulary, meanings, language preset, and optional fields, with each one's list column and status.
 - **Tags** lists each tag type with its tags. `/tag` opens this section directly.
 - **Import** holds the default import file.
-- **Appearance** holds the app-wide display options.
+- **Appearance** holds the app-wide display options: tier colors, tier-colored selection (off by default, and only in effect with tier colors on), and homepage progress.
 
 The same keys work in every section: **Enter** edits or renames, **Space** or Left/Right switches a value or shows and hides a list column, **A** adds, and **D** or Del deletes after you confirm with **Y**. You can also add from the **+ Add** rows. In Attributes, **P** makes a meaning the primary one and **I** activates or deactivates a language preset attribute. While editing text, Enter keeps the edit, Ctrl+U clears it, and Esc cancels it.
 

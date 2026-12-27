@@ -2,11 +2,10 @@ import React from "react";
 import { Box, Text } from "ink";
 import truncate from "cli-truncate";
 import displayWidth from "string-width";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, FOCUS_BAR_TEXT_COLOR } from "../theme.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 import { CaretInputLine } from "./text-input.js";
 
-export const FOCUS_BAR_TEXT_COLOR = "#0c0c0c";
 /** Width of a settings table, which its focus bar fills. */
 export const SETTING_TABLE_WIDTH = 58;
 const WIDE_TERMINAL = 76;

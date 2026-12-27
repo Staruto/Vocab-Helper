@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Box, Text, useInput } from "ink";
 import type { VocabularyBackend } from "../../../data/backend.js";
-import { type MetadataAttribute, TagDataLossError, type TagTypeDraft, type TtsSettings, WorkbookDataLossError, type WorkbookAttributesDraft, type WorkbookRow, type WorkbookSettingsChanges } from "../../../data/db.js";
+import { type AppearanceSettings as Appearance, type MetadataAttribute, TagDataLossError, type TagTypeDraft, type TtsSettings, WorkbookDataLossError, type WorkbookAttributesDraft, type WorkbookRow, type WorkbookSettingsChanges } from "../../../data/db.js";
 import { loadLabeledTextFile } from "../../../domain/import.js";
 import { providerIdForEditor } from "../../../tts/tts-catalog.js";
 import type { ConfigurableEngine } from "../../../tts/tts-engine-config.js";
@@ -35,7 +35,7 @@ type SettingsValues = {
   types: TagTypeDraft[];
   importPath: string;
   goal: string;
-  appearance: { tierColors: boolean; homepageProgress: boolean };
+  appearance: Appearance;
   tts: TtsSettings;
 };
 const EXIT_CHOICES = ["Save changes", "Discard changes", "Continue editing"];
@@ -49,7 +49,7 @@ function readValues(backend: VocabularyBackend, workbook: WorkbookRow, tts: TtsS
     types: backend.listTagTypes(workbook.id).map((type) => ({ id: type.id, name: type.name, visible: type.visible, tags: type.tags.map((tag) => ({ id: tag.id, name: tag.name })) })),
     importPath: workbook.importFilePath ?? "",
     goal: workbook.dailyGoal?.toString() ?? "",
-    appearance: { tierColors: backend.getTierColorsEnabled(), homepageProgress: backend.getWorkbookProgressEnabled() },
+    appearance: { tierColors: backend.getTierColorsEnabled(), tierSelection: backend.getTierSelectionEnabled(), homepageProgress: backend.getWorkbookProgressEnabled() },
     tts,
   };
 }

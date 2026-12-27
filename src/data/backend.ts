@@ -69,6 +69,7 @@ export class VocabularyBackend {
   }
 
   getTierColorsEnabled(): boolean { return this.repository.getTierColorsEnabled(); }
+  getTierSelectionEnabled(): boolean { return this.repository.getTierSelectionEnabled(); }
   getWorkbookProgressEnabled(): boolean { return this.repository.getWorkbookProgressEnabled(); }
   getTtsSettings() { return this.repository.getTtsSettings(); }
   setWorkbookProgressEnabled(enabled: boolean): boolean { return this.repository.setWorkbookProgressEnabled(enabled); }

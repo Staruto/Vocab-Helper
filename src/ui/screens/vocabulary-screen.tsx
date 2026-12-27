@@ -16,7 +16,7 @@ import { backend, orchestrationCapabilities } from "../services.js";
 import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, type ParameterizedCommand, normalizeCommand, buildHelpLines } from "../commands.js";
 import { getPageCount, clampPageIndex, buildTableLayout, VocabularyTableCell } from "../components/vocabulary-table.js";
 import { TITLE } from "../title.js";
-import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR, GRAY_TIER_COLOR, tierColor } from "../theme.js";
+import { AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR, GRAY_TIER_COLOR, tierColor } from "../theme.js";
 import { centerLine, displayWidth, padLine, truncate, rightLine } from "../text-layout.js";
 
 type ImportPreviewFocus = "path" | "filters" | "records";
@@ -75,6 +75,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const [helpOffset, setHelpOffset] = useState(0);
   const [tierColorsEnabled, setTierColorsEnabled] = useState(() => backend.getTierColorsEnabled());
+  const [tierSelectionEnabled] = useState(() => backend.getTierSelectionEnabled());
   const [workbookProgressEnabled] = useState(() => backend.getWorkbookProgressEnabled());
   const [savedImportFilePath, setSavedImportFilePath] = useState(workbook.importFilePath);
   const tagTypes = orchestration.tagTypes;
@@ -574,7 +575,9 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
       <Text wrap="truncate">{tableLayout.border}</Text>
       {tableLayout.entries.map((entry) => {
         const selected = mode.kind === "command" && inputFocus === "table" && entry.id === selectedEntryId;
-        return <Text key={entry.id} wrap="truncate" inverse={selected} color={!selected && tierColorsEnabled ? tierColor(entry.tier) : undefined}>
+        const colored = tierColorsEnabled && (!selected || tierSelectionEnabled);
+        // ANSI inverse swaps these colors, so a selected row's text color becomes its bar.
+        return <Text key={entry.id} wrap="truncate" inverse={selected} color={colored ? tierColor(entry.tier) : undefined} backgroundColor={selected && colored ? FOCUS_BAR_TEXT_COLOR : undefined}>
           |{tableLayout.columns.map((column, index) => <React.Fragment key={column.key}>{column.key === "vocab" ? <VocabularyTableCell entry={entry} width={tableLayout.widths[index]} tagTypes={tagTypes} selected={selected} /> : padLine(entryAttributeValue(entry, column), tableLayout.widths[index])}|</React.Fragment>)}
         </Text>
       })}
