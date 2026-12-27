@@ -37,6 +37,22 @@ npm run build
 npm run start
 ```
 
+## Project structure
+
+```text
+tui/
+  src/
+    index.tsx       Entry point
+    domain/         Vocabulary rules: attributes, presets, import parsing, search, calendar
+    data/           SQLite schema, migrations, and repository
+    state/          State transitions and effects for the list, editor, and practice
+    tts/            Playback, cache, and engine status; engines live in providers/
+    ui/             App shell, shared helpers, components/, display/, and screens/
+  test/             Tests by area; screens/ runs the real TUI in a child process
+```
+
+Run `npm run check` in `tui` to build, type-check, and run all tests.
+
 ## Vocabulary list ordering
 
 Workbooks open with command input focused. Up moves from command input to search, then to the last vocabulary row on the current page. Up/Down navigates rows in screen order; Down after the last row returns to search and then command input. Navigation stops at the top and bottom, and empty lists skip row selection. The selected row uses inverse highlighting; Enter opens its details. Left/Right changes pages while preserving the selected row's position where possible. In a nonempty text input, Left/Right moves the caret instead.

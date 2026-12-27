@@ -10,8 +10,8 @@
     "dev": "tsx src/index.tsx",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
-    "test": "tsx --test src/*.test.ts",
-    "test:practice": "tsx --test src/practice.test.ts",
+    "test": "tsx --test \"test/**/*.test.ts\"",
+    "test:practice": "tsx --test test/state/practice.test.ts",
     "check": "npm run build && tsc -p tsconfig.check.json && npm test"
   },
   "dependencies": {
