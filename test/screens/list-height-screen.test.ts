@@ -92,6 +92,20 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
 
     assertFits(await key("/zzz", /No matching commands/), 24);
     await key("\x1b");
+
+    await key("\x1b[A"); await key("\x1b[A"); // Select the last row, then start a command from it.
+    rendered = await key("/", /\/list/);
+    text = assertFits(rendered, 24);
+    assert.match(text, /^> \/ *$/m);
+    assert.doesNotMatch(rendered.split("\n").filter((line) => /#\d+ word/.test(line)).join("\n"), /\x1b\[7m/);
+    assert.match(stripVTControlCharacters(await key("del", /Delete an entry by id/)), /^> \/del *$/m);
+    await key("\x1b");
+    await key("draft", /> draft/);
+    await key("\x1b[A"); await key("\x1b[A");
+    text = assertFits(await key("/del", /Delete an entry by id/), 24); // One chunk replaces the old draft.
+    assert.match(text, /^> \/del *$/m);
+    await key("\x1b");
+
     assertFits(await key("/list", /Order and refresh/), 24);
     assertFits(await key("\r", /Select a list order/), 24);
     await key("\x1b", /Cancelled/);
@@ -117,7 +131,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     await key("/help", /Show command help/);
     text = assertFits(await key("\r", /↑↓ scroll/), 16);
     assert.doesNotMatch(text, /\/exit/);
-    for (let index = 0; index < 7; index++) rendered = await key("\x1b[B", /Esc close/); // 19 help lines in 12 rows.
+    for (let index = 0; index < 8; index++) rendered = await key("\x1b[B", /Esc close/); // 20 help lines in 12 rows.
     assert.match(assertFits(rendered, 16), /Esc clears a command or search/);
     await key("\x1b", /Page 6\/9/);
     await key("\x1b", /Selected: Height test/);

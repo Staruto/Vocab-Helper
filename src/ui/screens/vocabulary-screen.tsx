@@ -391,6 +391,12 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
 
     if (mode.kind === "importLoading") return;
 
+    // Fast typing can deliver "/del" as one chunk, so keep everything after the slash too.
+    if (mode.kind === "command" && inputFocus === "table" && !key.ctrl && !key.meta && /^\/[^\x00-\x1f\x7f]*$/.test(input)) {
+      syncOrchestration({ ...orchestrationRef.current, inputFocus: "command", commandBuffer: input });
+      return;
+    }
+
     if (mode.kind === "command" && (key.upArrow || key.downArrow) && !commandPaletteActive) {
       dispatchIntent({ type: "listFocusMoved", delta: key.upArrow ? -1 : 1 });
       return;
