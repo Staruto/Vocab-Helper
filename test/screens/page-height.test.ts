@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import type { VocabularyRepository } from "../../src/data/db.js";
+import { createPresetAttributes } from "../../src/domain/attributes.js";
+import { DOWN, ENTER, ESC, RIGHT, UP, withTui } from "../support/tui.js";
+
+const options = { timeout: 45_000 };
+
+function japaneseWorkbook(repository: VocabularyRepository, tagCount = 2) {
+  const workbook = repository.createConfiguredWorkbook({
+    name: "Height", vocabularyKind: "preset_language", vocabularyLabel: "Word", vocabularyLanguageCode: "JP",
+    presetAttributes: createPresetAttributes("JP"), meaningAttributes: [{ position: 1, label: "Meaning", languageCode: null }], optionalAttributes: [],
+    tagTypes: Array.from({ length: tagCount }, (_, index) => ({ name: `Type${index + 1}`, visible: true, tags: [{ name: `tag${index + 1}` }] })),
+  });
+  const attributes = Object.fromEntries(workbook.metadataAttributes.filter((field) => field.presetKey?.startsWith("example_sentence")).map((field) => [field.key, "long example ".repeat(12)]));
+  repository.addEntry(workbook.id, "word1", "first", ["first"], attributes, repository.listTagTypes(workbook.id).map((type) => type.tags[0].id));
+  repository.addEntry(workbook.id, "word2", "second");
+  repository.setCurrentWorkbookId(workbook.id);
+  return workbook;
+}
+
+describe("pages fit the terminal height", { concurrency: true }, () => {
+  for (const rows of [24, 14]) {
+    test(`workbook menu scrolls to the selection at ${rows} rows`, options, () => withTui(rows, (repository) => {
+      for (let index = 1; index <= 20; index++) repository.createWorkbook(`Book${String(index).padStart(2, "0")}`);
+      repository.setCurrentWorkbookId(repository.listWorkbooks()[0].id);
+    }, async ({ key }) => {
+      let text = await key(UP, /more above/); // Wraps to the create button.
+      assert.match(text, /VocabHelper/);
+      assert.match(text, /\+ Create new workbook/);
+      assert.match(text, /Enter open/);
+      for (let index = 0; index < 21; index++) {
+        text = await key(UP, /Enter open/);
+        assert.equal((text.match(/^\|> /gm) ?? []).length, index < 20 ? 1 : 0, text);
+      }
+    }));
+
+    test(`entry and practice details scroll at ${rows} rows`, options, () => withTui(rows, (repository) => { japaneseWorkbook(repository); }, async ({ key, resize }) => {
+      await key(ENTER, /Page 1\//);
+      await key("/view 1", /view 1/);
+      let text = await key(ENTER, /↑↓ scroll/);
+      assert.match(text, /word1/);
+      assert.match(text, /Esc returns|Ctrl\+E edit/);
+      assert.doesNotMatch(text, /Next deadline/);
+      text = await key(DOWN, /more above/);
+      for (let index = 0; index < 60 && /more below/.test(text); index++) text = await key(DOWN, /↑↓ scroll/);
+      assert.match(text, /Next deadline/);
+      assert.match(text, /word2 →/);
+      text = await resize(60, /Next deadline/);
+      assert.doesNotMatch(text, /↑↓ scroll/);
+      assert.match(text, /Meaning:/);
+      await resize(rows, /↑↓ scroll/);
+      await key("\x05", /↑↓ rows/);
+      await key(ESC, /↑↓ scroll/);
+      await key(ESC, /Page 1\//);
+      await key("/test 2", /test 2/);
+      await key(ENTER, /Question 1\/2/);
+      for (let question = 1; question <= 2; question++) { // Order is random, and only word1 is long.
+        await key("wrong", /wrong/);
+        await key(ENTER, /Incorrect!/);
+        text = await key(ENTER, /Enter \/ Esc returns/);
+        if (/word1/.test(text)) { assert.match(text, /↑↓ scroll/); assert.match(await key(DOWN, /more above/), /Enter \/ Esc returns/); }
+        await key(ENTER, question === 1 ? /Question 2\/2/ : /Retry round 1/);
+      }
+    }));
+
+    test(`workbook wizard keeps every step visible at ${rows} rows`, options, () => withTui(rows, () => {}, async ({ key }) => {
+      await key(ENTER, /Workbook name:/);
+      await key("New", /New/);
+      assert.match(await key(ENTER, /> Japanese/), /Not a Language/);
+      await key(ENTER, /Vocabulary label:/);
+      let text = await key(ENTER, /exclusive attributes/);
+      const presetCount = 9;
+      for (let index = 1; index < presetCount; index++) text = await key(DOWN, /Tab active/);
+      assert.match(text, /^> /m);
+      await key("\x12", /Rename:/);
+      await key(ENTER, /exclusive attributes/);
+      await key(RIGHT, /Add Part of Speech/);
+      text = await key(ENTER, /> 名詞/);
+      for (let index = 0; index < 10; index++) text = await key(DOWN, /Ctrl\+A add/);
+      assert.match(text, /> その他/);
+      assert.match(await key("\x01", /Add:/), /Question 2\/4/);
+      await key("extra", /Add: extra/);
+      await key(ENTER, /Ctrl\+R rename/);
+      await key(ENTER, /Meaning attributes: 1/);
+      await key(ENTER, /Meaning 1\/1/);
+      assert.match(await key(DOWN, /> Japanese \(JP\)/), /German/);
+      await key(ENTER, /No optional attributes/);
+      assert.match(await key(ENTER, /Confirm creation/), /Press Enter to create/);
+    }));
+
+    test(`settings, tags, profile, and data-loss warnings fit at ${rows} rows`, options, () => withTui(rows, (repository) => {
+      japaneseWorkbook(repository, 20);
+      repository.updateWorkbookSettingsSections(repository.listWorkbooks()[0].id, { tts: { enabled: true, providerId: "azure-speech-ja" } });
+    }, async ({ key }) => {
+      await key(ENTER, /Page 1\//);
+      await key("/profile", /profile/);
+      assert.match(await key(ENTER, /Current streak/), /Profile - Height[\s\S]*Sun[\s\S]*Goal met[\s\S]*Esc return/);
+      await key(ESC, /Page 1\//);
+      await key("/setting", /setting/);
+      await key(ENTER, /Daily goal/);
+      for (const section of [/Fields that every word/, /Organize tags/, /Default import file/, /Tier colors/]) await key(RIGHT, section);
+      let text = await key(RIGHT, /Text-to-speech/);
+      assert.match(text, /Settings - Height/);
+      await key(DOWN, /> Text-to-speech/);
+      await key(DOWN, /Enter use|configure/);
+      text = await key(DOWN, /R recheck/);
+      assert.match(text, /Azure/);
+      if (/C configure/.test(text)) {
+        assert.match(await key("c", /settings +/), /Test voice[\s\S]*Esc back/);
+        await key(ESC, /Text-to-speech/);
+      }
+      await key(ESC, /←\/→ tabs/);
+      await key(ESC, /Page 1\//);
+      await key("/tag", /tag/);
+      await key(ENTER, /> +Type1 /);
+      for (let index = 20; index > 0; index--) { await key("d", /Y delete/); await key("y", index === 1 ? /Add tag type/ : new RegExp(`Type${21 - index + 1}`)); }
+      await key(ESC, /←\/→ tabs/);
+      await key(ESC, /Unsaved settings changes/);
+      text = await key(ENTER, /Confirm data removal/);
+      assert.match(text, /Type yes:/);
+      assert.match(text, /Enter confirm/);
+      if (/more below/.test(text)) for (let index = 0; index < 20 && /more below/.test(text); index++) text = await key(DOWN, /↑↓ scroll/);
+      assert.match(text, /Type20/);
+    }));
+
+    test(`import preview fits at ${rows} rows`, options, () => withTui(rows, (repository, directory) => {
+      const file = join(directory, "words.txt");
+      writeFileSync(file, Array.from({ length: 30 }, (_, index) => `Word: new${index}\nMeaning: value`).join("\n\n"));
+      const workbook = japaneseWorkbook(repository);
+      repository.setWorkbookImportFilePath(workbook.id, file);
+    }, async ({ key }) => {
+      await key(ENTER, /Page 1\//);
+      await key("/import", /import/);
+      const text = await key(ENTER, /Preview\s+30 words/);
+      assert.match(text, /Import - Height/);
+      assert.match(text, /new0/);
+      assert.match(text, /Enter imports/);
+      await key(DOWN, /←\/→ pages/);
+      await key(RIGHT, /Page 2\//);
+    }));
+  }
+});

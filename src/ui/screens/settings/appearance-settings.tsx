@@ -1,0 +1,17 @@
+import type { AppearanceSettings as Appearance } from "../../../data/db.js";
+import { SettingRowsPanel, type SettingsPanel } from "./settings-panel.js";
+
+export function AppearanceSettings({ panel, draft, saved, onChange }: { panel: SettingsPanel; draft: Appearance; saved: Appearance; onChange: (draft: Appearance) => void }): JSX.Element {
+  return <SettingRowsPanel panel={panel} rows={[
+    {
+      kind: "toggle", label: "Tier colors", value: draft.tierColors, changed: draft.tierColors !== saved.tierColors,
+      detail: "Color words in the list by how well you know them.",
+      onChange: (tierColors) => onChange({ ...draft, tierColors }),
+    },
+    {
+      kind: "toggle", label: "Workbook homepage progress", value: draft.homepageProgress, changed: draft.homepageProgress !== saved.homepageProgress,
+      detail: "Show today's count and progress bar above the search bar.",
+      onChange: (homepageProgress) => onChange({ ...draft, homepageProgress }),
+    },
+  ]} />;
+}

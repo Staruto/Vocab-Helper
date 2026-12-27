@@ -151,7 +151,9 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key("\r", /No tags configured/);
     await key("\r", /Empty:/);
     await key("\x13", /Unsaved vocabulary changes/);
-    rendered = await key("\r", /Ctrl\+E edit/);
+    await key("\r", /↑↓ scroll/); // Details scroll in a short terminal, so enlarge it to read every field.
+    output = ""; child.send({ width: 34, height: 60 });
+    rendered = await frame(/Next deadline:/);
     assert.match(stripVTControlCharacters(rendered), /Tests:\s+2/);
     assert.match(stripVTControlCharacters(rendered), /Errors:\s+1/);
     assert.match(stripVTControlCharacters(rendered), /Tier:\s+Yellow/);
@@ -166,7 +168,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     assert.match(stripVTControlCharacters(rendered), /Tests:\s+0/);
     assert.match(stripVTControlCharacters(rendered), /Tier:\s+Gray/);
     // Creation uses the same editor and does not insert on blank exit or discard.
-    await key("\x1b", /Page 1\/2/); // The 12-row terminal fits one of the two entries per page.
+    await key("\x1b", /Page 1\/1/);
     output = ""; child.send({ width: 80, height: 40 });
     await frame(/Page 1\/1/);
     await key("/add", /\/add/);

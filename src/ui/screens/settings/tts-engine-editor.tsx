@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Box, Text, useInput, useStdout } from "ink";
+import { Box, Text, useInput } from "ink";
 import truncate from "cli-truncate";
 import displayWidth from "string-width";
 import { CaretInputLine } from "../../components/text-input.js";
@@ -20,6 +20,7 @@ export type TtsEngineEditing = {
 type Props = {
   engine: ConfigurableEngine;
   width: number;
+  height: number;
   editing: TtsEngineEditing;
   status?: TtsStatus;
   inUse: boolean;
@@ -39,14 +40,14 @@ type EditorRow = TextRow | "voicevox-voice" | "speed" | "test";
 const voicevoxRows: EditorRow[] = ["endpoint", "voicevox-voice", "speed", "test"];
 const azureRows: EditorRow[] = ["region", "azure-voice", "test"];
 const auxiliary = "#8a8a8a";
+const MIN_FULL_HEIGHT = 20;
 const selectedColor = "#c5a8ff";
 
 function isTextRow(row: EditorRow): row is TextRow {
   return row === "endpoint" || row === "region" || row === "azure-voice";
 }
 
-export function TtsEngineEditor({ engine, width, editing, status, inUse, playbackNotice, onClose, onQuit }: Props): JSX.Element {
-  const { stdout } = useStdout();
+export function TtsEngineEditor({ engine, width, height, editing, status, inUse, playbackNotice, onClose, onQuit }: Props): JSX.Element {
   const { store, createPreview = createTtsVoicePreview } = editing;
   const [saved] = useState(store.preferences);
   const [draft, setDraft] = useState(saved);
@@ -262,7 +263,7 @@ export function TtsEngineEditor({ engine, width, editing, status, inUse, playbac
   }
 
   if (picker) {
-    const pageSize = Math.max(1, (stdout?.rows ?? 24) - 3);
+    const pageSize = Math.max(1, height - 3);
     return <Box width={width} flexDirection="column">
       {picker.kind === "loading" || picker.kind === "error" ? <Text color="cyan" bold>VOICE · choose character</Text> : null}
       {picker.kind === "loading" ? <Text>Loading voices…</Text> : null}
@@ -277,6 +278,8 @@ export function TtsEngineEditor({ engine, width, editing, status, inUse, playbac
     <Text color={auxiliary}>Enter discard | Esc continue</Text>
   </Box>;
 
+  const compactRows = height < MIN_FULL_HEIGHT;
+  const blank = compactRows ? null : <Text>{" "}</Text>;
   const badge = inUse ? "✓ in use" : "○ not in use";
   const compactHeading = width < 48;
   const heading = truncate(`${title}${dirty ? " · modified" : ""}`, Math.max(1, compactHeading ? width : width - displayWidth(badge) - 1));
@@ -301,28 +304,28 @@ export function TtsEngineEditor({ engine, width, editing, status, inUse, playbac
     {dirty ? <Text color={auxiliary} wrap="truncate-end">
       {compactFooter ? "Esc save & check | Ctrl+D discard" : "Settings changed. They will be checked when you leave."}
     </Text> : null}
-    <Text>{" "}</Text>
-    <Text bold>Status</Text>
+    {blank}
+    {compactRows ? null : <Text bold>Status</Text>}
     <Text color={statusStyle?.color ?? auxiliary} wrap="truncate-end">
       {"  "}{truncate(statusLine, Math.max(1, width - 2 - displayWidth(age)))}{age}
     </Text>
     {status?.state === "configured" ? <Text color={auxiliary} wrap="truncate-end">
       {"  "}{testBlock ? "Press R on the table to check." : "Press R on the table, or play a sample."}
     </Text> : null}
-    <Text>{" "}</Text>
+    {blank}
     {engine === "azure" ? <>
-      <Text bold>Credentials</Text>
+      {compactRows ? null : <Text bold>Credentials</Text>}
       <Text color={auxiliary} wrap="truncate-end">
         {"  Key          "}{hasAzureKey ? "● set in environment" : width < 64 ? "○ not set" : `○ ${AZURE_KEY_ENV} not set`}
       </Text>
       {!hasAzureKey && width < 64 ? <Text color={auxiliary} wrap="truncate-end">{"  "}{AZURE_KEY_ENV}</Text> : null}
       {renderRow("region")}
     </> : <>
-      <Text bold>Connection</Text>
+      {compactRows ? null : <Text bold>Connection</Text>}
       {renderRow("endpoint")}
     </>}
-    <Text>{" "}</Text>
-    <Text bold>Voice</Text>
+    {blank}
+    {compactRows ? null : <Text bold>Voice</Text>}
     {engine === "azure" ? renderRow("azure-voice") : <>{renderRow("voicevox-voice")}{renderRow("speed")}</>}
     {renderRow("test")}
     <Text wrap="truncate-end">{message || " "}</Text>

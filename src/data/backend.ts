@@ -72,7 +72,6 @@ export class VocabularyBackend {
   getWorkbookProgressEnabled(): boolean { return this.repository.getWorkbookProgressEnabled(); }
   getTtsSettings() { return this.repository.getTtsSettings(); }
   setWorkbookProgressEnabled(enabled: boolean): boolean { return this.repository.setWorkbookProgressEnabled(enabled); }
-  setTierColorsEnabled(enabled: boolean): boolean { return this.repository.setTierColorsEnabled(enabled); }
   setWorkbookImportFilePath(workbookId: number, path: string | null): WorkbookRow { return this.repository.setWorkbookImportFilePath(workbookId, path); }
   setWorkbookDailyGoal(workbookId: number, goal: number | null): WorkbookRow { return this.repository.setWorkbookDailyGoal(workbookId, goal); }
   updateWorkbookSettingsSections(workbookId: number, changes: WorkbookSettingsChanges, confirmDataLoss = false): WorkbookRow {
@@ -115,7 +114,6 @@ export class VocabularyBackend {
   updateWorkbookAttributes(workbookId: number, draft: WorkbookAttributesDraft, confirmDataLoss = false): WorkbookRow { return this.repository.updateWorkbookAttributes(workbookId, draft, confirmDataLoss); }
   listTagTypes(workbookId: number): TagType[] { return this.repository.listTagTypes(workbookId); }
   previewWorkbookTagsUpdate(workbookId: number, draft: WorkbookTagsDraft): TagUpdateImpact { return this.repository.previewWorkbookTagsUpdate(workbookId, draft); }
-  updateWorkbookTags(workbookId: number, draft: WorkbookTagsDraft, confirmDataLoss = false): TagType[] { return this.repository.updateWorkbookTags(workbookId, draft, confirmDataLoss); }
 
   close(): void {
     this.repository.close();

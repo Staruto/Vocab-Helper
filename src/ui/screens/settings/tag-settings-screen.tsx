@@ -1,161 +1,155 @@
-import { useEffect, useMemo, useState } from "react";
-import { Box, Text, useInput, useStdout } from "ink";
-import { TagDataLossError, TagTypeDraft, WorkbookRow, WorkbookTagsDraft } from "../../../data/db.js";
-import { type SettingsPanelControls, type TagDraftControls } from "./settings-screen.js";
-import { CaretInputLine } from "../../components/text-input.js";
-import { backend } from "../../services.js";
-import { centerLine, padLine, rightLine } from "../../text-layout.js";
-import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR } from "../../theme.js";
+import { useEffect, useState } from "react";
+import { useInput } from "ink";
+import displayWidth from "string-width";
+import type { TagTypeDraft } from "../../../data/db.js";
+import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type KeyHint, type SettingCell, type SettingLine } from "../../components/setting-rows.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SHOWN_TEXT_COLOR } from "../../theme.js";
+import { DELETE_HINTS, handleDeleteKey, handleEditKey, handlePanelKey, panelHints, wordCount, type PanelMessage, type SettingsPanel } from "./settings-panel.js";
 
 type TagSelection = { kind: "type"; typeIndex: number } | { kind: "tag"; typeIndex: number; tagIndex: number } | { kind: "add-type" };
+type Edit = { kind: "rename" | "add-tag" | "add-type"; value: string };
 
-function tagDraftSignature(types: TagTypeDraft[]): string {
-  return JSON.stringify(types.map((type) => ({ id: type.id, name: type.name, visible: type.visible, tags: type.tags.map((tag) => ({ id: tag.id, name: tag.name })) })));
-}
+function sameName(left: string, right: string): boolean { return left.toLocaleLowerCase() === right.toLocaleLowerCase(); }
 
-export function TagSettingsScreen({ workbook, onSave, onCancel, onQuit, panel, draft }: { panel?: SettingsPanelControls; draft?: TagDraftControls; workbook: WorkbookRow; onSave: (draft: WorkbookTagsDraft, confirmDataLoss: boolean) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
-  const { stdout } = useStdout();
-  const [width, setWidth] = useState(() => stdout?.columns ?? 80);
-  const [height, setHeight] = useState(() => stdout?.rows ?? 24);
-  const initialTypes = useMemo<TagTypeDraft[]>(() => backend.listTagTypes(workbook.id).map((type) => ({ id: type.id, name: type.name, visible: type.visible, tags: type.tags.map((tag) => ({ id: tag.id, name: tag.name })) })), [workbook.id]);
-  const [localTypes, setLocalTypes] = useState<TagTypeDraft[]>(initialTypes);
-  const { types, setTypes } = draft ?? { types: localTypes, setTypes: setLocalTypes };
+export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: SettingsPanel; types: TagTypeDraft[]; wordsWithTags: (typeId: number | undefined, tagId?: number) => number; onChange: (types: TagTypeDraft[]) => void }): JSX.Element {
+  const { width, focused } = panel;
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [action, setAction] = useState<"none" | "add-type" | "add-tag" | "rename-type" | "rename-tag">("none");
-  const [buffer, setBuffer] = useState("");
-  const [screenMode, setScreenMode] = useState<"edit" | "exit-confirm" | "destructive-confirm">("edit");
-  const [exitChoice, setExitChoice] = useState(0);
-  const [confirmBuffer, setConfirmBuffer] = useState("");
-  const [removals, setRemovals] = useState<TagDataLossError["impact"]["removals"]>([]);
-  const [message, setMessage] = useState("");
-  const selections: TagSelection[] = [...types.flatMap((type, typeIndex): TagSelection[] => [{ kind: "type", typeIndex }, ...type.tags.map((_tag, tagIndex): TagSelection => ({ kind: "tag", typeIndex, tagIndex }))]), { kind: "add-type" }];
+  const [edit, setEdit] = useState<Edit>();
+  /** Number of words that lose tags, while a delete waits for an answer. */
+  const [deleting, setDeleting] = useState<number>();
+  const [message, setMessage] = useState<PanelMessage>();
+  const selections: TagSelection[] = [
+    ...types.flatMap((type, typeIndex): TagSelection[] => [{ kind: "type", typeIndex }, ...type.tags.map((_tag, tagIndex): TagSelection => ({ kind: "tag", typeIndex, tagIndex }))]),
+    { kind: "add-type" },
+  ];
   const safeSelectedIndex = Math.min(selectedIndex, selections.length - 1);
   const selected = selections[safeSelectedIndex];
   const selectedType = selected.kind === "add-type" ? undefined : types[selected.typeIndex];
   const selectedTag = selected.kind === "tag" ? selectedType?.tags[selected.tagIndex] : undefined;
-  const dirty = tagDraftSignature(types) !== tagDraftSignature(initialTypes);
-  useEffect(() => { if (!stdout) return; const f = () => { setWidth(stdout.columns ?? 80); setHeight(stdout.rows ?? 24); }; stdout.on("resize", f); return () => { stdout.off("resize", f); }; }, [stdout]);
   useEffect(() => { if (selectedIndex !== safeSelectedIndex) setSelectedIndex(safeSelectedIndex); }, [selectedIndex, safeSelectedIndex]);
 
-  function begin(next: typeof action): void {
-    setAction(next); setBuffer(next === "rename-type" ? selectedType?.name ?? "" : next === "rename-tag" ? selectedTag?.name ?? "" : ""); setMessage("");
+  function changeType(change: Partial<TagTypeDraft>): void {
+    onChange(types.map((type) => type === selectedType ? { ...type, ...change } : type));
+  }
+  function begin(kind: Edit["kind"]): void {
+    setEdit({ kind, value: kind === "rename" ? (selectedTag ?? selectedType)?.name ?? "" : "" }); setMessage(undefined);
   }
   function commitEdit(): void {
-    const name = buffer.trim();
-    if (!name) { setMessage(action.includes("type") ? "Tag type name is required." : "Tag name is required."); return; }
-    if (action === "add-type") {
-      if (types.some((type) => type.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { setMessage("Tag type names must be unique."); return; }
-      setTypes((current) => [...current, { name, visible: false, tags: [] }]);
-    } else if (action === "add-tag" && selectedType) {
-      if (selectedType.tags.some((tag) => tag.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { setMessage(`Tag names in ${selectedType.name} must be unique.`); return; }
-      setTypes((current) => current.map((type) => type === selectedType ? { ...type, tags: [...type.tags, { name }] } : type));
-    } else if (action === "rename-type" && selectedType) {
-      if (types.some((type) => type !== selectedType && type.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { setMessage("Tag type names must be unique."); return; }
-      setTypes((current) => current.map((type) => type === selectedType ? { ...type, name } : type));
-    } else if (action === "rename-tag" && selectedType && selectedTag) {
-      if (selectedType.tags.some((tag) => tag !== selectedTag && tag.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { setMessage(`Tag names in ${selectedType.name} must be unique.`); return; }
-      setTypes((current) => current.map((type) => type === selectedType ? { ...type, tags: type.tags.map((tag) => tag === selectedTag ? { ...tag, name } : tag) } : type));
+    if (!edit) return;
+    const name = edit.value.trim();
+    const editsTag = edit.kind === "add-tag" || (edit.kind === "rename" && selectedTag !== undefined);
+    if (!name) { setMessage({ text: editsTag ? "Tag name is required." : "Tag type name is required.", error: true }); return; }
+    if (editsTag && selectedType) {
+      if (selectedType.tags.some((tag) => (edit.kind === "add-tag" || tag !== selectedTag) && sameName(tag.name, name))) {
+        setMessage({ text: `Tag names in ${selectedType.name} must be unique.`, error: true }); return;
+      }
+      changeType({ tags: edit.kind === "add-tag" ? [...selectedType.tags, { name }] : selectedType.tags.map((tag) => tag === selectedTag ? { ...tag, name } : tag) });
+    } else {
+      if (types.some((type) => (edit.kind === "add-type" || type !== selectedType) && sameName(type.name, name))) {
+        setMessage({ text: "Tag type names must be unique.", error: true }); return;
+      }
+      if (edit.kind === "add-type") {
+        onChange([...types, { name, visible: false, tags: [] }]);
+        setSelectedIndex(selections.length - 1); // The new type takes the place of the add row.
+      } else changeType({ name });
     }
-    setAction("none"); setBuffer(""); setMessage("");
+    setEdit(undefined); setMessage(undefined);
   }
-  function save(confirmDataLoss = false): void {
-    try { onSave({ types }, confirmDataLoss); }
-    catch (caught) {
-      if (caught instanceof TagDataLossError) { setRemovals(caught.impact.removals); setConfirmBuffer(""); setScreenMode("destructive-confirm"); setMessage(""); }
-      else { setScreenMode("edit"); setMessage(caught instanceof Error ? caught.message : "Could not save tags."); }
-    }
+  function beginDelete(): void {
+    if (!selectedType) return;
+    setDeleting(selectedTag && selectedTag.id === undefined ? 0 : wordsWithTags(selectedType.id, selectedTag?.id)); setMessage(undefined);
+  }
+  function confirmDelete(): void {
+    setDeleting(undefined);
+    if (!selectedType) return;
+    if (selectedTag) changeType({ tags: selectedType.tags.filter((tag) => tag !== selectedTag) });
+    else onChange(types.filter((type) => type !== selectedType));
+    setSelectedIndex(Math.max(0, safeSelectedIndex - 1));
+    const { id, name } = selectedTag ?? selectedType;
+    setMessage({ text: id === undefined ? `${name} deleted.` : `${name} will be deleted when you save.` });
   }
 
-  const focused = panel?.focused ?? true;
   useInput((input, key) => {
     if (!focused) return;
-    if (key.ctrl && input === "c") return onQuit();
-    if (screenMode === "destructive-confirm") {
-      if (key.escape) { setScreenMode("edit"); setConfirmBuffer(""); return; }
-      if (key.return) { if (confirmBuffer.trim().toLowerCase() === "yes") save(true); else setMessage("Type yes to permanently remove assigned tag data."); return; }
+    if (edit) {
+      handleEditKey(input, key, {
+        commit: commitEdit,
+        cancel: () => { setEdit(undefined); setMessage(undefined); },
+        clear: () => { setEdit({ ...edit, value: "" }); setMessage(undefined); },
+        say: setMessage,
+      });
       return;
     }
-    if (screenMode === "exit-confirm") {
-      if (key.escape) { setScreenMode("edit"); return; }
-      if (key.upArrow) { setExitChoice((value) => value <= 0 ? 2 : value - 1); return; }
-      if (key.downArrow) { setExitChoice((value) => (value + 1) % 3); return; }
-      if (key.return) { if (exitChoice === 0) save(); else if (exitChoice === 1) onCancel(); else setScreenMode("edit"); } return;
-    }
-    if (action !== "none") {
-      if (key.escape) { setAction("none"); setBuffer(""); setMessage(""); return; }
-      if (key.return) { commitEdit(); return; }
-      return;
-    }
-    if (key.escape) { if (panel) { onCancel(); return; } if (dirty) { setExitChoice(0); setScreenMode("exit-confirm"); } else onCancel(); return; }
-    if (key.upArrow) { if (safeSelectedIndex === 0 && panel) panel.onTop(); else setSelectedIndex((value) => Math.max(0, value - 1)); setMessage(""); return; }
-    if (key.downArrow) { setSelectedIndex((value) => Math.min(selections.length - 1, value + 1)); setMessage(""); return; }
-    if (key.return && selected.kind === "add-type") { begin("add-type"); return; }
-    if (input === " " && selected.kind === "type" && selectedType) {
-      setTypes((current) => current.map((type) => type === selectedType ? { ...type, visible: !type.visible } : type));
-      setMessage(`${selectedType.name} will be ${selectedType.visible ? "hidden" : "shown"} when changes are saved.`);
-      return;
-    }
-    if (key.ctrl && input.toLowerCase() === "a" && selectedType) { begin("add-tag"); return; }
-    if (key.ctrl && input.toLowerCase() === "r") { if (selected.kind === "type") begin("rename-type"); else if (selected.kind === "tag") begin("rename-tag"); return; }
-    if (key.delete && selectedType) {
-      if (selected.kind === "type") setTypes((current) => current.filter((type) => type !== selectedType));
-      else if (selectedTag) setTypes((current) => current.map((type) => type === selectedType ? { ...type, tags: type.tags.filter((tag) => tag !== selectedTag) } : type));
-      setSelectedIndex((value) => Math.max(0, value - 1)); setMessage("The selected item will be removed when changes are saved.");
-    }
+    if (deleting !== undefined) { handleDeleteKey(input, key, { confirm: confirmDelete, cancel: () => setDeleting(undefined) }); return; }
+    if (handlePanelKey(panel, input, key)) { setMessage(undefined); return; }
+    panel.setNotice();
+    if (key.upArrow) { setMessage(undefined); if (safeSelectedIndex === 0) panel.onTop(); else setSelectedIndex(safeSelectedIndex - 1); }
+    else if (key.downArrow) { setMessage(undefined); setSelectedIndex(Math.min(selections.length - 1, safeSelectedIndex + 1)); }
+    else if (key.return) begin(selected.kind === "add-type" ? "add-type" : "rename");
+    else if (key.delete) beginDelete();
+    else if (input === " " || key.leftArrow || key.rightArrow) {
+      if (selected.kind === "type" && selectedType) { changeType({ visible: !selectedType.visible }); setMessage(undefined); }
+    } else if (key.ctrl || key.meta) return;
+    else if (input.toLowerCase() === "a") begin(selectedType ? "add-tag" : "add-type");
+    else if (input.toLowerCase() === "d") beginDelete();
   });
 
-  if (screenMode === "exit-confirm") {
-    const choices = ["Save changes", "Discard changes", "Continue editing"];
-    return <Box flexDirection="column"><Text color="cyan" bold>{centerLine("Unsaved tag changes", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine("Choose what to do with your changes.", width)}</Text><Text>{padLine("", width)}</Text>{choices.map((choice, index) => <Text key={choice} inverse={index === exitChoice} color={index === exitChoice ? undefined : "white"}>{padLine(`${index === exitChoice ? ">" : " "} ${choice}`, width)}</Text>)}<Text>{padLine("", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{rightLine("↑↓ select | Enter confirm | Esc continue editing", width)}</Text></Box>;
+  const roomy = width >= 60;
+  const gap = roomy ? "   " : "  ";
+  const columnHeading = roomy ? "List column" : "List";
+  const visibilityWidth = Math.max(displayWidth(columnHeading), displayWidth("○ hidden"));
+  const countWidth = displayWidth("000 tags");
+  const names = types.flatMap((type) => [displayWidth(type.name), ...type.tags.map((tag) => displayWidth(tag.name) + 2)]);
+  const nameWidth = Math.max(4, Math.min(width - 4 - visibilityWidth - countWidth - gap.length * 2, Math.max(23, ...names)));
+  const tableWidth = Math.min(width, Math.max(SETTING_TABLE_WIDTH, 4 + nameWidth + visibilityWidth + countWidth + gap.length * 2));
+  const lines: SettingLine[] = [];
+  function editLine(before = "", after = ""): SettingLine {
+    return { id: "edit", focused: true, element: <SettingEditRow before={before} value={edit?.value ?? ""} inputWidth={nameWidth - before.length} after={after} width={tableWidth} inputKey="tag-edit"
+      onChange={(value) => { setEdit((current) => current && { ...current, value }); setMessage(undefined); }} /> };
   }
-  if (screenMode === "destructive-confirm") {
-    return <Box flexDirection="column"><Text color="cyan" bold>{centerLine("Confirm tag data removal", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine("Saving will permanently remove these entry assignments:", width)}</Text><Text>{padLine("", width)}</Text>{removals.map((item, index) => <Text key={`${item.typeName}-${item.tagName}-${index}`} color="red">{padLine(`${item.typeName}${item.tagName ? ` / ${item.tagName}` : ""}: ${item.assignmentCount} assignment(s) across ${item.entryCount} entry/entries`, width)}</Text>)}<Text>{padLine("", width)}</Text><CaretInputLine prefix="Type yes: " value={confirmBuffer} onChange={(value) => { setConfirmBuffer(value); setMessage(""); }} width={width} color="cyan" inputKey="tag-destructive-confirm" /><Text color="red">{padLine(message, width)}</Text><Text>{padLine("", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{rightLine("Enter confirm | Esc continue editing", width)}</Text></Box>;
-  }
-  const footer = action !== "none" ? "Enter confirm | Esc cancel edit" : selected.kind === "add-type" ? "↑↓ navigate | Enter add tag type | Esc leave" : selected.kind === "type" ? "↑↓ navigate | Space show/hide | Ctrl+A add tag | Ctrl+R rename | Del remove | Esc leave" : "↑↓ navigate | Ctrl+A add tag | Ctrl+R rename | Del remove | Esc leave";
-  useEffect(() => {
-    if (!panel) return;
-    panel.setNavigationHint(footer);
-    return () => panel.setNavigationHint("");
-  }, [panel?.setNavigationHint, footer]);
-  const lines: Array<{ text: string; color?: string; selected?: boolean }> = [];
-  const inner = Math.max(1, width - 4);
-  function row(text: string, active = false, color = AUXILIARY_TEXT_COLOR): void {
-    lines.push({ text: `│ ${padLine(text, inner)} │`, color: active ? SELECTED_TEXT_COLOR : color, selected: active });
+  function row(id: string, active: boolean, cells: SettingCell[]): SettingLine {
+    return { id, focused: active, element: <SettingRow focused={active} danger={deleting !== undefined} width={tableWidth} cells={[{ text: rowMarker(active) }, ...cells]} /> };
   }
   types.forEach((type, typeIndex) => {
-    const active = focused && selected.kind !== "add-type" && selected.typeIndex === typeIndex;
-    const border = active ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR;
-    lines.push({ text: `┌${"─".repeat(Math.max(1, width - 2))}┐`, color: border });
-    row(`${active && selected.kind === "type" ? ">" : " "} ${type.name} [${type.visible ? "shown" : "hidden"}]`, active && selected.kind === "type", "white");
-    if (!type.tags.length) row("No tags");
+    if (typeIndex) lines.push({ id: `space-${typeIndex}`, spacer: true });
+    const inType = focused && selectedType === type;
+    const typeFocused = inType && selected.kind === "type";
+    const visibility = gap + padCell(type.visible ? "● shown" : "○ hidden", visibilityWidth);
+    const count = `${gap}${type.tags.length} tag${type.tags.length === 1 ? "" : "s"}`;
+    lines.push(typeFocused && edit?.kind === "rename" ? editLine("", visibility + count) : row(`type-${typeIndex}`, typeFocused && !edit, [
+      { text: padCell(type.name, nameWidth, "middle") },
+      { text: visibility, color: type.visible ? SHOWN_TEXT_COLOR : AUXILIARY_TEXT_COLOR },
+      { text: count, color: AUXILIARY_TEXT_COLOR },
+    ]));
     type.tags.forEach((tag, tagIndex) => {
-      const tagActive = focused && selected.kind === "tag" && selected.typeIndex === typeIndex && selected.tagIndex === tagIndex;
-      row(`${tagActive ? ">" : " "} ${tag.name}`, tagActive);
+      const tagFocused = inType && selectedTag === tag;
+      lines.push(tagFocused && edit?.kind === "rename" ? editLine("  ") : row(`tag-${typeIndex}-${tagIndex}`, tagFocused && !edit, [{ text: `  ${tag.name}` }]));
     });
-    lines.push({ text: `└${"─".repeat(Math.max(1, width - 2))}┘`, color: border });
+    if (inType && edit?.kind === "add-tag") lines.push(editLine("  "));
   });
-  lines.push({ text: `+${"-".repeat(Math.max(1, width - 2))}+`, color: AUXILIARY_TEXT_COLOR });
-  row(`${focused && selected.kind === "add-type" ? ">" : " "} + Add tag type`, focused && selected.kind === "add-type");
-  lines.push({ text: `+${"-".repeat(Math.max(1, width - 2))}+`, color: AUXILIARY_TEXT_COLOR });
-  const viewport = Math.max(1, height - (panel ? 9 : 6) - (action !== "none" ? 1 : 0) - (panel && !focused ? 1 : 0));
-  const focusedLine = Math.max(0, lines.findIndex((line) => line.selected));
-  const firstLine = Math.max(0, Math.min(lines.length - viewport, focusedLine - Math.floor(viewport / 2)));
-  return <Box flexDirection="column">{!panel ? <Text color="cyan" bold>{centerLine(`Tags - ${workbook.name}`, width)}</Text> : null}<Text color={AUXILIARY_TEXT_COLOR}>{padLine("Organize tags into types. Changes are staged until you leave Settings.", width)}</Text><Text color={message ? "red" : AUXILIARY_TEXT_COLOR}>{padLine(message, width)}</Text>
-    {lines.slice(firstLine, firstLine + viewport).map((line, index) => <Text key={firstLine + index} color={line.color}>{line.text}</Text>)}
-    {action !== "none" ? (<CaretInputLine key={`${action}-${safeSelectedIndex}`} prefix={`${action.includes("type") ? "Tag type" : "Tag"} name: `} value={buffer} onChange={(value) => { setBuffer(value); setMessage(""); }}
-      width={width}
-      focus={focused}
-      color="cyan"
-      inputKey={`${action}-${safeSelectedIndex}`}
-    />
-    ) : null}
-    {!panel ? (
-      <>
-        <Text>{padLine("", width)}</Text>
-        <Text color={AUXILIARY_TEXT_COLOR}>
-          {rightLine(footer, width)}
-        </Text>
-      </>
-    ) : null}
-  </Box>;
+  if (types.length) lines.push({ id: "space-add", spacer: true });
+  const addFocused = focused && selected.kind === "add-type";
+  lines.push(addFocused && edit ? editLine("", `${gap}${padCell("○ hidden", visibilityWidth)}${gap}new`) : row("add-type", addFocused, [{ text: "+ Add tag type", color: ACCENT_COLOR }]));
+
+  function describe(): string {
+    if (!focused) return "Organize tags into types. A shown type is a column in the word list.";
+    if (edit?.kind === "add-type") return "New tag type: type a name, then press Enter.";
+    if (!selectedType) return "Add a group of tags, such as a topic or part of speech.";
+    if (edit?.kind === "add-tag") return `New tag in ${selectedType.name}: type a name, then press Enter.`;
+    if (edit) return `${(selectedTag ?? selectedType).name}: type a new name, then press Enter.`;
+    if (deleting !== undefined) {
+      const { name, id } = selectedTag ?? selectedType;
+      const target = selectedTag || !selectedType.tags.length ? name : `${name} and its ${selectedType.tags.length} tag${selectedType.tags.length === 1 ? "" : "s"}`;
+      if (id === undefined) return `Delete ${target}? It has not been saved yet.`;
+      return deleting ? `Delete ${target}? ${wordCount(deleting)} will lose ${selectedTag ? "this tag" : "these tags"} when you save.` : `Delete ${target}? No words use ${selectedTag || !selectedType.tags.length ? "it" : "them"}.`;
+    }
+    return selectedTag ? `${selectedTag.name}: a tag in ${selectedType.name}.`
+      : `${selectedType.name}: ${selectedType.visible ? "shown as a column in the word list." : "hidden from the word list."}`;
+  }
+  const hints: KeyHint[] = [["↑↓ select", "↑↓"], selectedType ? "Enter rename" : "Enter add"];
+  if (selected.kind === "type") hints.push(["Space show/hide", "Space show"]);
+  if (selectedType) hints.push("A add tag", "D delete");
+  return <SettingList header={`    ${padCell("Name", nameWidth)}${gap}${padCell(columnHeading, visibilityWidth)}${gap}Tags`} lines={lines}
+    detail={message?.text ?? describe()} danger={message?.error || deleting !== undefined}
+    hints={deleting !== undefined ? DELETE_HINTS : panelHints(panel, hints, edit !== undefined)} footerRows={width < 80 ? 2 : 1} width={width} height={panel.height} maxRows={panel.maxRows} />;
 }

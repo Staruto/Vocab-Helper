@@ -73,8 +73,8 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
     await key("p", /Played style 0/);
     await key("\x1b", /Page 1\/1/);
     await key("/setting", /\/setting/);
-    await key("\r", /Settings.*Attributes/);
-    for (const section of [/Organize tags/, /Default import file/, /Tier colors/, /Text-to-speech/]) {
+    await key("\r", /General +Attributes/);
+    for (const section of [/Fields that every word/, /Organize tags/, /Default import file/, /Tier colors/, /Text-to-speech/]) {
       await key("\x1b[C", section);
     }
     await key("\x1b[B", /> Text-to-speech/);
@@ -87,6 +87,7 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
     await key("\x1b[B", /> Test voice/);
     await key("\r", /Choose a voice first\./);
     await key("\x1b", /Saved\./);
+    await key("\x1b", /←\/→ tabs/);
     await key("\x1b", /Page 1\/1/);
     await key("/view 1", /\/view 1/);
     await key("\r", /P vocabulary/);

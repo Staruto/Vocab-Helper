@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Box, Text, useInput, useStdout } from "ink";
+import { Box, Text, useInput } from "ink";
 import { WorkbookRow } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import { CaretInputLine } from "../components/text-input.js";
@@ -11,7 +11,11 @@ import { truncate, displayWidth, centerLine, padLine, rightLine } from "../text-
 import { AUXILIARY_TEXT_COLOR, TAG_BADGE_COLOR } from "../theme.js";
 import { orchestrationCapabilities } from "../services.js";
 import { useTtsPlayback } from "../use-tts-playback.js";
+import { useTerminalSize } from "../use-terminal-size.js";
+import { usableRows } from "../viewport.js";
 import { EntryDetails } from "../components/entry-details.js";
+
+const QUESTION_FIXED_ROWS = 9;
 
 function PracticeTagLine({ typeName, tagNames, width }: { typeName: string; tagNames: string[]; width: number }): JSX.Element | null {
   const label = truncate(`${typeName}:`, Math.max(1, Math.floor(width * 0.4)));
@@ -21,15 +25,13 @@ function PracticeTagLine({ typeName, tagNames, width }: { typeName: string; tagN
 }
 
 export function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone }: { workbook: WorkbookRow; count: number; tts: TtsProvider; onCancel: () => void; onQuit: () => void; onDone: (score: number, total: number) => void }): JSX.Element {
-  const { stdout } = useStdout();
-  const [width, setWidth] = useState(() => stdout?.columns ?? 80);
+  const { width, height } = useTerminalSize();
   const [orchestration, setOrchestration] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id)));
   const controller = useRef<ReturnType<typeof createOrchestrationController> | null>(null);
   const practice = orchestration.practice;
   const tagTypes = orchestration.tagTypes;
   const current = practice.currentEntry;
   const { message: audioMessage, stop: stopAudio, play: playAudio } = useTtsPlayback(tts);
-  useEffect(() => { if (!stdout) return; const f = () => setWidth(stdout.columns ?? 80); stdout.on("resize", f); return () => { stdout.off("resize", f); }; }, [stdout]);
   useEffect(() => { stopAudio(); }, [practice.phase, current?.id, tts]);
   useLayoutEffect(() => {
     const nextController = createOrchestrationController(
@@ -86,12 +88,12 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone 
   if (practice.phase === "empty") return <Box flexDirection="column"><Text>{practice.error ?? `No entries available in ${workbook.name}.`}</Text><Text color={AUXILIARY_TEXT_COLOR}>Press Enter or Esc to return.</Text></Box>;
   if (practice.phase === "done") return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text>{padLine("", width)}</Text><Text color="green">{padLine(`Final initial-round score: ${practice.score}/${practice.candidates.length}`, width)}</Text><Text>{padLine("Press Enter to return.", width)}</Text></Box>;
   if (practice.phase === "detail" && current) return <Box flexDirection="column">
-    <EntryDetails workbook={workbook} entry={current} tagTypes={tagTypes} width={width} />
+    <EntryDetails workbook={workbook} entry={current} tagTypes={tagTypes} width={width} maxRows={usableRows(height) - 1 - (audioMessage ? 1 : 0)} />
     {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
     <Text color={AUXILIARY_TEXT_COLOR}>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), "Enter / Esc returns to practice"].filter(Boolean).join(" | "), width)}</Text>
   </Box>;
   const roundLabel = practice.phase === "retry" ? `Retry round ${practice.retryNumber} - Question ${practice.index + 1}/${practice.retryRound.length}` : `Question ${practice.index + 1}/${practice.candidates.length}`;
-  const visibleTagGroups = current ? visibleAssignedTagGroups(current, tagTypes) : [];
+  const visibleTagGroups = current ? visibleAssignedTagGroups(current, tagTypes).slice(0, Math.max(0, usableRows(height) - QUESTION_FIXED_ROWS)) : [];
   const practiceHint = practice.feedback === "Incorrect!" ? "Tab / Backspace retry | Enter view details | Esc cancels" : practice.feedback === "Correct!" ? "Tab view details | Enter continues | Esc cancels" : "Tab cycle meanings | Enter submits | Esc cancels";
   return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine(roundLabel, width)}</Text><Text>{padLine("", width)}</Text><Text>{padLine(`${workbook.meaningAttributes[practice.meaningIndex]?.label ?? "Primary Meaning"}: ${current?.meanings[practice.meaningIndex] || "-"}`, width)}</Text>{visibleTagGroups.map((group) => <PracticeTagLine key={group.typeId} typeName={group.typeName} tagNames={group.tagNames} width={width} />)}<Text>{padLine("", width)}</Text><CaretInputLine key={`${practice.phase}-${practice.index}-${practice.retryNumber}`} prefix="Answer: " value={orchestration.commandBuffer} onChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })} width={width} focus={practice.feedback === null} inputKey={`${practice.phase}-${practice.index}-${practice.retryNumber}`} /><Text>{padLine("", width)}</Text><Text color={practice.error || practice.feedback === "Incorrect!" ? "red" : "green"}>{padLine(practice.error ?? practice.feedback ?? "", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{rightLine(practiceHint, width)}</Text></Box>;
 }

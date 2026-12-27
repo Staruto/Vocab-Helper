@@ -180,9 +180,15 @@ export function paginateImportPreview(preview: ImportPreview, filter: ImportPrev
   return { records: filtered.slice(pageIndex * safePageSize, pageIndex * safePageSize + safePageSize), pageIndex, pageCount };
 }
 
+/** Short terminals drop the blank rows and let an error replace the ignored-field counts. */
+export function isCompactImportPreview(terminalRows: number): boolean {
+  return terminalRows < 20;
+}
+
 export function importPreviewPageSize(terminalRows: number, hasError: boolean): number {
   // Leave room below the output so Ink can erase the preview correctly when the screen changes.
-  return Math.max(1, terminalRows - (hasError ? 17 : 16));
+  const compact = isCompactImportPreview(terminalRows);
+  return Math.max(1, terminalRows - (compact ? 13 : hasError ? 17 : 16));
 }
 
 export function shouldPromptToSaveImportPath(importedPath: string, savedPath: string | null): boolean {

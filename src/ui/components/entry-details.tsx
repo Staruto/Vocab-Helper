@@ -6,6 +6,8 @@ import { similarWordLines } from "../../domain/similar-words.js";
 import { wrapStyledText } from "../../domain/styled-text.js";
 import { detailEditRows, detailRowChanged, detailRowValue, DetailEditRow, DetailEditorState } from "../../state/detail-editor.js";
 import { CaretInputLine } from "./text-input.js";
+import { ScrollRows } from "./scroll-rows.js";
+import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 import { displayWidth, padLine, truncate, centerLine } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR, YELLOW_TIER_COLOR, TAG_BADGE_COLOR, tierColor } from "../theme.js";
 
@@ -44,9 +46,11 @@ function detailFieldLines(field: DetailField, width: number, keyWidth: number, v
   });
 }
 
-export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary = false, editor, onChange, viewportHeight }: {
+export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary = false, editor, onChange, maxRows }: {
   workbook: WorkbookRow; entry: EntryRow | null; tagTypes: TagType[]; width: number;
-  showVocabulary?: boolean; editor?: DetailEditorState; onChange?: (value: string) => void; viewportHeight?: number;
+  showVocabulary?: boolean; editor?: DetailEditorState; onChange?: (value: string) => void;
+  /** Rows available, including the scroll indicator. */
+  maxRows: number;
 }): JSX.Element {
   const displayedEntry = editor ? {
     ...entry, vocabulary: editor.draft.vocabulary, meanings: editor.draft.meanings, attributes: editor.draft.attributes,
@@ -103,11 +107,12 @@ export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary 
   heading("review", "Review");
   statusFields.forEach((field, index) => fieldLines(`review-${index}`, field, undefined, field.key === "Tier" ? tierColor(entry?.tier ?? "gray") : "white"));
   blank("end-space");
-  const viewport = Math.max(1, viewportHeight ?? lines.length);
+  if (!editor) return <Box flexDirection="column"><ScrollRows rows={lines} maxRows={maxRows} width={width} /></Box>;
+  const viewport = Math.max(1, maxRows - 1);
   const focusedLine = Math.max(0, lines.findIndex((item) => item.selected));
-  const firstLine = Math.max(0, Math.min(lines.length - viewport, focusedLine - Math.floor(viewport / 2)));
+  const firstLine = firstVisibleIndex(lines.length, focusedLine, viewport);
   return <Box flexDirection="column">
     {lines.slice(firstLine, firstLine + viewport).map((item) => <React.Fragment key={item.id}>{item.element}</React.Fragment>)}
-    {viewportHeight !== undefined ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`${firstLine > 0 ? "↑ more above" : ""}${firstLine + viewport < lines.length ? "  ↓ more below" : ""}`, width)}</Text> : null}
+    <Text color={AUXILIARY_TEXT_COLOR}>{padLine(moreIndicator(firstLine, viewport, lines.length), width)}</Text>
   </Box>;
 }

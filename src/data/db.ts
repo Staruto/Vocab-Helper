@@ -32,11 +32,13 @@ export type MeaningPromotionImpact = { emptyEntryCount: number };
 export type WorkbookAttributesDraft = { vocabularyLabel: string; fields: MetadataAttribute[] };
 export type WorkbookTagsDraft = { types: TagTypeDraft[] };
 export type TtsSettings = { enabled: boolean; providerId: string };
+export type AppearanceSettings = { tierColors: boolean; homepageProgress: boolean };
 export type WorkbookSettingsChanges = {
   attributes?: WorkbookAttributesDraft;
   tags?: WorkbookTagsDraft;
   importFilePath?: string | null;
   dailyGoal?: number | null;
+  appearance?: AppearanceSettings;
   tts?: TtsSettings;
 };
 export type TagUpdateImpact = { removals: Array<{ typeName: string; tagName: string | null; tagCount: number; assignmentCount: number; entryCount: number }> };
@@ -294,6 +296,10 @@ export class VocabularyRepository {
       if (changes.tags) this.writeUpdateWorkbookTags(workbookId, changes.tags, confirmDataLoss);
       if (changes.importFilePath !== undefined) this.setWorkbookImportFilePath(workbookId, changes.importFilePath);
       if (changes.dailyGoal !== undefined) this.writeSetWorkbookDailyGoal(workbookId, changes.dailyGoal);
+      if (changes.appearance) {
+        this.setTierColorsEnabled(changes.appearance.tierColors);
+        this.setWorkbookProgressEnabled(changes.appearance.homepageProgress);
+      }
       if (tts) {
         this.db.prepare("UPDATE app_settings SET tts_enabled = ?, tts_provider_id = ? WHERE singleton_id = 1")
           .run(tts.enabled ? 1 : 0, tts.providerId);

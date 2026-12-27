@@ -1,17 +1,17 @@
-export const SETTINGS_SECTIONS = ["Attributes", "Tags", "Import", "Appearance", "TTS", "Daily Goal"] as const;
+export const SETTINGS_SECTIONS = ["General", "Attributes", "Tags", "Import", "Appearance", "TTS"] as const;
 export type SettingsSection = typeof SETTINGS_SECTIONS[number];
 
-/** Keep the heading fixed and fit a contiguous window of whole tabs. */
-export function settingsTabWindow(width: number, selected: number): number[] {
-  const available = Math.max(0, width - "Settings   ".length);
+export function settingsTabLabel(index: number, changed: readonly boolean[] = []): string {
+  return ` ${SETTINGS_SECTIONS[index]}${changed[index] ? "*" : ""} `;
+}
+
+/** Fit a contiguous window of whole tabs, separated by one space, around the selected one. */
+export function settingsTabWindow(width: number, selected: number, changed: readonly boolean[] = []): number[] {
+  const cost = (index: number) => settingsTabLabel(index, changed).length + 1;
   let first = selected;
   let last = selected;
-  let used = SETTINGS_SECTIONS[selected].length + 2;
-  while (first > 0 && used + SETTINGS_SECTIONS[first - 1].length + 3 <= available) {
-    used += SETTINGS_SECTIONS[--first].length + 3;
-  }
-  while (last + 1 < SETTINGS_SECTIONS.length && used + SETTINGS_SECTIONS[last + 1].length + 3 <= available) {
-    used += SETTINGS_SECTIONS[++last].length + 3;
-  }
+  let used = cost(selected) - 1;
+  while (first > 0 && used + cost(first - 1) <= width) used += cost(--first);
+  while (last + 1 < SETTINGS_SECTIONS.length && used + cost(last + 1) <= width) used += cost(++last);
   return Array.from({ length: last - first + 1 }, (_, index) => first + index);
 }

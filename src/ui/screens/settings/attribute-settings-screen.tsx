@@ -1,43 +1,57 @@
 import { useEffect, useState } from "react";
-import { Box, Text, useInput, useStdout } from "ink";
+import { useInput } from "ink";
+import displayWidth from "string-width";
 import { isActiveAttribute } from "../../../domain/attributes.js";
-import { MetadataAttribute } from "../../../data/db.js";
-import { type SettingsPanelControls, type AttributeDraftControls } from "./settings-screen.js";
-import { CaretInputLine } from "../../components/text-input.js";
-import { SELECTED_TEXT_COLOR, AUXILIARY_TEXT_COLOR } from "../../theme.js";
-import { padLine } from "../../text-layout.js";
-import { AttributeRowText } from "../../components/attribute-row-text.js";
+import type { MetadataAttribute, WorkbookAttributesDraft } from "../../../data/db.js";
+import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type KeyHint, type SettingLine } from "../../components/setting-rows.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SHOWN_TEXT_COLOR } from "../../theme.js";
+import { DELETE_HINTS, handleDeleteKey, handleEditKey, handlePanelKey, panelHints, wordCount, type PanelMessage, type SettingsPanel } from "./settings-panel.js";
 
 type AttributeSection = "vocabulary" | "meaning" | "preset" | "optional";
-type AttributeSelection = { section: AttributeSection; fieldIndex: number | null };
+/** Without a field, a selection is the vocabulary row or a section's add row. */
+type AttributeSelection = { section: AttributeSection; field?: MetadataAttribute };
+type Edit = { kind: "add" | "rename"; value: string };
 
-export function MetadataSettingsScreen({ onCancel, panel, draft }: { panel: SettingsPanelControls; draft: AttributeDraftControls; onCancel: () => void }): JSX.Element {
-  const { stdout } = useStdout();
-  const [width, setWidth] = useState(() => stdout?.columns ?? 80);
-  const [height, setHeight] = useState(() => stdout?.rows ?? 24);
-  const { vocabularyLabel, setVocabularyLabel, fields, setFields } = draft;
+const MAX_MEANINGS = 5;
+const STATUS_WIDTH = "inactive".length;
+
+function sectionOf(field: MetadataAttribute): AttributeSection {
+  return field.presetKey ? "preset" : field.role as "meaning" | "optional";
+}
+
+export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { panel: SettingsPanel; draft: WorkbookAttributesDraft; wordsWithField: (field: MetadataAttribute) => number; onChange: (draft: WorkbookAttributesDraft) => void }): JSX.Element {
+  const { vocabularyLabel, fields } = draft;
+  const { width, focused } = panel;
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [editAction, setEditAction] = useState<"none" | "add" | "rename">("none");
-  const [buffer, setBuffer] = useState("");
-  const [message, setMessage] = useState("");
-  const meanings = fields.filter((field) => field.role === "meaning");
-  const presets = fields.filter((field) => Boolean(field.presetKey));
-  const optional = fields.filter((field) => field.role === "optional" && !field.presetKey);
+  const [edit, setEdit] = useState<Edit>();
+  /** Number of words that lose text, while a delete waits for an answer. */
+  const [deleting, setDeleting] = useState<number>();
+  const [message, setMessage] = useState<PanelMessage>();
+  const meanings = fields.filter((field) => sectionOf(field) === "meaning");
+  const presets = fields.filter((field) => sectionOf(field) === "preset");
+  const optional = fields.filter((field) => sectionOf(field) === "optional");
+  const canAddMeaning = meanings.length < MAX_MEANINGS;
   const selections: AttributeSelection[] = [
-    { section: "vocabulary", fieldIndex: null },
-    ...fields.map((field, fieldIndex) => ({ section: field.presetKey ? "preset" as const : field.role as "meaning" | "optional", fieldIndex })),
-    ...(optional.length === 0 ? [{ section: "optional" as const, fieldIndex: null }] : []),
+    { section: "vocabulary" },
+    ...meanings.map((field) => ({ section: "meaning" as const, field })),
+    ...(canAddMeaning ? [{ section: "meaning" as const }] : []),
+    ...presets.map((field) => ({ section: "preset" as const, field })),
+    ...optional.map((field) => ({ section: "optional" as const, field })),
+    { section: "optional" },
   ];
-  const safeSelectedIndex = Math.min(selectedIndex, Math.max(0, selections.length - 1));
-  const selected = selections[safeSelectedIndex];
-  const selectedField = selected?.fieldIndex == null ? null : fields[selected.fieldIndex];
+  const safeSelectedIndex = Math.min(selectedIndex, selections.length - 1);
+  const { section, field: selectedField } = selections[safeSelectedIndex];
+  const isPrimary = selectedField !== undefined && selectedField === meanings[0];
 
-  useEffect(() => { if (!stdout) return; const f = () => { setWidth(stdout.columns ?? 80); setHeight(stdout.rows ?? 24); }; stdout.on("resize", f); return () => { stdout.off("resize", f); }; }, [stdout]);
   useEffect(() => { if (selectedIndex !== safeSelectedIndex) setSelectedIndex(safeSelectedIndex); }, [selectedIndex, safeSelectedIndex]);
 
-  function nextKey(section: "meaning" | "optional", label: string): string {
+  function setFields(next: MetadataAttribute[]): void { onChange({ ...draft, fields: next }); }
+  function changeSelected(change: Partial<MetadataAttribute>): void {
+    setFields(fields.map((field) => field === selectedField ? { ...field, ...change } : field));
+  }
+  function nextKey(role: "meaning" | "optional", label: string): string {
     const used = new Set(fields.map((field) => field.key));
-    if (section === "meaning") {
+    if (role === "meaning") {
       let suffix = 1; let key = `meaning_${suffix}`;
       while (used.has(key)) key = `meaning_${++suffix}`;
       return key;
@@ -47,121 +61,176 @@ export function MetadataSettingsScreen({ onCancel, panel, draft }: { panel: Sett
     while (used.has(key) || key === "vocab") key = `${raw}_${++suffix}`;
     return key;
   }
-  function labelsAreUnique(section: AttributeSection, label: string, ignoredField?: MetadataAttribute): boolean {
-    return !fields.some((field) => field !== ignoredField && (section === "meaning" ? field.role === "meaning" : field.role === "optional") && field.label.trim().toLocaleLowerCase() === label.trim().toLocaleLowerCase());
-  }
-  function togglePreset(): void {
-    if (selected.section !== "preset" || !selectedField) return;
-    setFields((current) => current.map((field) => field === selectedField ? { ...field, active: !isActiveAttribute(field) } : field));
-    setMessage("");
+  function labelIsUnique(label: string, ignored?: MetadataAttribute): boolean {
+    return !fields.some((field) => field !== ignored && (section === "meaning" ? field.role === "meaning" : field.role === "optional")
+      && field.label.trim().toLocaleLowerCase() === label.toLocaleLowerCase());
   }
   function beginAdd(): void {
-    if (selected.section === "preset") { setMessage("Preset attributes are fixed. T toggles activation."); return; }
-    if (selected.section === "vocabulary") { setMessage("Vocabulary cannot be added or removed."); return; }
-    if (selected.section === "meaning" && meanings.length >= 5) { setMessage("A workbook can have at most five meaning attributes."); return; }
-    setEditAction("add"); setBuffer(""); setMessage(`Enter a new ${selected.section === "meaning" ? "meaning" : "optional"} attribute name.`);
+    if (section === "preset") setMessage({ text: "Language preset attributes are fixed. I activates or deactivates one." });
+    else if (section === "vocabulary") setMessage({ text: "Select a meaning or an optional attribute first, then press A." });
+    else if (section === "meaning" && !canAddMeaning) setMessage({ text: `A workbook can have at most ${MAX_MEANINGS} meanings.`, error: true });
+    else {
+      setSelectedIndex(selections.findIndex((selection) => selection.section === section && !selection.field));
+      setEdit({ kind: "add", value: "" }); setMessage(undefined);
+    }
   }
   function beginRename(): void {
-    setEditAction("rename"); setBuffer(selected.section === "vocabulary" ? vocabularyLabel : selectedField?.label ?? ""); setMessage("Enter a new display name.");
-  }
-  function promoteSelectedMeaning(): void {
-    if (selected.section !== "meaning" || !selectedField || meanings[0] === selectedField) return;
-    if (selectedField.id === undefined) { setMessage("Save this new meaning before making it the Primary Meaning."); return; }
-    try {
-      setFields((current) => {
-        const promoted = current.find((field) => field.id === selectedField.id)!;
-        const reorderedMeanings = [
-          { ...promoted, required: false },
-          ...current.filter((field) => field.role === "meaning" && field.id !== promoted.id).map((field) => ({ ...field, required: false })),
-        ];
-        return [...reorderedMeanings, ...current.filter((field) => field.role === "optional")];
-      });
-      setSelectedIndex(1);
-      setMessage(`${selectedField.label} will become the Primary Meaning when changes are saved.`);
-    } catch (caught) { setMessage(caught instanceof Error ? caught.message : "Could not check this meaning."); }
+    if (section !== "vocabulary" && !selectedField) { beginAdd(); return; }
+    setEdit({ kind: "rename", value: selectedField?.label ?? vocabularyLabel }); setMessage(undefined);
   }
   function commitEdit(): void {
-    const label = buffer.trim();
-    if (!label) { setMessage("Attribute name is required."); return; }
-    if (editAction === "rename") {
-      if (selected.section === "vocabulary") setVocabularyLabel(label);
-      else if (selectedField) {
-        if (!labelsAreUnique(selected.section, label, selectedField)) { setMessage("Attribute names must be unique within this section."); return; }
-        setFields((current) => current.map((field) => field === selectedField ? { ...field, label } : field));
+    if (!edit) return;
+    const label = edit.value.trim();
+    if (!label) { setMessage({ text: "Attribute name is required.", error: true }); return; }
+    if (edit.kind === "rename" && section === "vocabulary") onChange({ ...draft, vocabularyLabel: label });
+    else {
+      if (!labelIsUnique(label, edit.kind === "rename" ? selectedField : undefined)) {
+        setMessage({ text: "Attribute names must be unique within this section.", error: true }); return;
       }
-    } else {
-      const section = selected.section as "meaning" | "optional";
-      if (!labelsAreUnique(section, label)) { setMessage("Attribute names must be unique within this section."); return; }
-      const newField: MetadataAttribute = { key: nextKey(section, label), role: section, label, languageCode: null, required: false, visible: false, displayOrder: section === "meaning" ? meanings.length + 1 : optional.length + 1 };
-      setFields((current) => section === "meaning" ? [...current.filter((field) => field.role === "meaning"), newField, ...current.filter((field) => field.role === "optional")] : [...current, newField]);
-      setSelectedIndex(section === "meaning" ? 1 + meanings.length : 1 + meanings.length + presets.length + optional.length);
+      if (edit.kind === "rename") changeSelected({ label });
+      else {
+        const role = section as "meaning" | "optional";
+        const added: MetadataAttribute = {
+          key: nextKey(role, label), role, label, languageCode: null, required: false, visible: false,
+          displayOrder: (role === "meaning" ? meanings : optional).length + 1,
+        };
+        setFields(role === "meaning" ? [...meanings, added, ...presets, ...optional] : [...meanings, ...presets, ...optional, added]);
+      }
     }
-    setEditAction("none"); setBuffer(""); setMessage("");
+    setEdit(undefined); setMessage(undefined);
   }
-  const focused = panel.focused;
+  function toggleVisible(): void {
+    if (section === "vocabulary") setMessage({ text: "The vocabulary column is always shown." });
+    else if (selectedField && !isActiveAttribute(selectedField)) setMessage({ text: "Press I to activate this attribute before showing it in the list." });
+    else if (selectedField) { changeSelected({ visible: !selectedField.visible }); setMessage(undefined); }
+  }
+  function toggleActive(): void {
+    if (section !== "preset" || !selectedField) return;
+    changeSelected({ active: !isActiveAttribute(selectedField) }); setMessage(undefined);
+  }
+  function makePrimary(): void {
+    if (section !== "meaning" || !selectedField || isPrimary) return;
+    if (selectedField.id === undefined) { setMessage({ text: "Save this new meaning before making it the Primary Meaning." }); return; }
+    setFields([selectedField, ...meanings.filter((field) => field !== selectedField)].map((field) => ({ ...field, required: false })).concat(presets, optional));
+    setSelectedIndex(1);
+    setMessage({ text: `${selectedField.label} will become the Primary Meaning when you save.` });
+  }
+  function beginDelete(): void {
+    if (section === "preset") setMessage({ text: "Language preset attributes cannot be deleted. I deactivates one." });
+    else if (section === "vocabulary") setMessage({ text: "The vocabulary cannot be deleted." });
+    else if (isPrimary) setMessage({ text: "The Primary Meaning cannot be deleted." });
+    else if (selectedField) { setDeleting(wordsWithField(selectedField)); setMessage(undefined); }
+  }
+  function confirmDelete(): void {
+    setDeleting(undefined);
+    if (!selectedField) return;
+    setFields(fields.filter((field) => field !== selectedField));
+    setSelectedIndex(safeSelectedIndex - 1);
+    setMessage({ text: selectedField.id === undefined ? `${selectedField.label} deleted.` : `${selectedField.label} will be deleted when you save.` });
+  }
+
   useInput((input, key) => {
     if (!focused) return;
-    if (key.ctrl && input === "c") return;
-    if (editAction !== "none") {
-      if (key.escape) { setEditAction("none"); setBuffer(""); setMessage(""); return; }
-      if (key.return) { commitEdit(); return; }
+    if (edit) {
+      handleEditKey(input, key, {
+        commit: commitEdit,
+        cancel: () => { setEdit(undefined); setMessage(undefined); },
+        clear: () => { setEdit({ ...edit, value: "" }); setMessage(undefined); },
+        say: setMessage,
+      });
       return;
     }
-    if (key.escape) { onCancel(); return; }
-    if (key.upArrow) { if (safeSelectedIndex === 0) panel.onTop(); else setSelectedIndex((value) => Math.max(0, value - 1)); setMessage(""); return; }
-    if (key.downArrow) { setSelectedIndex((value) => Math.min(selections.length - 1, value + 1)); setMessage(""); return; }
-    if (key.ctrl && input.toLowerCase() === "p") { promoteSelectedMeaning(); return; }
-    if (key.ctrl && input.toLowerCase() === "a") { beginAdd(); return; }
-    if (key.ctrl && input.toLowerCase() === "r") { beginRename(); return; }
-    if (key.tab) { togglePreset(); return; }
-    if (input === " ") {
-      if (selected.section === "vocabulary") { setMessage("Vocabulary is always shown."); return; }
-      if (selectedField) setFields((current) => current.map((field) => field === selectedField ? { ...field, visible: !field.visible } : field));
-      return;
-    }
-    if (key.delete) {
-      if (selected.section === "preset") { setMessage("Preset attributes cannot be removed. Tab toggles activation."); return; }
-      if (selected.section === "vocabulary") { setMessage("Vocabulary cannot be deleted."); return; }
-      if (!selectedField) return;
-      if (selected.section === "meaning" && meanings[0] === selectedField) { setMessage("The Primary Meaning cannot be deleted."); return; }
-      setFields((current) => current.filter((field) => field !== selectedField)); setSelectedIndex((value) => Math.max(0, value - 1)); setMessage(`${selectedField.label} will be removed if changes are saved.`);
-    }
+    if (deleting !== undefined) { handleDeleteKey(input, key, { confirm: confirmDelete, cancel: () => setDeleting(undefined) }); return; }
+    if (handlePanelKey(panel, input, key)) { setMessage(undefined); return; }
+    panel.setNotice();
+    if (key.upArrow) { setMessage(undefined); if (safeSelectedIndex === 0) panel.onTop(); else setSelectedIndex(safeSelectedIndex - 1); }
+    else if (key.downArrow) { setMessage(undefined); setSelectedIndex(Math.min(selections.length - 1, safeSelectedIndex + 1)); }
+    else if (key.return) beginRename();
+    else if (key.delete) beginDelete();
+    else if (input === " " || key.leftArrow || key.rightArrow) toggleVisible();
+    else if (key.ctrl || key.meta) return;
+    else if (input.toLowerCase() === "a") beginAdd();
+    else if (input.toLowerCase() === "d") beginDelete();
+    else if (input.toLowerCase() === "i") toggleActive();
+    else if (input.toLowerCase() === "p") makePrimary();
   });
 
-  const meaningFooter = meanings[0] === selectedField ? "↑↓ navigate | Ctrl+A add | Ctrl+R rename | Space show/hide | Esc leave" : `↑↓ navigate | Ctrl+A add | Ctrl+R rename${selectedField?.id === undefined ? "" : " | Ctrl+P make primary"} | Space show/hide | Del remove | Esc leave`;
-  const footer = editAction !== "none" ? "Enter confirm | Esc cancel edit" : selected.section === "vocabulary" ? "↑↓ navigate | Ctrl+R rename | Esc leave" : selected.section === "meaning" ? meaningFooter : selected.section === "preset" ? "↑↓ select | Tab active/inactive | Ctrl+R rename | Space show/hide | Esc leave" : "↑↓ navigate | Ctrl+A add | Ctrl+R rename | Space show/hide | Del remove | Esc leave";
-  useEffect(() => {
-    panel.setNavigationHint(footer);
-    return () => panel.setNavigationHint("");
-  }, [panel.setNavigationHint, footer]);
-  const lines: Array<{ text: string; color?: string; borderColor?: string; bold?: boolean; selected?: boolean; inactiveLabel?: string }> = [];
-  function group(section: AttributeSection, title: string, description: string, members: Array<{ field: MetadataAttribute; index: number }>): void {
-    const borderColor = focused && selected.section === section ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR;
-    const innerWidth = Math.max(1, width - 4);
-    const line = (text: string, color?: string, bold?: boolean, focused = false, inactiveLabel?: string) => lines.push({ text: padLine(text, innerWidth), color, borderColor, bold, selected: focused, inactiveLabel });
-    lines.push({ text: `┌${"─".repeat(Math.max(1, width - 2))}┐`, color: borderColor });
-    line(title, borderColor, true);
-    line(description, AUXILIARY_TEXT_COLOR);
-    if (section === "vocabulary") line(`${focused && selected.section === "vocabulary" ? ">" : " "} ${vocabularyLabel} [shown] (required)`, focused && selected.section === "vocabulary" ? SELECTED_TEXT_COLOR : "white", false, focused && selected.section === "vocabulary");
-    else if (!members.length) line(`${focused && selected.section === section ? ">" : " "} No optional attributes`, AUXILIARY_TEXT_COLOR, false, focused && selected.section === section);
-    else for (const { field, index } of members) {
-      const rowFocused = focused && selected.fieldIndex === index;
-      const color = rowFocused ? SELECTED_TEXT_COLOR : "white";
-      line(`${rowFocused ? ">" : " "} ${field.label} [${field.visible ? "shown" : "hidden"}]${meanings[0] === field ? " (primary)" : ""}`, color, false, rowFocused, isActiveAttribute(field) ? undefined : field.label);
+  const roomy = width >= 60;
+  const gap = roomy ? "   " : "  ";
+  const columnHeading = roomy ? "List column" : "List";
+  const visibilityWidth = Math.max(displayWidth(columnHeading), displayWidth("○ hidden"));
+  const nameSpace = width - 4 - visibilityWidth - STATUS_WIDTH - gap.length * 2;
+  const nameWidth = Math.max(4, Math.min(nameSpace, Math.max(23, ...[vocabularyLabel, ...fields.map(({ label }) => label)].map((label) => displayWidth(label)))));
+  const tableWidth = Math.min(width, Math.max(SETTING_TABLE_WIDTH, 4 + nameWidth + visibilityWidth + STATUS_WIDTH + gap.length * 2));
+
+  const lines: SettingLine[] = [];
+  function pushRow(id: string, selection: AttributeSelection): void {
+    const { field } = selection;
+    const focusedRow = focused && section === selection.section && selectedField === field;
+    const adding = !field && selection.section !== "vocabulary";
+    if (adding && !(focusedRow && edit)) {
+      lines.push({ id, focused: focusedRow, element: <SettingRow focused={focusedRow} width={tableWidth} cells={[
+        { text: rowMarker(focusedRow) }, { text: selection.section === "meaning" ? "+ Add meaning" : "+ Add optional attribute", color: ACCENT_COLOR },
+      ]} /> });
+      return;
     }
-    lines.push({ text: `└${"─".repeat(Math.max(1, width - 2))}┘`, color: borderColor });
+    const inactive = field !== undefined && !isActiveAttribute(field);
+    const visible = field ? field.visible : !adding;
+    const visibility = padCell(inactive ? "-" : visible ? "● shown" : "○ hidden", visibilityWidth);
+    const status = adding || (field && field.id === undefined) ? "new" : !field ? "required" : field === meanings[0] ? "primary" : inactive ? "inactive" : "";
+    if (focusedRow && edit) {
+      lines.push({ id: "edit", focused: true, element: <SettingEditRow value={edit.value} inputWidth={nameWidth} after={gap + visibility + gap + status} width={tableWidth} inputKey="attribute-edit"
+        onChange={(value) => { setEdit((current) => current && { ...current, value }); setMessage(undefined); }} /> });
+      return;
+    }
+    lines.push({ id, focused: focusedRow, element: <SettingRow focused={focusedRow} danger={deleting !== undefined} width={tableWidth} cells={[
+      { text: rowMarker(focusedRow) },
+      { text: padCell(field?.label ?? vocabularyLabel, nameWidth, "middle") + gap, color: inactive ? AUXILIARY_TEXT_COLOR : undefined },
+      { text: visibility, color: visible && !inactive ? SHOWN_TEXT_COLOR : AUXILIARY_TEXT_COLOR },
+      { text: gap + status, color: AUXILIARY_TEXT_COLOR },
+    ]} /> });
   }
-  const indexed = fields.map((field, index) => ({ field, index }));
-  group("vocabulary", "Vocabulary", "The workbook type is fixed. This display name can be changed.", []);
-  group("meaning", "Meanings", "Meaning values are optional. Space shows or hides a column. Up to five meanings.", indexed.filter(({ field }) => field.role === "meaning"));
-  if (presets.length) group("preset", "Language Preset Attributes", "Rename, activate, or change visibility. Preset membership is fixed.", indexed.filter(({ field }) => Boolean(field.presetKey)));
-  group("optional", "Optional Attributes", "Custom fields can be added, renamed, shown, hidden, or removed.", indexed.filter(({ field }) => field.role === "optional" && !field.presetKey));
-  // Leave one terminal row free so Ink keeps its incremental-render cache current.
-  const viewportSize = Math.max(1, height - 10 - (editAction !== "none" ? 1 : 0) - (!focused ? 1 : 0));
-  const focusedLine = focused ? Math.max(0, lines.findIndex((line) => line.selected)) : 0;
-  const firstLine = Math.max(0, Math.min(lines.length - viewportSize, focusedLine - Math.floor(viewportSize / 2)));
-  return <Box flexDirection="column"><Text color={AUXILIARY_TEXT_COLOR}>{padLine("Configure field names, activation, and visibility. Changes are staged.", width)}</Text><Text color={message ? "red" : AUXILIARY_TEXT_COLOR}>{padLine(message, width)}</Text>
-    {lines.slice(firstLine, firstLine + viewportSize).map((line, index) => <Text key={firstLine + index} color={line.borderColor ?? line.color}>{line.borderColor ? <>{"│ "}<Text color={line.color} bold={line.bold}><AttributeRowText text={line.text} inactiveLabel={line.inactiveLabel} /></Text>{" │"}</> : line.text}</Text>)}
-    {editAction !== "none" ? <CaretInputLine key={`${editAction}-${selectedIndex}`} prefix={`${editAction === "add" ? "New attribute" : "Display name"}: `} value={buffer} onChange={(value) => { setBuffer(value); setMessage(""); }} width={width} focus={focused} color="cyan" inputKey={`${editAction}-${selectedIndex}`} /> : null}
-    <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`${firstLine > 0 ? "↑ more above" : ""}${firstLine + viewportSize < lines.length ? "  ↓ more below" : ""}`, width)}</Text></Box>;
+  function group(name: AttributeSection, heading: string): void {
+    if (lines.length) lines.push({ id: `space-${name}`, spacer: true });
+    lines.push({ id: `heading-${name}`, element: <SettingRow width={tableWidth} cells={[{ text: `  ${heading}`, color: AUXILIARY_TEXT_COLOR }]} /> });
+    for (const selection of selections) if (selection.section === name) pushRow(selection.field ? `field-${selection.field.key}` : `row-${name}`, selection);
+  }
+  const addingMeaning = edit?.kind === "add" && section === "meaning";
+  group("vocabulary", "Vocabulary");
+  group("meaning", `Meanings  ${meanings.length + (addingMeaning ? 1 : 0)} of ${MAX_MEANINGS}`);
+  if (presets.length) group("preset", "Language preset");
+  group("optional", "Optional");
+
+  function describe(): string {
+    if (edit?.kind === "add") return `New ${section === "meaning" ? "meaning" : "optional attribute"}: type a name, then press Enter.`;
+    if (edit) return `${selectedField?.label ?? vocabularyLabel}: type a new name, then press Enter.`;
+    if (section === "vocabulary") return `${vocabularyLabel}: the word you are learning, always shown in the list.`;
+    if (!selectedField) return section === "meaning" ? "Add another meaning, such as a second language." : "Add your own field, such as a note or a source.";
+    const { label, id } = selectedField;
+    if (deleting !== undefined) {
+      if (id === undefined) return `Delete ${label}? It has not been saved yet.`;
+      return deleting ? `Delete ${label}? Its text will be removed from ${wordCount(deleting)} when you save.` : `Delete ${label}? No words have text for it.`;
+    }
+    if (isPrimary) return `${label}: primary meaning, shown first in practice.`;
+    if (section === "meaning") return id === undefined ? `${label}: new meaning, added when you save.` : `${label}: another meaning. P makes it the primary meaning.`;
+    if (section === "optional") return id === undefined ? `${label}: new attribute, added when you save.` : `${label}: your own field.`;
+    if (isActiveAttribute(selectedField)) return `${label}: comes with the workbook's language.`;
+    const inactive = `${label}: inactive. Its text is kept, and comes back when you activate it.`;
+    return displayWidth(inactive) <= width - 2 ? inactive : `${label}: inactive. Its text is kept for when you activate it.`;
+  }
+  const hints: KeyHint[] = [["↑↓ select", "↑↓"]];
+  if (selectedField && !isActiveAttribute(selectedField)) hints.push("I activate");
+  else if (!selectedField && section !== "vocabulary") hints.push("Enter add");
+  else {
+    hints.push("Enter rename");
+    if (selectedField) hints.push(["Space show/hide", "Space show"]);
+    if (section === "optional" || (section === "meaning" && canAddMeaning)) hints.push("A add");
+    if (section === "meaning" && !isPrimary && selectedField?.id !== undefined) hints.push(["P make primary", "P primary"]);
+    if (section === "optional" || (section === "meaning" && !isPrimary)) hints.push("D delete");
+    if (section === "preset") hints.push("I deactivate");
+  }
+
+  return <SettingList header={`    ${padCell("Name", nameWidth)}${gap}${padCell(columnHeading, visibilityWidth)}${gap}Status`} lines={lines}
+    detail={message?.text ?? (focused ? describe() : "Fields that every word in this workbook can have.")} danger={message?.error || deleting !== undefined}
+    hints={deleting !== undefined ? DELETE_HINTS : panelHints(panel, hints, edit !== undefined)} footerRows={width < 80 ? 2 : 1} width={width} height={panel.height} maxRows={panel.maxRows} />;
 }

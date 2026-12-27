@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput, useStdout } from "ink";
 import { entryAttributeValue } from "../../domain/attributes.js";
 import { WorkbookRow } from "../../data/db.js";
-import { formatImportPreviewFilter, formatImportPreviewRecord, importPreviewPageSize, importPreviewWordCount, IMPORT_EXIT_CHOICES, ImportPreviewFilter, paginateImportPreview } from "../../domain/import.js";
+import { formatImportPreviewFilter, formatImportPreviewRecord, importPreviewPageSize, isCompactImportPreview, importPreviewWordCount, IMPORT_EXIT_CHOICES, ImportPreviewFilter, paginateImportPreview } from "../../domain/import.js";
 import { CaretInputLine } from "../components/text-input.js";
 import { filterEntriesForSearch } from "../../domain/search.js";
 import { LIST_ORDER_OPTIONS } from "../../domain/list-order.js";
@@ -519,6 +519,8 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
 
   if (mode.kind === "importPreview") {
     const visibleRows = importPreviewPageSize(rows, Boolean(mode.error));
+    const compact = isCompactImportPreview(rows);
+    const blank = compact ? null : <Text>{padLine("", width)}</Text>;
     const filters: Array<{ key: ImportPreviewFilter; label: string }> = [
       { key: "records", label: "All" },
       { key: "ready", label: "Ready" },
@@ -539,14 +541,14 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
           <CaretInputLine value={mode.pathBuffer} onChange={(pathBuffer) => dispatchIntent({ type: "importPathBufferChanged", path: pathBuffer })} prefix={mode.loading ? "Loading: " : "File: "} width={Math.max(1, width - 4)} color={mode.focus === "path" ? "white" : AUXILIARY_TEXT_COLOR} focus={mode.focus === "path" && !mode.loading} inputKey={`import-preview-path-${mode.path}`} />
         </Box>
         {mode.error ? <Text color="red">{padLine(mode.error, width)}</Text> : null}
-        <Text>{padLine("", width)}</Text>
+        {blank}
         <Text color={SELECTED_TEXT_COLOR}>{padLine("▔".repeat(width), width)}</Text>
         <Box flexDirection="row" gap={3}>
           <Text color={SELECTED_TEXT_COLOR} bold={true}>Filters</Text>
           {filters.map((item) => <Text key={item.key} color={item.key === mode.filter && mode.focus === "filters" ? SELECTED_TEXT_COLOR : "white"} inverse={item.key === mode.filter}>{formatImportPreviewFilter(item.label, item.key === mode.filter)}</Text>)}
         </Box>
-        <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`Ignored fields: ${mode.preview.diagnostics.filter((item) => item.kind === "ignored-field").length} | Ignored tags: ${mode.preview.diagnostics.filter((item) => item.kind === "ignored-tag").length}`, width)}</Text>
-        <Text>{padLine("", width)}</Text>
+        {compact && mode.error ? null : <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`Ignored fields: ${mode.preview.diagnostics.filter((item) => item.kind === "ignored-field").length} | Ignored tags: ${mode.preview.diagnostics.filter((item) => item.kind === "ignored-tag").length}`, width)}</Text>}
+        {blank}
         <Box flexDirection="column" borderStyle="single" borderColor={mode.focus === "records" ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR} paddingX={1}>
           <Box justifyContent="space-between">
             <Text color={mode.focus === "records" ? SELECTED_TEXT_COLOR : "white"}>Preview</Text>
@@ -556,7 +558,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
           {Array.from({ length: Math.max(0, visibleRows - Math.max(1, pageRecords.length)) }, (_, index) => <Text key={`blank-${index}`}>{padLine("", Math.max(1, width - 4))}</Text>)}
           <Text color={mode.focus === "records" ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>{rightLine(`Page ${safePageIndex + 1}/${pageCount}`, Math.max(1, width - 4))}</Text>
         </Box>
-        <Text>{padLine("", width)}</Text>
+        {blank}
         <Text color={AUXILIARY_TEXT_COLOR}>{rightLine(footer, width)}</Text>
       </Box>
     );

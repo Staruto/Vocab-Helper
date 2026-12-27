@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Text, useInput, useStdout } from "ink";
+import { Box, Text, useInput } from "ink";
 import { WorkbookRow } from "../../data/db.js";
 import { adjacentEntryId, detailNavigationLabel } from "../display/detail-display.js";
 import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
 import { type TtsProvider } from "../../tts/tts.js";
 import { ttsHint, ttsTargetForKey } from "../../tts/tts-target.js";
 import { useTtsPlayback } from "../use-tts-playback.js";
+import { useTerminalSize } from "../use-terminal-size.js";
+import { firstVisibleIndex, moreIndicator, usableRows } from "../viewport.js";
 import { backend } from "../services.js";
 import { padLine, centerLine, truncate } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR } from "../theme.js";
 import { EntryDetails } from "../components/entry-details.js";
 
 export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCreated, onNavigate, onCancel, onQuit }: { workbook: WorkbookRow; entryId: number | null; editing?: boolean; tts: TtsProvider; onCreated: (entryId: number) => void; onNavigate: (entryId: number) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
-  const { stdout } = useStdout();
-  const [size, setSize] = useState(() => ({ width: stdout?.columns ?? 80, height: stdout?.rows ?? 24 }));
-  const { width, height } = size;
+  const { width, height } = useTerminalSize();
   const [boundaryMessage, setBoundaryMessage] = useState("");
   const { message: audioMessage, stop: stopAudio, play: playAudio } = useTtsPlayback(tts);
   const [entries, setEntries] = useState(() => backend.listEntries(workbook.id));
@@ -29,11 +29,6 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   function dispatch(action: import("../../state/detail-editor.js").DetailEditorAction): void {
     if (editorRef.current) replaceEditor(updateDetailEditor(editorRef.current, action, workbook, tagTypes));
   }
-  useEffect(() => {
-    if (!stdout) return;
-    const resize = () => setSize({ width: stdout.columns ?? 80, height: stdout.rows ?? 24 });
-    stdout.on("resize", resize); return () => { stdout.off("resize", resize); };
-  }, [stdout]);
   useEffect(() => { stopAudio(); }, [entryId, editing, tts]);
   useInput((input, key) => {
     if (key.ctrl && input === "c") { onQuit(); return; }
@@ -85,18 +80,18 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
     const picker = editor.picker;
     const type = tagTypes.find((type) => type.id === picker.typeId)!;
     const viewport = Math.max(1, height - 6);
-    const first = Math.max(0, Math.min(type.tags.length - viewport, picker.cursor - Math.floor(viewport / 2)));
+    const first = firstVisibleIndex(type.tags.length, picker.cursor, viewport);
     return <Box flexDirection="column">
       <Text color="cyan" bold>{centerLine(`${entry?.vocabulary ?? "New Vocabulary"} — ${type.name}`, width)}</Text>
       <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Select tags. Changes remain staged until saved.", width)}</Text>
       <Text>{padLine("", width)}</Text>
       {type.tags.length ? type.tags.slice(first, first + viewport).map((tag, index) => <Text key={tag.id} color={first + index === picker.cursor ? "black" : "white"} backgroundColor={first + index === picker.cursor ? "white" : undefined}>{padLine(`${first + index === picker.cursor ? ">" : " "} [${picker.tagIds.includes(tag.id) ? "●" : " "}] ${tag.name}`, width)}</Text>) : <Text color={AUXILIARY_TEXT_COLOR}>{padLine("No tags configured for this type.", width)}</Text>}
-      <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`${first > 0 ? "↑ more above" : ""}${first + viewport < type.tags.length ? "  ↓ more below" : ""}`, width)}</Text>
+      <Text color={AUXILIARY_TEXT_COLOR}>{padLine(moreIndicator(first, viewport, type.tags.length), width)}</Text>
       <Text color={AUXILIARY_TEXT_COLOR} italic>{padLine("↑↓ select | Space toggle | Enter stage and back | Esc cancel | Ctrl+S exit", width)}</Text>
     </Box>;
   }
   if (editor.mode === "edit") return <Box flexDirection="column">
-    <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary editor={editor} onChange={(value) => dispatch({ type: "change", value })} viewportHeight={Math.max(1, height - 4)} />
+    <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary editor={editor} onChange={(value) => dispatch({ type: "change", value })} maxRows={usableRows(height) - 2} />
     <Text color="red">{padLine(editor.error, width)}</Text>
     <Text color={AUXILIARY_TEXT_COLOR} italic>{padLine("↑↓ rows | Enter edit tags | Esc / Ctrl+S exit", width)}</Text>
   </Box>;
@@ -108,7 +103,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   const previousLabel = previousEntry ? `← ${truncate(previousEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))}` : detailNavigationLabel(null, "previous");
   const nextLabel = nextEntry ? `${truncate(nextEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))} →` : detailNavigationLabel(null, "next");
   return <Box flexDirection="column">
-    <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary />
+    <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary maxRows={usableRows(height) - 2 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}
     {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
     <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), "Ctrl+E edit | Esc returns to the vocabulary list"].filter(Boolean).join(" | "), width)}</Text>

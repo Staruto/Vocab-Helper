@@ -134,7 +134,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     for (let index = 0; index < 8; index++) rendered = await key("\x1b[B", /Esc close/); // 20 help lines in 12 rows.
     assert.match(assertFits(rendered, 16), /Esc clears a command or search/);
     await key("\x1b", /Page 6\/9/);
-    await key("\x1b", /Selected: Height test/);
+    await key("\x1b", /Create new workbook/); // The short menu omits its selection summary.
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       const closed = once(child, "close"); child.kill(); await closed;

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Box, Text, useInput, useStdout } from "ink";
+import { useMemo, useState } from "react";
+import { Box, Text, useInput } from "ink";
 import { isActiveAttribute, createPresetAttributes } from "../../domain/attributes.js";
 import { LANGUAGE_PRESET_DEFINITIONS, MeaningAttribute, MetadataAttribute, VocabularyKind, WorkbookConfigurationInput, WorkbookDataLossError, WorkbookRow } from "../../data/db.js";
 import { CaretInputLine } from "../components/text-input.js";
@@ -7,6 +7,11 @@ import { backend } from "../services.js";
 import { centerLine, padLine, rightLine } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR } from "../theme.js";
 import { AttributeRowText } from "../components/attribute-row-text.js";
+import { ScrollRows } from "../components/scroll-rows.js";
+import { useTerminalSize } from "../use-terminal-size.js";
+import { firstVisibleIndex, moreIndicator, usableRows } from "../viewport.js";
+
+const MIN_FULL_HEIGHT = 20;
 
 type LanguagePreset = { code: string; label: string };
 const LANGUAGE_PRESETS: LanguagePreset[] = [
@@ -27,8 +32,9 @@ const VOCABULARY_TYPES: Array<{ kind: VocabularyKind; code: string | null; label
 type CreateStage = "name" | "type" | "label" | "preset" | "pos" | "tags" | "meaning-count" | "meaning" | "attributes" | "confirm" | "destructive-confirm";
 
 export function WorkbookWizard({ existingWorkbook, onSave, onCancel, onQuit }: { existingWorkbook?: WorkbookRow; onSave: (input: WorkbookConfigurationInput, confirmDataLoss: boolean) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
-  const { stdout } = useStdout();
-  const [width, setWidth] = useState(() => stdout?.columns ?? 80);
+  const { width, height } = useTerminalSize();
+  const compact = height < MIN_FULL_HEIGHT;
+  const contentRows = usableRows(height) - (compact ? 4 : 7); // Title, description, error, footer, and optional blank rows.
   const [stage, setStage] = useState<CreateStage>("name");
   const [history, setHistory] = useState<CreateStage[]>([]);
   const initialTypeIndex = existingWorkbook ? Math.max(0, VOCABULARY_TYPES.findIndex((item) => item.kind === existingWorkbook.vocabularyKind && item.code === existingWorkbook.vocabularyLanguageCode)) : 0;
@@ -66,7 +72,6 @@ export function WorkbookWizard({ existingWorkbook, onSave, onCancel, onQuit }: {
           : stage === "meaning"
             ? meanings[meaningIndex]?.label ?? ""
             : null;
-  useEffect(() => { if (!stdout) return; const f = () => setWidth(stdout.columns ?? 80); stdout.on("resize", f); return () => { stdout.off("resize", f); }; }, [stdout]);
 
   function go(next: CreateStage): void { setHistory((items) => [...items, stage]); setStage(next); setError(""); setSelected(0); setEditAction("none"); setEditBuffer(""); }
   function back(): void { const previous = history.at(-1); if (!previous) return; setHistory((items) => items.slice(0, -1)); setStage(previous); setError(""); setEditAction("none"); }
@@ -204,16 +209,21 @@ export function WorkbookWizard({ existingWorkbook, onSave, onCancel, onQuit }: {
   if (stage === "attributes") { description = "Add any custom fields you want to store. Language preset fields are managed separately."; footer = "↑↓ select | Ctrl+A add | Ctrl+R rename | Del delete | ←/→ navigate"; }
   if (stage === "confirm") { description = `Review the workbook configuration before ${existingWorkbook ? "saving" : "creating"} it.`; footer = `← back | Enter ${existingWorkbook ? "save" : "create"} | Esc cancel`; }
   if (stage === "destructive-confirm") { description = "This change will permanently remove stored field values."; footer = "Type yes and press Enter | Esc cancel"; }
-  return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(title, width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine(description, width)}</Text><Text>{padLine("", width)}</Text>
+  const blank = compact ? null : <Text>{padLine("", width)}</Text>;
+  const listLength = stage === "preset" ? presetAttributes.length : listItems.length;
+  const listViewport = Math.max(1, contentRows - 1); // The last row holds the text input or the scroll indicator.
+  const firstItem = firstVisibleIndex(listLength, selected, listViewport);
+  const listIndicator = <Text color={AUXILIARY_TEXT_COLOR}>{padLine(moreIndicator(firstItem, listViewport, listLength), width)}</Text>;
+  return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(title, width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine(description, width)}</Text>{blank}
     {stage === "name" ? <CaretInputLine key="workbook-name" prefix="Workbook name: " value={name} onChange={(value) => { setName(value); setError(""); }} width={width} inputKey="workbook-name" /> : null}
     {stage === "type" ? existingWorkbook ? <Text color={SELECTED_TEXT_COLOR}>{padLine(selectedType.label, width)}</Text> : VOCABULARY_TYPES.map((item, index) => <Text key={item.label} color={index === typeIndex ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>{padLine(`${index === typeIndex ? ">" : " "} ${item.label}`, width)}</Text>) : null}
     {stage === "label" ? <CaretInputLine key="vocabulary-label" prefix="Vocabulary label: " value={vocabularyLabel} onChange={(value) => { setVocabularyLabel(value); setError(""); }} width={width} inputKey="vocabulary-label" /> : null}
-    {stage === "preset" ? <>{presetAttributes.map((field, index) => <Text key={field.key} color={index === selected ? SELECTED_TEXT_COLOR : "white"}><AttributeRowText text={padLine(`${index === selected ? ">" : " "} ${field.label} [${field.visible ? "shown" : "hidden"}]`, width)} inactiveLabel={isActiveAttribute(field) ? undefined : field.label} /></Text>)}{editAction === "rename" ? <CaretInputLine prefix="Rename: " value={editBuffer} onChange={setEditBuffer} width={width} inputKey={`preset-rename-${selected}`} /> : null}</> : null}
+    {stage === "preset" ? <>{presetAttributes.slice(firstItem, firstItem + listViewport).map((field, index) => <Text key={field.key} color={firstItem + index === selected ? SELECTED_TEXT_COLOR : "white"}><AttributeRowText text={padLine(`${firstItem + index === selected ? ">" : " "} ${field.label} [${field.visible ? "shown" : "hidden"}]`, width)} inactiveLabel={isActiveAttribute(field) ? undefined : field.label} /></Text>)}{editAction === "rename" ? <CaretInputLine prefix="Rename: " value={editBuffer} onChange={setEditBuffer} width={width} inputKey={`preset-rename-${selected}`} /> : listLength > listViewport ? listIndicator : null}</> : null}
     {stage === "pos" ? <><Text color={addPosType ? "green" : AUXILIARY_TEXT_COLOR}>{padLine(`Add Part of Speech: ${addPosType ? "Yes" : "No"}`, width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine((presetDefinition?.partOfSpeechTags ?? []).length ? `Preset tags: ${(presetDefinition?.partOfSpeechTags ?? []).join(", ")}` : "No preset tags are currently defined for this language.", width)}</Text></> : null}
     {stage === "meaning-count" ? <Text>{padLine(`Meaning attributes: ${meaningCount}`, width)}</Text> : null}
     {stage === "meaning" ? <><CaretInputLine key={`meaning-${meaningIndex}`} prefix={`Meaning ${meaningIndex + 1}/${meaningCount}: `} value={meanings[meaningIndex]?.label ?? ""} onChange={(value) => { setMeaningPalette(null); setMeanings((items) => items.map((item, index) => index === meaningIndex ? { ...item, label: value, languageCode: null } : item)); setError(""); }} width={width} inputKey={`meaning-${meaningIndex}`} />{meaningPalette !== null ? LANGUAGE_PRESETS.map((item, index) => <Text key={item.code} color={index === meaningPalette ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>{padLine(`${index === meaningPalette ? ">" : " "} ${item.label} (${item.code})`, width)}</Text>) : null}</> : null}
-    {(stage === "tags" || stage === "attributes") ? <>{listItems.length ? listItems.map((item, index) => <Text key={`${index}-${typeof item === "string" ? item : ""}`} color={index === selected ? SELECTED_TEXT_COLOR : "white"}>{padLine(`${index === selected ? ">" : " "} ${item}`, width)}</Text>) : <Text color={AUXILIARY_TEXT_COLOR}>{padLine(stage === "tags" ? "No tags." : "No optional attributes.", width)}</Text>}{editAction !== "none" ? <CaretInputLine key={`${stage}-${editAction}-${selected}`} prefix={`${editAction === "add" ? "Add" : "Rename"}: `} value={editBuffer} onChange={(value) => { setEditBuffer(value); setError(""); }} width={width} inputKey={`${stage}-${editAction}-${selected}`} /> : <Text>{padLine("", width)}</Text>}</> : null}
+    {(stage === "tags" || stage === "attributes") ? <>{listItems.length ? listItems.slice(firstItem, firstItem + listViewport).map((item, index) => <Text key={`${firstItem + index}-${item}`} color={firstItem + index === selected ? SELECTED_TEXT_COLOR : "white"}>{padLine(`${firstItem + index === selected ? ">" : " "} ${item}`, width)}</Text>) : <Text color={AUXILIARY_TEXT_COLOR}>{padLine(stage === "tags" ? "No tags." : "No optional attributes.", width)}</Text>}{editAction !== "none" ? <CaretInputLine key={`${stage}-${editAction}-${selected}`} prefix={`${editAction === "add" ? "Add" : "Rename"}: `} value={editBuffer} onChange={(value) => { setEditBuffer(value); setError(""); }} width={width} inputKey={`${stage}-${editAction}-${selected}`} /> : listIndicator}</> : null}
     {stage === "confirm" ? <>{summary.map((line) => <Text key={line}>{padLine(line, width)}</Text>)}<Text>{padLine("", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine(`Press Enter to ${existingWorkbook ? "save changes" : "create the workbook"}.`, width)}</Text></> : null}
-    {stage === "destructive-confirm" ? <>{destructiveFields.map((field) => <Text key={field.label} color="red">{padLine(`${field.label}: ${field.valueCount} populated value(s)`, width)}</Text>)}<Text>{padLine("", width)}</Text><CaretInputLine key="workbook-destructive-confirm" prefix="Confirmation: " value={confirmBuffer} onChange={(value) => { setConfirmBuffer(value); setError(""); }} width={width} color="cyan" inputKey="workbook-destructive-confirm" /></> : null}
-    <Text>{padLine("", width)}</Text><Text color="red">{padLine(error, width)}</Text><Text>{padLine("", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{rightLine(footer, width)}</Text></Box>;
+    {stage === "destructive-confirm" ? <><ScrollRows rows={destructiveFields.map((field) => ({ id: field.label, element: <Text color="red">{padLine(`${field.label}: ${field.valueCount} populated value(s)`, width)}</Text> }))} maxRows={contentRows - (compact ? 1 : 2)} width={width} />{blank}<CaretInputLine key="workbook-destructive-confirm" prefix="Confirmation: " value={confirmBuffer} onChange={(value) => { setConfirmBuffer(value); setError(""); }} width={width} color="cyan" inputKey="workbook-destructive-confirm" /></> : null}
+    {blank}<Text color="red">{padLine(error, width)}</Text>{blank}<Text color={AUXILIARY_TEXT_COLOR}>{rightLine(footer, width)}</Text></Box>;
 }

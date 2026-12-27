@@ -11,8 +11,7 @@ import { leaveAlternateScreen } from "./terminal.js";
 import { VocabularyScreen } from "./screens/vocabulary-screen.js";
 import { PracticeProfileScreen } from "./screens/practice-profile-screen.js";
 import { PracticeScreen } from "./screens/practice-screen.js";
-import { MetadataSettingsScreen } from "./screens/settings/attribute-settings-screen.js";
-import { TagSettingsScreen } from "./screens/settings/tag-settings-screen.js";
+import type { SettingsSection } from "./screens/settings/settings-navigation.js";
 import { EntryViewScreen } from "./screens/entry-view-screen.js";
 import { WorkbookWizard } from "./screens/workbook-wizard.js";
 import { WorkbookDeleteConfirmScreen } from "./screens/workbook-delete-screen.js";
@@ -23,8 +22,7 @@ type AppScreen =
   | { kind: "create-workbook" }
   | { kind: "edit-workbook"; workbook: WorkbookRow }
   | { kind: "delete-workbook"; workbook: WorkbookRow; confirm: string }
-  | { kind: "settings"; workbook: WorkbookRow }
-  | { kind: "tags"; workbook: WorkbookRow }
+  | { kind: "settings"; workbook: WorkbookRow; section?: SettingsSection }
   | { kind: "add"; workbook: WorkbookRow }
   | { kind: "view"; workbook: WorkbookRow; entryId: number; editing?: boolean; listContext?: VocabularyListContext }
   | { kind: "profile"; workbook: WorkbookRow }
@@ -153,7 +151,7 @@ export function App(): JSX.Element {
   }
 
   if (screen.kind === "vocab") {
-    return <VocabularyScreen workbook={screen.workbook} initialListContext={screen.listContext} onBackToMenu={backToMenu} onQuit={quit} onOpenSettings={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id) })} onOpenTags={() => setScreen({ kind: "tags", workbook: refreshWorkbook(screen.workbook.id) })} onOpenProfile={() => setScreen({ kind: "profile", workbook: refreshWorkbook(screen.workbook.id) })} onAddEntry={() => setScreen({ kind: "add", workbook: screen.workbook })} onViewEntry={(entryId, editing, listContext) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing, listContext })} onStartPractice={(count) => { const n = count ?? 15; setScreen({ kind: "practice", workbook: refreshWorkbook(screen.workbook.id), count: Math.min(n, backend.countEntries(screen.workbook.id)) }); }} />;
+    return <VocabularyScreen workbook={screen.workbook} initialListContext={screen.listContext} onBackToMenu={backToMenu} onQuit={quit} onOpenSettings={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id) })} onOpenTags={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id), section: "Tags" })} onOpenProfile={() => setScreen({ kind: "profile", workbook: refreshWorkbook(screen.workbook.id) })} onAddEntry={() => setScreen({ kind: "add", workbook: screen.workbook })} onViewEntry={(entryId, editing, listContext) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing, listContext })} onStartPractice={(count) => { const n = count ?? 15; setScreen({ kind: "practice", workbook: refreshWorkbook(screen.workbook.id), count: Math.min(n, backend.countEntries(screen.workbook.id)) }); }} />;
   }
 
   if (screen.kind === "profile") return <PracticeProfileScreen workbook={screen.workbook} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
@@ -161,12 +159,11 @@ export function App(): JSX.Element {
   if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} count={screen.count} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} onDone={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} />;
 
   if (screen.kind === "settings") {
-    const savedTtsSettings = backend.getTtsSettings();
-    return <SettingsScreen workbook={screen.workbook} backend={backend} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
-    ttsStatus={ttsStatus} savedTtsSettings={savedTtsSettings}
-    onTtsSettingsSaved={({ enabled, providerId }) => {
+    return <SettingsScreen workbook={screen.workbook} backend={backend} initialSection={screen.section} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
+    ttsStatus={ttsStatus} savedTtsSettings={backend.getTtsSettings()}
+    onTtsSettingsSaved={({ enabled, providerId }, previous) => {
       tts.setSelectedProviderId(enabled ? providerId : NULL_TTS_PROVIDER_ID);
-      if (enabled && !savedTtsSettings.enabled) ttsStatus.checkLocalEngines();
+      if (enabled && !previous.enabled) ttsStatus.checkLocalEngines();
     }}
     ttsEngineEditing={{
       store: ttsEngineConfig,
@@ -176,11 +173,8 @@ export function App(): JSX.Element {
         void ttsStatus.recheck(providerIdForEditor(engine));
       },
       createPreview: (engine, draft) => createTtsVoicePreview(engine, draft, undefined, ttsStatus),
-    }}
-    renderAttributes={(panel, draft, leave) => <MetadataSettingsScreen panel={panel} draft={draft} onCancel={leave} />}
-    renderTags={(panel, draft, leave) => <TagSettingsScreen workbook={screen.workbook} panel={panel} draft={draft} onSave={() => {}} onCancel={leave} onQuit={quit} />} />;
+    }} />;
   }
-  if (screen.kind === "tags") return <TagSettingsScreen workbook={screen.workbook} onSave={(draft, confirmDataLoss) => { backend.updateWorkbookTags(screen.workbook.id, draft, confirmDataLoss); setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) }); }} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
   if (screen.kind === "view" || screen.kind === "add") return <EntryViewScreen key={screen.kind === "add" ? "new" : screen.entryId} workbook={screen.workbook} entryId={screen.kind === "add" ? null : screen.entryId} editing={screen.kind === "view" && screen.editing} tts={tts} onCreated={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId })} onNavigate={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing: false, listContext: screen.kind === "view" ? screen.listContext : undefined })} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id), listContext: screen.kind === "view" ? screen.listContext : undefined })} onQuit={quit} />;
 
   if (screen.kind === "create-workbook") {
