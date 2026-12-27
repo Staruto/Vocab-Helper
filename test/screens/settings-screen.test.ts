@@ -343,7 +343,9 @@ test("Ctrl+S saves every changed section in place", { timeout: 30_000 }, async (
     assert.doesNotMatch(adding, /\+ Add meaning/);
     await a.press("apid", /> apid +○ hidden +new/); // Shortcut letters are typed as text.
     for (let i = 0; i < 3; i++) await a.press("\x7f");
-    await a.press("pt", /> apt +○ hidden/);
+    const typed = await a.press("pt", /> apt +○ hidden/);
+    assert.match(settingsRow(typed, "> apt"), /\x1b\[48;2;180;160;255m/);
+    assert.match(settingsRow(typed, "> apt"), /\x1b\[48;2;255;255;255m\x1b\[30m \x1b/); // White block caret.
     await a.press("\r", /> apt +○ hidden +new/);
     await a.press("p", /Save this new meaning before/);
     let rendered = await a.press("\x13", /Saved\./);

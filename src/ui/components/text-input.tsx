@@ -158,11 +158,13 @@ type CaretInputLineProps = {
   color?: string;
   backgroundColor?: string;
   prefixColor?: string;
+  /** Color of the block caret, for backgrounds where the terminal's white is too faint. */
+  caretColor?: string;
   focus?: boolean;
   inputKey?: string;
 };
 
-export function CaretInputLine({ value, onChange, prefix = "", width, color, backgroundColor, prefixColor, focus = true, inputKey = "default" }: CaretInputLineProps): JSX.Element {
+export function CaretInputLine({ value, onChange, prefix = "", width, color, backgroundColor, prefixColor, caretColor = backgroundColor === "white" ? "black" : "white", focus = true, inputKey = "default" }: CaretInputLineProps): JSX.Element {
   const { internal_eventEmitter: inputEvents } = useStdin();
   const [cursor, setCursor] = useState(() => splitGraphemes(value).length);
   const lastEmittedValue = useRef(value);
@@ -205,5 +207,5 @@ export function CaretInputLine({ value, onChange, prefix = "", width, color, bac
   }, [focus, inputEvents, onChange]);
 
   const segments = buildInputSegments(prefix, value, cursor, width);
-  return <Text color={color} backgroundColor={backgroundColor}><Text color={prefixColor}>{segments.prefix}</Text>{segments.before}{focus ? <Text color={backgroundColor === "white" ? "white" : "black"} backgroundColor={backgroundColor === "white" ? "black" : "white"}>{segments.cursorCell}</Text> : segments.cursorCell}{segments.after}{segments.padding}</Text>;
+  return <Text color={color} backgroundColor={backgroundColor}><Text color={prefixColor}>{segments.prefix}</Text>{segments.before}{focus ? <Text color={backgroundColor === "white" ? "white" : "black"} backgroundColor={caretColor}>{segments.cursorCell}</Text> : segments.cursorCell}{segments.after}{segments.padding}</Text>;
 }

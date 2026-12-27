@@ -21,24 +21,23 @@ export type SettingCell = { text: string; color?: string };
 /** Text before a row's name; the focused row is marked. */
 export function rowMarker(focused: boolean): string { return focused ? "  > " : "    "; }
 
-function FocusBar({ danger = false, children }: { danger?: boolean; children: React.ReactNode }): JSX.Element {
-  return <Text wrap="truncate-end" inverse color={danger ? DANGER_COLOR : ACCENT_COLOR} backgroundColor={FOCUS_BAR_TEXT_COLOR}>{children}</Text>;
-}
-
 /** One line of a settings list. The focused row is a bar at least `width` wide, so its cells drop their own colors. */
 export function SettingRow({ cells, focused = false, danger, width }: { cells: SettingCell[]; focused?: boolean; danger?: boolean; width: number }): JSX.Element {
   if (!focused) return <Text wrap="truncate-end">{cells.map((cell, index) => <Text key={index} color={cell.color}>{cell.text}</Text>)}</Text>;
   const text = cells.map((cell) => cell.text).join("");
-  return <FocusBar danger={danger}>{text}{" ".repeat(Math.max(0, width - displayWidth(text)))}</FocusBar>;
+  return <Text wrap="truncate-end" inverse color={danger ? DANGER_COLOR : ACCENT_COLOR} backgroundColor={FOCUS_BAR_TEXT_COLOR}>
+    {text}{" ".repeat(Math.max(0, width - displayWidth(text)))}
+  </Text>;
 }
 
 /** The focused row while its text is edited in place; the columns after it stay put. */
 export function SettingEditRow({ before = "", value, onChange, inputWidth, after = "", width, inputKey }: { before?: string; value: string; onChange: (value: string) => void; inputWidth: number; after?: string; width: number; inputKey: string }): JSX.Element {
   const start = rowMarker(true) + before;
-  return <FocusBar>
-    {start}<CaretInputLine value={value} onChange={onChange} width={inputWidth} inputKey={inputKey} />{after}
+  // Direct colors instead of inverse, which would also swap the caret's colors.
+  return <Text wrap="truncate-end" color={FOCUS_BAR_TEXT_COLOR} backgroundColor={ACCENT_COLOR}>
+    {start}<CaretInputLine value={value} onChange={onChange} width={inputWidth} inputKey={inputKey} caretColor="#ffffff" />{after}
     {" ".repeat(Math.max(0, width - displayWidth(start) - inputWidth - displayWidth(after)))}
-  </FocusBar>;
+  </Text>;
 }
 
 /** A key hint, optionally with a shorter form for narrow terminals. */
