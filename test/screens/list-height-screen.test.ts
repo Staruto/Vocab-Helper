@@ -81,6 +81,15 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     assert.match(text, /- Height test/);
     assert.doesNotMatch(text, /\/del/);
 
+    text = assertFits(await key("/delete 13", /> \/delete 13/), 24);
+    assert.match(text, /Enter run \| Esc clear/);
+    assert.match(text, /Enter to run, Esc to clear\./);
+    assert.doesNotMatch(text, /Esc menu|Esc for menu/);
+    text = assertFits(await key("\x1b"), 24);
+    assert.match(text, /- Height test/);
+    assert.match(text, /Esc for menu\./);
+    assert.doesNotMatch(text, /\/delete/);
+
     assertFits(await key("/zzz", /No matching commands/), 24);
     await key("\x1b");
     assertFits(await key("/list", /Order and refresh/), 24);
@@ -92,7 +101,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     for (const name of ["list", "search", "add", "import", "edit", "delete", "menu", "help", "setting", "tag", "view", "profile", "test", "exit"]) {
       assert.match(text, new RegExp(`/${name} `));
     }
-    assert.match(text, /Esc closes the command list/);
+    assert.match(text, /Esc clears a command or search/);
     await key("\x1b", /Page 1\/4/);
 
     await key("\x1b[C", /Page 2\/4/); // Selects word16, which must stay on the visible page after resizing.
@@ -109,7 +118,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     text = assertFits(await key("\r", /↑↓ scroll/), 16);
     assert.doesNotMatch(text, /\/exit/);
     for (let index = 0; index < 7; index++) rendered = await key("\x1b[B", /Esc close/); // 19 help lines in 12 rows.
-    assert.match(assertFits(rendered, 16), /Esc closes the command list/);
+    assert.match(assertFits(rendered, 16), /Esc clears a command or search/);
     await key("\x1b", /Page 6\/9/);
     await key("\x1b", /Selected: Height test/);
   } finally {

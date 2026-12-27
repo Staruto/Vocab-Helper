@@ -39,7 +39,7 @@ export function buildHelpLines(): string[] {
     "/edit <id> opens detail editing; Ctrl+E edits while viewing.",
     "↑/↓ navigates rows, search, and command; Enter opens the selected entry.",
     "←/→ changes pages.",
-    "Esc closes the command list or a form, clears a search, or opens the menu.",
+    "Esc clears a command or search, cancels a form, or opens the menu.",
   ];
 }
 

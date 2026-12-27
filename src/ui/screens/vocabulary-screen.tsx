@@ -46,11 +46,12 @@ function idleStatus(activeSearchQuery: string): string {
   return `/ for commands, Esc ${activeSearchQuery ? "clears search" : "for menu"}.`;
 }
 
-function buildFooterHint(mode: UiMode, inputFocus: VocabularyListFocus, paletteActive: boolean, searching: boolean, width: number): string {
+function buildFooterHint(mode: UiMode, inputFocus: VocabularyListFocus, paletteActive: boolean, hasCommandText: boolean, searching: boolean, width: number): string {
   if (mode.kind === "listOrder") return "↑↓ select | Esc cancel";
   if (mode.kind === "importLoading") return "Esc cancel";
   if (mode.kind !== "command") return "Enter confirm | Esc cancel";
   if (paletteActive) return "↑↓ select | Esc close";
+  if (hasCommandText) return "Enter run | Esc clear";
   if (inputFocus === "table") return "↑↓ rows | Enter view | ←/→ pages";
   const escape = searching ? "Esc clears" : "Esc menu";
   const full = `↑↓ rows/inputs | ←/→ pages | ${escape}`;
@@ -136,6 +137,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
   const commandSuggestions = useMemo(() => buildCommandSuggestions(buffer), [buffer]);
   const commandSuggestionIndex = commandSuggestions.length === 0 ? 0 : Math.min(suggestionIndex, commandSuggestions.length - 1);
   const commandPaletteActive = mode.kind === "command" && inputFocus === "command" && getCommandPrefix(buffer) !== null;
+  const hasCommandText = mode.kind === "command" && inputFocus === "command" && buffer.length > 0;
   const layout = vocabularyScreenLayout(rows, commandPaletteActive ? "palette" : mode.kind === "listOrder" ? "listOrder" : "status");
   const { suggestionRows } = layout;
   const commandSuggestionScrollOffset = commandSuggestions.length <= suggestionRows
@@ -344,7 +346,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
         continueImportAfterSaveChoice({ ...mode, save: false });
       } else if (mode.kind !== "command") {
         cancelActiveMode("Cancelled.");
-      } else if (commandPaletteActive) {
+      } else if (hasCommandText) {
         setBuffer("");
       } else if (activeSearchQuery) {
         applySearch("");
@@ -465,7 +467,9 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
   const searchBoxWidth = Math.min(34, Math.max(12, width - 56));
   const footerLeftWidth = Math.floor((width - searchBoxWidth) / 2);
   const footerRightWidth = Math.max(0, width - searchBoxWidth - footerLeftWidth);
-  const footerHint = buildFooterHint(mode, inputFocus, commandPaletteActive, Boolean(activeSearchQuery), footerRightWidth);
+  const footerHint = buildFooterHint(mode, inputFocus, commandPaletteActive, hasCommandText, Boolean(activeSearchQuery), footerRightWidth);
+  // The idle hint describes Esc on an empty command line, so replace it while text is present.
+  const shownStatusLines = hasCommandText && statusLines[0] === idleStatus(activeSearchQuery) ? buildStatusLines("Enter to run, Esc to clear.") : statusLines;
 
   if (mode.kind === "help") {
     return <Box flexDirection="column">
@@ -613,7 +617,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
         : null}
       {commandPaletteActive && layout.spaciousPanel ? <Text>{padLine("", width)}</Text> : null}
       {!commandPaletteActive && mode.kind !== "listOrder"
-        ? statusLines.slice(0, layout.statusRows).map((line, index) => (
+        ? shownStatusLines.slice(0, layout.statusRows).map((line, index) => (
             <Text key={`status-${index}-${line}`} color={AUXILIARY_TEXT_COLOR}>
               {padLine(line, width)}
             </Text>

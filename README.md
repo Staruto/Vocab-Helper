@@ -57,7 +57,7 @@ Workbooks open with command input focused. Up moves from command input to search
 
 Pages hold up to 20 entries and shrink to fit shorter terminals, so the title, column headers, and selected row stay visible down to 14 rows. Resizing keeps the selected entry on the visible page. Command suggestions and the list-order picker may temporarily cover part of the page. Below 24 rows, the daily progress rows are hidden.
 
-Esc closes the command suggestions first, then clears an active search, then returns to the workbook menu. `/help` opens a full-page command list; Up/Down scrolls it when it does not fit, and Esc or Enter closes it.
+With the command input focused, Esc first clears any typed text and closes the suggestions. Otherwise it clears an active search, or returns to the workbook menu when there is none. `/help` opens a full-page command list; Up/Down scrolls it when it does not fit, and Esc or Enter closes it.
 
 Returning from details restores your search, drafts, page, focus, and original row selection, even after browsing other entries in details. If editing moves that entry in the list order, its new page is shown; if it no longer matches the search, the first row on the saved page is selected (or the nearest remaining page). Reopening a workbook starts fresh. Search and list-order changes reset selection to the first result on the first page.
 

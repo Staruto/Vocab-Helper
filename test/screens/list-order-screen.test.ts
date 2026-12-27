@@ -85,7 +85,9 @@ test("list picker uses the palette, remembers choices, and direct commands prese
     assert.equal(savedOrder(), "error_desc");
     await command("/list wrong", /Usage: \/list/);
     assert.equal(savedOrder(), "error_desc");
-    await key("\x1b", /Page 1\/1/);
+    rendered = await key("\x1b", /2 matches/); // Clears the rejected command and keeps the search.
+    assert.doesNotMatch(rendered, /\/list wrong/);
+    await key("\x1b", /Search cleared/);
     await key("\x1b", /Selected: List keyboard test/);
     await key("\r", /Page 1\/1/);
     await command("/list", /> Error count: descending/);
