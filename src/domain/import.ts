@@ -2,29 +2,20 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { ImportEntryInput, TagType, WorkbookRow } from "../data/db.js";
 import { entryAttributes } from "./attributes.js";
-import { vocabularyKey } from "./import-plan.js";
 
-export type ImportDiagnosticKind = "ignored-field" | "ignored-tag" | "invalid" | "duplicate";
-export type ImportDiagnostic = { recordNumber: number; line: number; kind: ImportDiagnosticKind; message: string };
-export type PreparedImportEntry = ImportEntryInput & { recordNumber: number };
-export type ImportRecordStatus = "ready" | "invalid" | "duplicate";
-export type ImportPreviewRecord = {
+export type ImportIssueKind = "invalid" | "ignored-field" | "ignored-tag";
+/** An invalid issue skips the whole record; the others only drop one field or tag. */
+export type ImportIssue = { line: number; kind: ImportIssueKind; message: string };
+export type ImportRecord = {
   recordNumber: number;
-  status: ImportRecordStatus;
+  /** Line in the file where the record starts. */
+  line: number;
   vocabulary: string;
-  entry?: PreparedImportEntry;
-  ignoredFieldCount: number;
-  ignoredTagCount: number;
+  /** Missing when the record is invalid. */
+  entry?: ImportEntryInput;
+  issues: ImportIssue[];
 };
-export type ImportPreviewFilter = "records" | "ready" | "invalid" | "duplicates";
-export type ImportPreview = {
-  totalRecords: number;
-  entries: PreparedImportEntry[];
-  skippedInvalid: number;
-  skippedDuplicates: number;
-  diagnostics: ImportDiagnostic[];
-  records: ImportPreviewRecord[];
-};
+export type ImportPreview = { records: ImportRecord[]; entries: ImportEntryInput[]; issues: ImportIssue[] };
 
 type Destination = { name: string } & (
   | { kind: "vocabulary" }
@@ -120,8 +111,7 @@ function splitRecords(text: string): Array<Array<{ number: number; text: string 
   return records;
 }
 
-export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagTypes: TagType[], existingVocabulary: string[]): ImportPreview {
-  const records = splitRecords(text);
+export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagTypes: TagType[]): ImportPreview {
   const destinations: Destination[] = [
     { kind: "vocabulary", name: workbook.vocabularyLabel },
     ...workbook.meaningAttributes.map((field, index) => ({ kind: "meaning" as const, name: field.label, index })),
@@ -129,29 +119,14 @@ export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagT
     ...tagTypes.map((type) => ({ kind: "tags" as const, name: type.name, type })),
   ];
 
-  const seenVocabulary = new Set(existingVocabulary.map(vocabularyKey));
-  const entries: PreparedImportEntry[] = [];
-  const diagnostics: ImportDiagnostic[] = [];
-  const previewRecords: ImportPreviewRecord[] = [];
-  let skippedInvalid = 0;
-  let skippedDuplicates = 0;
-
-  records.forEach((record, recordIndex) => {
-    const recordNumber = recordIndex + 1;
-    let malformed = false;
+  const parsed = splitRecords(text).map((record, index): ImportRecord => {
+    const issues: ImportIssue[] = [];
     let vocabulary = "";
-    let ignoredFieldCount = 0;
-    let ignoredTagCount = 0;
     const meanings = workbook.meaningAttributes.map(() => "");
     const attributes: Record<string, string> = {};
     const tagIds: number[] = [];
     const filled = new Set<Destination>();
-    const report = (line: number, kind: ImportDiagnosticKind, message: string) => {
-      diagnostics.push({ recordNumber, line, kind, message });
-      if (kind === "invalid") malformed = true;
-      else if (kind === "ignored-field") ignoredFieldCount += 1;
-      else if (kind === "ignored-tag") ignoredTagCount += 1;
-    };
+    const report = (line: number, kind: ImportIssueKind, message: string) => { issues.push({ line, kind, message }); };
 
     for (const line of record) {
       const parts = splitLabel(line.text, destinations);
@@ -176,93 +151,14 @@ export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagT
       }
     }
 
-    const firstLine = record[0].number;
-    if (!vocabulary) report(firstLine, "invalid", `missing required field "${workbook.vocabularyLabel}"`);
-
-    if (malformed) {
-      skippedInvalid += 1;
-      previewRecords.push({ recordNumber, status: "invalid", vocabulary: vocabulary || "<missing vocabulary>", ignoredFieldCount, ignoredTagCount });
-      return;
-    }
-    const entry = { recordNumber, vocabulary, meanings, attributes, tagIds: [...new Set(tagIds)] };
-    const duplicate = seenVocabulary.has(vocabularyKey(vocabulary));
-    if (duplicate) {
-      report(firstLine, "duplicate", `duplicate vocabulary "${vocabulary}"`);
-      skippedDuplicates += 1;
-    }
-    seenVocabulary.add(vocabularyKey(vocabulary));
-    entries.push(entry);
-    previewRecords.push({ recordNumber, status: duplicate ? "duplicate" : "ready", vocabulary, entry, ignoredFieldCount, ignoredTagCount });
+    const line = record[0].number;
+    if (!vocabulary) report(line, "invalid", `missing required field "${workbook.vocabularyLabel}"`);
+    const valid = !issues.some((issue) => issue.kind === "invalid");
+    return { recordNumber: index + 1, line, vocabulary, issues, ...(valid ? { entry: { vocabulary, meanings, attributes, tagIds: [...new Set(tagIds)] } } : {}) };
   });
-
-  return { totalRecords: records.length, entries, skippedInvalid, skippedDuplicates, diagnostics, records: previewRecords };
+  return { records: parsed, entries: parsed.flatMap((record) => record.entry ?? []), issues: parsed.flatMap((record) => record.issues) };
 }
 
-export function formatImportDiagnostic(diagnostic: ImportDiagnostic): string {
-  return `Line ${diagnostic.line}: ${diagnostic.message}`;
-}
-
-export function importPreviewRecords(preview: ImportPreview, filter: ImportPreviewFilter): ImportPreviewRecord[] {
-  if (filter === "records") return preview.records;
-  const status = filter === "duplicates" ? "duplicate" : filter;
-  return preview.records.filter((record) => record.status === status);
-}
-
-export const IMPORT_EXIT_CHOICES = [
-  "Save Changes (Preserve Test Data)",
-  "Save Changes (Reset Test Data)",
-  "Discard Changes",
-  "Return to Preview",
-] as const;
-
-export function formatImportPreviewFilter(label: string, selected: boolean): string {
-  return selected ? ` ${label} ` : label;
-}
-
-export function importPreviewWordCount(preview: ImportPreview, filter: ImportPreviewFilter): string {
-  const count = importPreviewRecords(preview, filter).length;
-  return `${count} ${count === 1 ? "word" : "words"}`;
-}
-
-export function paginateImportPreview(preview: ImportPreview, filter: ImportPreviewFilter, requestedPage: number, pageSize: number): { records: ImportPreviewRecord[]; pageIndex: number; pageCount: number } {
-  const filtered = importPreviewRecords(preview, filter);
-  const safePageSize = Math.max(1, pageSize);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / safePageSize));
-  const pageIndex = Math.max(0, Math.min(requestedPage, pageCount - 1));
-  return { records: filtered.slice(pageIndex * safePageSize, pageIndex * safePageSize + safePageSize), pageIndex, pageCount };
-}
-
-/** Short terminals drop the blank rows and let an error replace the ignored-field counts. */
-export function isCompactImportPreview(terminalRows: number): boolean {
-  return terminalRows < 20;
-}
-
-export function importPreviewPageSize(terminalRows: number, hasError: boolean): number {
-  // Leave room below the output so Ink can erase the preview correctly when the screen changes.
-  const compact = isCompactImportPreview(terminalRows);
-  return Math.max(1, terminalRows - (compact ? 13 : hasError ? 17 : 16));
-}
-
-export function shouldPromptToSaveImportPath(importedPath: string, savedPath: string | null): boolean {
-  return !importFilePathsEqual(importedPath, savedPath);
-}
-
-export function formatImportPreviewRecord(record: ImportPreviewRecord): string {
-  const marker = record.status === "ready" ? "+" : record.status === "invalid" ? "!" : "=";
-  const suffix = [
-    record.ignoredFieldCount ? `+${record.ignoredFieldCount} ignored field${record.ignoredFieldCount === 1 ? "" : "s"}` : "",
-    record.ignoredTagCount ? `+${record.ignoredTagCount} ignored tag${record.ignoredTagCount === 1 ? "" : "s"}` : "",
-  ].filter(Boolean);
-  return `${marker} ${record.vocabulary}${suffix.length ? ` (${suffix.join(", ")})` : ""}`;
-}
-
-export function buildImportPreviewLines(preview: ImportPreview, filter: ImportPreviewFilter = "records"): string[] {
-  const ignoredFields = preview.diagnostics.filter((item) => item.kind === "ignored-field").length;
-  const ignoredTags = preview.diagnostics.filter((item) => item.kind === "ignored-tag").length;
-  const rows = importPreviewRecords(preview, filter).map(formatImportPreviewRecord);
-  return [
-    `Records: ${preview.totalRecords} | Ready: ${preview.records.filter((record) => record.status === "ready").length} | Invalid: ${preview.skippedInvalid} | Duplicates: ${preview.skippedDuplicates}`,
-    `Ignored fields: ${ignoredFields} | Ignored tags: ${ignoredTags}`,
-    ...(rows.length ? rows : ["No records in this category."]),
-  ];
+export function formatImportIssue(issue: ImportIssue): string {
+  return `Line ${issue.line}: ${issue.message}`;
 }

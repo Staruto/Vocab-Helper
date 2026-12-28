@@ -103,10 +103,10 @@ test("inactive presets leave prompts, detail, visible search, and import while a
     assert.deepEqual(buildDetailSections(workbook, entry, []).attributes, [{ key: "Example Sentence 1", value: "hidden example" }]);
     assert.deepEqual(filterEntriesForSearch([entry], workbook, [], "ねこ"), []);
     assert.deepEqual(filterEntriesForSearch([entry], workbook, [], "hidden example"), []);
-    const preview = parseLabeledTextImport("Japanese: 猫\nPrimary Meaning: cat\n読み方 (kana): ignored\nExample Sentence 1: imported", workbook, [], []);
+    const preview = parseLabeledTextImport("Japanese: 猫\nPrimary Meaning: cat\n読み方 (kana): ignored\nExample Sentence 1: imported", workbook, []);
     assert.equal(preview.entries[0].attributes.kana, undefined);
     assert.equal(preview.entries[0].attributes.example_sentence_1, "imported");
-    assert.equal(preview.diagnostics.filter((diagnostic) => diagnostic.kind === "ignored-field").length, 1);
+    assert.equal(preview.issues.filter((issue) => issue.kind === "ignored-field").length, 1);
     let state = createAddDetailEditor(workbook);
     assert.deepEqual(detailEditRows(workbook, []).filter((row) => row.kind === "attribute").map((row) => row.label), ["Example Sentence 1"]);
     for (const value of ["new word", "cat", "example"]) {

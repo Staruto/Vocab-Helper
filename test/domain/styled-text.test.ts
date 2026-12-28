@@ -123,10 +123,10 @@ test("add, edit, and import keep sentence braces in storage and produce the same
     const expected = buildDetailSections(workbook, edited, []).attributes;
     assert.ok(expected.every((field) => field.spans?.some((span) => span.highlight)));
     const labels = workbook.metadataAttributes.filter((field) => field.role === "optional" && field.active).map((field) => `${field.label}: ${changed}`).join("\n");
-    const preview = parseLabeledTextImport(`Word: near\nPrimary Meaning: not far\n${labels}`, workbook, [], [entry.vocabulary]);
+    const preview = parseLabeledTextImport(`Word: near\nPrimary Meaning: not far\n${labels}`, workbook, []);
     assert.equal(repository.importEntries(workbook.id, preview.entries).unchanged, 1);
     assert.deepEqual(buildDetailSections(workbook, repository.getEntry(entry.id)!, []).attributes, expected);
-    const imported = parseLabeledTextImport(`Word: close\nPrimary Meaning: not far\n${labels}`, workbook, [], []);
+    const imported = parseLabeledTextImport(`Word: close\nPrimary Meaning: not far\n${labels}`, workbook, []);
     const result = repository.importEntries(workbook.id, imported.entries);
     assert.equal(result.added, 1);
     assert.deepEqual(buildDetailSections(workbook, result.entries[0], []).attributes, expected);

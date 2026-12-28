@@ -1,16 +1,13 @@
 import { localCalendarDay } from "../domain/calendar.js";
 import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, TagType, WorkbookRow } from "../data/db.js";
-import type { ImportPreview, ImportPreviewFilter, ImportDiagnostic } from "../domain/import.js";
-import { IMPORT_EXIT_CHOICES } from "../domain/import.js";
+import { cleanImportPath, type ImportPreview } from "../domain/import.js";
+import { createImportPreview, includedImportRows, updateImportPreview, type ImportPreviewIntent, type ImportPreviewMode } from "./import-preview.js";
 import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, parseListOrder, type ListOrder } from "../domain/list-order.js";
 import { filterEntriesForSearch } from "../domain/search.js";
 import { changeListPage, moveListFocus, restoreListPosition, VOCABULARY_PAGE_SIZE, type VocabularyListFocus } from "./list-navigation.js";
 import { createPracticeSessionState, updatePracticeSession, type PracticeSessionIntent, type PracticeSessionState } from "./practice-session.js";
 
-export type { ImportPreview, ImportPreviewFilter, ImportDiagnostic };
-export type ImportPreviewFocus = "path" | "filters" | "records";
 export type ParameterizedCommand = "edit" | "delete";
-export type ImportPreviewMode = { kind: "importPreview"; path: string; pathBuffer: string; preview: ImportPreview; pageIndex: number; filter: ImportPreviewFilter; focus: ImportPreviewFocus; loading?: boolean; error?: string };
 
 export type UiMode =
   | { kind: "command" }
@@ -20,9 +17,6 @@ export type UiMode =
   | { kind: "help" }
   | { kind: "importPath"; alternate: boolean }
   | { kind: "importLoading"; path: string; alternate: boolean; requestId?: number }
-  | { kind: "importSaveDefault"; path: string; save: boolean; resultMessage: string }
-  | { kind: "importPending"; phase: "checking" | "saving"; previous: ImportPreviewMode }
-  | { kind: "importConfirm"; previous: ImportPreviewMode; updated: number; choice: number }
   | ImportPreviewMode;
 
 export type PracticePhase = "loading" | PracticeSessionState["phase"];
@@ -49,7 +43,7 @@ export type OrchestrationCapabilities = {
   list: { saveOrder(workbookId: number, order: ListOrder): WorkbookRow };
   reads: { listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): TagType[]; getWorkbook(workbookId: number): WorkbookRow | null };
   writes: { addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[]): EntryRow; updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[], options?: EntryUpdateOptions): EntryRow; deleteEntry(entryId: number): void };
-  import: { readLabeledTextFile(path: string): Promise<{ path: string; text: string }>; previewImportUpdates(workbookId: number, entries: ImportEntryInput[]): number; importEntries(workbookId: number, entries: ImportEntryInput[], options?: EntryUpdateOptions): ImportResult; readWorkbookImportPath(workbookId: number): string | null; saveWorkbookImportPath(workbookId: number, path: string | null): WorkbookRow };
+  import: { readLabeledTextFile(path: string): Promise<{ path: string; text: string }>; importEntries(workbookId: number, entries: ImportEntryInput[], options?: EntryUpdateOptions): ImportResult; readWorkbookImportPath(workbookId: number): string | null; saveWorkbookImportPath(workbookId: number, path: string | null): WorkbookRow };
   practice: { selectPracticeCandidates(workbookId: number, count: number): EntryRow[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] };
 };
 
@@ -68,23 +62,13 @@ export type Intent =
   | { type: "deleteConfirmationSubmitted"; value: string }
   | { type: "importPathLoadRequested"; path: string; alternate?: boolean }
   | { type: "importReloadRequested" }
-  | { type: "importPreviewFilterChanged"; filter: ImportPreviewFilter }
-  | { type: "importPreviewPageChanged"; delta: number }
-  | { type: "importPathBufferChanged"; path: string }
   | { type: "importConfirmed" }
-  | { type: "importUpdatesChecked"; updated: number }
-  | { type: "importChoiceMoved"; delta: number }
-  | { type: "importChoiceConfirmed" }
-  | { type: "importPreviewReturned" }
-  | { type: "importSavePathDecision"; save: boolean }
-  | { type: "importSavePathToggled" }
-  | { type: "importPreviewFocusChanged"; focus: ImportPreviewFocus }
+  | ImportPreviewIntent
   | { type: "entriesLoaded"; entries: EntryRow[]; message?: string }
-  | { type: "importPreviewLoaded"; requestId: number; path: string; preview: ImportPreview }
+  | { type: "importPreviewLoaded"; requestId: number; path: string; preview: ImportPreview; existing: EntryRow[] }
   | { type: "importLoadFailed"; requestId: number; path: string; error: string }
   | { type: "importCommitFailed"; error: string }
-  | { type: "importCommitted"; result: ImportResult; resultMessage: string; path: string }
-  | { type: "importPathSaved"; path: string | null }
+  | { type: "importCommitted"; message: string; importFilePath: string | null }
   | { type: "practiceCandidatesRequested"; workbookId: number; count: number }
   | { type: "practiceStarted"; candidates: EntryRow[]; requestId?: number }
   | { type: "practiceCandidatesFailed"; requestId: number; error: string }
@@ -102,12 +86,10 @@ export type Intent =
 
 export type Effect =
   | { type: "saveListOrder"; workbookId: number; order: ListOrder }
-  | { type: "loadEntries"; workbookId: number }
+  | { type: "loadEntries"; workbookId: number; message?: string }
   | { type: "loadPracticeCandidates"; workbookId: number; count: number; requestId: number }
   | { type: "loadImportPreview"; workbookId: number; path: string; requestId: number }
-  | { type: "checkImportUpdates"; workbookId: number; entries: ImportEntryInput[] }
-  | { type: "commitImport"; workbookId: number; path: string; entries: ImportEntryInput[]; options: EntryUpdateOptions }
-  | { type: "saveImportPath"; workbookId: number; path: string | null }
+  | { type: "commitImport"; workbookId: number; path: string; entries: ImportEntryInput[]; options: EntryUpdateOptions; remember: boolean }
   | { type: "deleteEntry"; entryId: number }
   | { type: "completePracticeSession"; requestId: number; workbookId: number; results: PracticeSessionResult[]; completedDay: string };
 
@@ -156,14 +138,6 @@ function applyPracticeSession(state: OrchestrationState, intent: PracticeSession
   return { state: { ...state, commandBuffer, practice: { ...session, requestId } }, effects: [] };
 }
 
-function commitImport(state: OrchestrationState, previous: ImportPreviewMode, preserveTestData: boolean): Transition {
-  return {
-    state: { ...state, mode: { kind: "importPending", phase: "saving", previous }, statusLines: status("Importing entries...") },
-    effects: [{ type: "commitImport", workbookId: state.workbook.id, path: previous.path,
-      entries: previous.preview.entries.map(({ recordNumber: _recordNumber, ...entry }) => entry), options: { preserveTestData } }],
-  };
-}
-
 export function update(state: OrchestrationState, intent: Intent): Transition {
   let next = state;
   const effects: Effect[] = [];
@@ -182,7 +156,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     return { state: { ...refreshed, ...position, mode: { kind: "command" }, commandBuffer: "", statusLines: status(`List order saved: ${LIST_ORDER_OPTIONS.find((option) => option.value === intent.workbook.listOrder)!.label}. Loaded ${intent.entries.length} entries.`) }, effects: [] };
   }
   if (intent.type === "listOrderFailed") return { state: { ...state, mode: state.mode.kind === "listOrder" ? { ...state.mode, saving: false, error: intent.error } : state.mode, statusLines: status(intent.error) }, effects: [] };
-  if (state.mode.kind === "importPending" && !["importUpdatesChecked", "importCommitFailed", "importCommitted"].includes(intent.type)) return { state, effects: [] };
+  if (state.mode.kind === "importPreview" && state.mode.pending === "saving" && intent.type !== "importCommitFailed" && intent.type !== "importCommitted") return { state, effects: [] };
   if (intent.type === "modeCancelled") return { state: { ...state, importRequestId: state.importRequestId + 1, mode: { kind: "command" }, commandBuffer: "", statusLines: status(intent.message ?? "Cancelled.") }, effects: [] };
   if (intent.type === "inputFocusChanged") return { state: { ...state, inputFocus: intent.focus }, effects: [] };
   if (intent.type === "listFocusMoved") return state.mode.kind === "command"
@@ -227,46 +201,47 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     return { state: { ...state, statusLines: status(command ? `Unknown command: ${command}` : "") }, effects: [] };
   }
   if (intent.type === "deleteConfirmationSubmitted") { if (state.mode.kind !== "delete") return { state, effects: [] }; if (intent.value.trim().toLowerCase() !== "yes") return { state: { ...state, mode: { kind: "command" }, commandBuffer: "", statusLines: status("Delete cancelled.") }, effects: [] }; return { state: { ...state, mode: { kind: "command" }, commandBuffer: "", statusLines: status("Deleting entry...") }, effects: [{ type: "deleteEntry", entryId: state.mode.entryId }, { type: "loadEntries", workbookId: state.workbook.id }] }; }
-  if (intent.type === "importPathLoadRequested") { const requestId = state.importRequestId + 1; const path = intent.path.trim(); if (!path) return { state: { ...state, statusLines: status("A file path is required.") }, effects: [] }; return { state: { ...state, importRequestId: requestId, mode: { kind: "importLoading", path, alternate: Boolean(intent.alternate), requestId }, statusLines: status("Reading and validating import file...") }, effects: [{ type: "loadImportPreview", workbookId: state.workbook.id, path, requestId }] }; }
-  if (intent.type === "importPreviewLoaded") { if (intent.requestId !== state.importRequestId) return { state, effects: [] }; return { state: { ...state, mode: { kind: "importPreview", path: intent.path, pathBuffer: intent.path, preview: intent.preview, pageIndex: 0, filter: "records", focus: "filters" }, statusLines: status("Import preview ready.") }, effects: [] }; }
-  if (intent.type === "importLoadFailed") { if (intent.requestId !== state.importRequestId) return { state, effects: [] }; return { state: { ...state, mode: { kind: "importPath", alternate: true }, commandBuffer: intent.path, statusLines: status(`Could not load '${intent.path}': ${intent.error}`), importError: intent.error }, effects: [] }; }
-  if (intent.type === "importCommitFailed") {
-    const mode = state.mode;
-    const previous = mode.kind === "importPending" ? mode.previous : mode.kind === "importPreview" ? mode : null;
-    return previous ? { state: { ...state, mode: { ...previous, error: intent.error }, statusLines: status(intent.error) }, effects: [] } : { state, effects: [] };
+  if (intent.type === "importPathLoadRequested") {
+    const path = cleanImportPath(intent.path);
+    const preview = state.mode.kind === "importPreview" ? state.mode : null;
+    if (!path) return { state: { ...state, mode: preview ? { ...preview, error: "A file path is required." } : state.mode, statusLines: status("A file path is required.") }, effects: [] };
+    const requestId = state.importRequestId + 1;
+    // An open preview stays on screen while a file loads, and survives a failed load.
+    const mode: UiMode = preview ? { ...preview, pending: "loading", error: undefined } : { kind: "importLoading", path, alternate: Boolean(intent.alternate), requestId };
+    return { state: { ...state, importRequestId: requestId, mode, statusLines: status("Reading and validating import file...") }, effects: [{ type: "loadImportPreview", workbookId: state.workbook.id, path, requestId }] };
   }
-  if (intent.type === "importPathBufferChanged") { const mode = state.mode; return mode.kind === "importPreview" ? { state: { ...state, mode: { ...mode, pathBuffer: intent.path, error: undefined } }, effects: [] } : { state: { ...state, commandBuffer: intent.path }, effects: [] }; }
-  if (intent.type === "importPreviewFilterChanged") { const mode = state.mode; return mode.kind === "importPreview" ? { state: { ...state, mode: { ...mode, filter: intent.filter, pageIndex: 0 } }, effects: [] } : { state, effects: [] }; }
-  if (intent.type === "importSavePathToggled") { const mode = state.mode; return mode.kind === "importSaveDefault" ? { state: { ...state, mode: { ...mode, save: !mode.save } }, effects: [] } : { state, effects: [] }; }
-  if (intent.type === "importPreviewFocusChanged") { const mode = state.mode; return mode.kind === "importPreview" ? { state: { ...state, mode: { ...mode, focus: intent.focus } }, effects: [] } : { state, effects: [] }; }
-  if (intent.type === "importPreviewPageChanged") { const mode = state.mode; return mode.kind === "importPreview" ? { state: { ...state, mode: { ...mode, pageIndex: Math.max(0, mode.pageIndex + intent.delta) } }, effects: [] } : { state, effects: [] }; }
+  if (intent.type === "importReloadRequested") return state.mode.kind === "importPreview" && !state.mode.pending ? update(state, { type: "importPathLoadRequested", path: state.mode.path }) : { state, effects: [] };
+  if (intent.type === "importPreviewLoaded") {
+    if (intent.requestId !== state.importRequestId) return { state, effects: [] };
+    const { path, preview, existing } = intent;
+    return { state: { ...state, mode: createImportPreview({ path, preview, existing }, state, state.mode.kind === "importPreview" ? state.mode : undefined), statusLines: status("Import preview ready.") }, effects: [] };
+  }
+  if (intent.type === "importLoadFailed") {
+    if (intent.requestId !== state.importRequestId) return { state, effects: [] };
+    const message = `Could not load '${intent.path}': ${intent.error}`;
+    if (state.mode.kind === "importPreview") return { state: { ...state, mode: { ...state.mode, pending: undefined, error: message }, statusLines: status(message) }, effects: [] };
+    return { state: { ...state, mode: { kind: "importPath", alternate: true }, commandBuffer: intent.path, statusLines: status(message), importError: intent.error }, effects: [] };
+  }
+  if (intent.type === "importCommitFailed") return state.mode.kind === "importPreview"
+    ? { state: { ...state, mode: { ...state.mode, pending: undefined, error: intent.error }, statusLines: status(intent.error) }, effects: [] } : { state, effects: [] };
   if (intent.type === "importConfirmed") {
     const mode = state.mode;
-    if (mode.kind !== "importPreview" || mode.preview.entries.length === 0) return { state, effects: [] };
-    return { state: { ...state, mode: { kind: "importPending", phase: "checking", previous: { ...mode, error: undefined } } },
-      effects: [{ type: "checkImportUpdates", workbookId: state.workbook.id, entries: mode.preview.entries.map(({ recordNumber: _recordNumber, ...entry }) => entry) }] };
+    if (mode.kind !== "importPreview" || mode.pending) return { state, effects: [] };
+    const fail = (error: string): Transition => ({ state: { ...state, mode: { ...mode, error } }, effects: [] });
+    if (mode.pathBuffer !== mode.path) return fail("Press Enter to load this file before importing.");
+    const included = includedImportRows(mode);
+    if (!included.length) return fail("There is nothing to import.");
+    return {
+      state: { ...state, mode: { ...mode, pending: "saving", error: undefined }, statusLines: status("Importing entries...") },
+      effects: [{ type: "commitImport", workbookId: state.workbook.id, path: mode.path, entries: included.map((row) => row.record.entry!), options: { preserveTestData: mode.preserveTestData }, remember: mode.remember }],
+    };
   }
-  if (intent.type === "importUpdatesChecked") {
-    const mode = state.mode;
-    if (mode.kind !== "importPending" || mode.phase !== "checking") return { state, effects: [] };
-    return intent.updated > 0
-      ? { state: { ...state, mode: { kind: "importConfirm", previous: mode.previous, updated: intent.updated, choice: 0 } }, effects: [] }
-      : commitImport(state, mode.previous, true);
-  }
-  if (intent.type === "importPreviewReturned") return state.mode.kind === "importConfirm"
-    ? { state: { ...state, mode: state.mode.previous }, effects: [] } : { state, effects: [] };
-  if (intent.type === "importChoiceMoved") return state.mode.kind === "importConfirm"
-    ? { state: { ...state, mode: { ...state.mode, choice: (state.mode.choice + intent.delta + IMPORT_EXIT_CHOICES.length) % IMPORT_EXIT_CHOICES.length } }, effects: [] } : { state, effects: [] };
-  if (intent.type === "importChoiceConfirmed") {
-    const mode = state.mode;
-    if (mode.kind !== "importConfirm") return { state, effects: [] };
-    if (mode.choice === 3) return update(state, { type: "importPreviewReturned" });
-    if (mode.choice === 2) return update(state, { type: "modeCancelled", message: "Import discarded. No entries were written." });
-    return commitImport(state, mode.previous, mode.choice === 0);
-  }
-  if (intent.type === "importCommitted") { const save = state.workbook.importFilePath !== intent.path; return { state: { ...state, mode: save ? { kind: "importSaveDefault", path: intent.path, save: false, resultMessage: intent.resultMessage } : { kind: "command" }, commandBuffer: "", statusLines: status(intent.resultMessage) }, effects: save ? [] : [{ type: "loadEntries", workbookId: state.workbook.id }] }; }
-  if (intent.type === "importSavePathDecision") { const mode = state.mode; if (mode.kind !== "importSaveDefault") return { state, effects: [] }; return { state: { ...state, mode: { kind: "command" }, commandBuffer: "" }, effects: intent.save ? [{ type: "saveImportPath", workbookId: state.workbook.id, path: mode.path }, { type: "loadEntries", workbookId: state.workbook.id }] : [{ type: "loadEntries", workbookId: state.workbook.id }] }; }
-  if (intent.type === "importPathSaved") return { state: { ...state, workbook: { ...state.workbook, importFilePath: intent.path }, statusLines: status("Import path saved.") }, effects: [] };
+  if (intent.type === "importCommitted") return {
+    state: { ...state, workbook: { ...state.workbook, importFilePath: intent.importFilePath }, mode: { kind: "command" }, commandBuffer: "", statusLines: status(intent.message) },
+    effects: [{ type: "loadEntries", workbookId: state.workbook.id, message: intent.message }],
+  };
+  if (intent.type.startsWith("import")) return state.mode.kind === "importPreview"
+    ? { state: { ...state, mode: updateImportPreview(state.mode, intent as ImportPreviewIntent, state) }, effects: [] } : { state, effects: [] };
   if (intent.type === "practiceStarted") {
     const p = state.practice;
     if (intent.requestId !== undefined && (intent.requestId !== p.requestId || p.phase !== "loading")) return { state, effects: [] };

@@ -5,7 +5,7 @@ import { addCalendarDays, localCalendarDay, reviewDeadline } from "../domain/cal
 import { runSchemaMigrations } from "./schema.js";
 import { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
-import { countChangedEntries, entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
+import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
 export { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
 export type { LanguagePresetDefinition } from "../domain/language-presets.js";
@@ -361,27 +361,18 @@ export class VocabularyRepository {
     });
     return this.getEntry(id)!;
   }
-  private normalizeImportEntries(workbook: WorkbookRow, entries: ImportEntryInput[]): ImportEntryInput[] {
-    return entries.map((entry) => {
-      const vocabulary = trimRequired(entry.vocabulary, "Vocabulary");
-      const meanings = this.normalizeEntryMeanings(workbook, entry.meanings);
-      this.validateEntryAssociations(workbook.id, entry.attributes, entry.tagIds);
-      return { ...entry, vocabulary, meanings, tagIds: [...new Set(entry.tagIds)] };
-    });
-  }
-  previewImportUpdates(workbookId: number, entries: ImportEntryInput[]): number {
-    const workbook = this.requireWorkbook(workbookId);
-    return countChangedEntries(planImport(workbook, this.listEntries(workbookId), this.normalizeImportEntries(workbook, entries)));
-  }
   importEntries(workbookId: number, entries: ImportEntryInput[], options: EntryUpdateOptions = {}): ImportResult {
     const workbook = this.requireWorkbook(workbookId);
-    const normalized = this.normalizeImportEntries(workbook, entries);
+    for (const entry of entries) {
+      trimRequired(entry.vocabulary, "Vocabulary");
+      this.validateEntryAssociations(workbookId, entry.attributes, entry.tagIds);
+    }
     return transaction(this.db, () => {
       const existing = this.listEntries(workbookId);
       const updatedTimes = new Map(existing.map((entry) => [entry.id, Date.parse(entry.updatedAt)]));
       const counts = { new: 0, changed: 0, unchanged: 0 };
       const touched = new Set<number>();
-      for (const { status, target, after } of planImport(workbook, existing, normalized)) {
+      for (const { status, target, after } of planImport(workbook, existing, entries)) {
         counts[status]++;
         if (target.id === null) {
           const now = new Date().toISOString();

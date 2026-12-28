@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput, useStdout } from "ink";
 import { entryAttributeValue } from "../../domain/attributes.js";
 import { WorkbookRow } from "../../data/db.js";
-import { formatImportPreviewFilter, formatImportPreviewRecord, importPreviewPageSize, isCompactImportPreview, importPreviewWordCount, IMPORT_EXIT_CHOICES, ImportPreviewFilter, paginateImportPreview } from "../../domain/import.js";
 import { CaretInputLine } from "../components/text-input.js";
 import { filterEntriesForSearch } from "../../domain/search.js";
 import { LIST_ORDER_OPTIONS } from "../../domain/list-order.js";
@@ -16,10 +15,9 @@ import { backend, orchestrationCapabilities } from "../services.js";
 import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, type ParameterizedCommand, normalizeCommand, buildHelpLines } from "../commands.js";
 import { getPageCount, clampPageIndex, buildTableLayout, VocabularyTableCell } from "../components/vocabulary-table.js";
 import { TITLE } from "../title.js";
-import { AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR, GRAY_TIER_COLOR, tierColor } from "../theme.js";
-import { centerLine, displayWidth, padLine, truncate, rightLine } from "../text-layout.js";
-
-type ImportPreviewFocus = "path" | "filters" | "records";
+import { ImportScreen } from "./import-screen.js";
+import { AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR, tierColor } from "../theme.js";
+import { centerLine, displayWidth, padLine, rightLine } from "../text-layout.js";
 
 type VocabularyScreenProps = {
   workbook: WorkbookRow;
@@ -77,7 +75,6 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
   const [tierColorsEnabled, setTierColorsEnabled] = useState(() => backend.getTierColorsEnabled());
   const [tierSelectionEnabled] = useState(() => backend.getTierSelectionEnabled());
   const [workbookProgressEnabled] = useState(() => backend.getWorkbookProgressEnabled());
-  const [savedImportFilePath, setSavedImportFilePath] = useState(workbook.importFilePath);
   const tagTypes = orchestration.tagTypes;
   const visibleEntries = useMemo(() => filterEntriesForSearch(entries, workbook, tagTypes, activeSearchQuery), [entries, workbook, tagTypes, activeSearchQuery]);
   const textInputActive = (mode.kind === "command" && inputFocus === "command") || mode.kind === "commandArg" || mode.kind === "delete" || mode.kind === "importPath";
@@ -128,10 +125,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
     const transition = updateOrchestration(orchestrationRef.current, intent);
     syncOrchestration(transition.state);
     void runTransitionEffects(transition.effects, transition.state, orchestrationCapabilities).then((results) => {
-      for (const result of results) {
-        dispatchIntent(result);
-        if (result.type === "importPathSaved") setSavedImportFilePath(result.path);
-      }
+      for (const result of results) dispatchIntent(result);
     });
   }
 
@@ -169,18 +163,6 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
     const normalized = query.trim();
     setSearchDraft(normalized);
     dispatchIntent({ type: "searchChanged", query: normalized });
-  }
-
-  async function reloadImportPreview(mode: Extract<UiMode, { kind: "importPreview" }>): Promise<void> {
-    dispatchIntent({ type: "importPathLoadRequested", path: mode.pathBuffer, alternate: true });
-  }
-
-  function continueImportAfterSaveChoice(mode: Extract<UiMode, { kind: "importSaveDefault" }>): void {
-    dispatchIntent({ type: "importSavePathDecision", save: mode.save });
-  }
-
-  function confirmImport(mode: Extract<UiMode, { kind: "importPreview" }>): void {
-    if (mode.preview.entries.length > 0) dispatchIntent({ type: "importConfirmed" });
   }
 
   function beginPendingCommand(command: ParameterizedCommand): void {
@@ -316,9 +298,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
   function submitForm(value: string): void {
     const text = value.trim();
     if (mode.kind === "importPath") { dispatchIntent({ type: "importPathLoadRequested", path: value, alternate: mode.alternate }); return; }
-    if (mode.kind === "importPreview") { dispatchIntent({ type: "importConfirmed" }); return; }
     if (mode.kind === "importLoading") return;
-    if (mode.kind === "importSaveDefault") { dispatchIntent({ type: "importSavePathDecision", save: mode.save }); return; }
     if (mode.kind === "delete") { dispatchIntent({ type: "deleteConfirmationSubmitted", value: text }); }
   }
   useInput((input, key) => {
@@ -339,18 +319,10 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
       else if (key.upArrow || key.downArrow) setHelpOffset(Math.max(0, Math.min(maxHelpOffset, safeHelpOffset + (key.upArrow ? -1 : 1))));
       return;
     }
-    if (mode.kind === "importPending") return;
-    if (mode.kind === "importConfirm") {
-      if (key.escape) dispatchIntent({ type: "importPreviewReturned" });
-      else if (key.upArrow || key.downArrow) dispatchIntent({ type: "importChoiceMoved", delta: key.upArrow ? -1 : 1 });
-      else if (key.return) dispatchIntent({ type: "importChoiceConfirmed" });
-      return;
-    }
+    if (mode.kind === "importPreview") return; // ImportScreen handles its own keys.
 
     if (key.escape) {
-      if (mode.kind === "importSaveDefault") {
-        continueImportAfterSaveChoice({ ...mode, save: false });
-      } else if (mode.kind !== "command") {
+      if (mode.kind !== "command") {
         cancelActiveMode("Cancelled.");
       } else if (hasCommandText) {
         setBuffer("");
@@ -362,36 +334,8 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
       return;
     }
 
-    if (mode.kind === "importSaveDefault") {
-      if (key.leftArrow || key.upArrow || key.rightArrow || key.downArrow) dispatchIntent({ type: "importSavePathToggled" });
-      else if (key.return) continueImportAfterSaveChoice(mode);
-      return;
-    }
-
     if (mode.kind === "importPath" && key.ctrl && input === "u") {
       setBuffer("");
-      return;
-    }
-
-    if (mode.kind === "importPreview") {
-      const focuses: ImportPreviewFocus[] = ["path", "filters", "records"];
-      const pageSize = importPreviewPageSize(rows, Boolean(mode.error));
-      const { pageIndex: safePreviewPage, pageCount } = paginateImportPreview(mode.preview, mode.filter, mode.pageIndex, pageSize);
-      if (key.upArrow || key.downArrow) {
-        const current = focuses.indexOf(mode.focus);
-        const next = key.upArrow ? Math.max(0, current - 1) : Math.min(focuses.length - 1, current + 1);
-        dispatchIntent({ type: "importPreviewFocusChanged", focus: focuses[next] });
-      } else if (mode.focus === "path") {
-        if (key.ctrl && input === "u") dispatchIntent({ type: "importPathBufferChanged", path: "" });
-        else if (key.return && !mode.loading) void reloadImportPreview(mode);
-      } else if (mode.focus === "filters" && (key.leftArrow || key.rightArrow)) {
-        const filters: ImportPreviewFilter[] = ["records", "ready", "invalid", "duplicates"];
-        const current = filters.indexOf(mode.filter);
-        const next = key.leftArrow ? (current <= 0 ? filters.length - 1 : current - 1) : (current + 1) % filters.length;
-        dispatchIntent({ type: "importPreviewFilterChanged", filter: filters[next] });
-      } else if (mode.focus === "records" && key.leftArrow) dispatchIntent({ type: "importPreviewPageChanged", delta: -1 });
-      else if (mode.focus === "records" && key.rightArrow) dispatchIntent({ type: "importPreviewPageChanged", delta: 1 });
-      else if (key.return) confirmImport(mode);
       return;
     }
 
@@ -492,83 +436,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
     </Box>;
   }
 
-  if (mode.kind === "importPending") {
-    return <Text color={AUXILIARY_TEXT_COLOR}>{mode.phase === "checking" ? "Checking import updates..." : "Importing entries..."}</Text>;
-  }
-
-  if (mode.kind === "importConfirm") {
-    return <Box flexDirection="column">
-      <Text color="cyan" bold>{centerLine("Unsaved import changes", width)}</Text>
-      <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`${mode.updated} existing ${mode.updated === 1 ? "vocabulary will" : "vocabularies will"} change. This choice applies to all updates.`, width)}</Text>
-      <Text>{padLine("", width)}</Text>
-      {IMPORT_EXIT_CHOICES.map((choice, index) => <Text key={choice} color={index === mode.choice ? "black" : "white"} backgroundColor={index === mode.choice ? "white" : undefined}>{padLine(`${index === mode.choice ? ">" : " "} ${choice}`, width)}</Text>)}
-      <Text>{padLine("", width)}</Text>
-      <Text color={AUXILIARY_TEXT_COLOR}>{padLine("↑↓ select | Enter confirm | Esc return to preview", width)}</Text>
-    </Box>;
-  }
-
-  if (mode.kind === "importSaveDefault") {
-    return (
-      <Box flexDirection="column">
-        <Text color="cyan" bold>{centerLine(`Import - ${workbook.name}`, width)}</Text>
-        <Text color="green">{padLine(mode.resultMessage, width)}</Text>
-        <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`Imported from: ${truncate(mode.path, Math.max(1, width - 15))}`, width)}</Text>
-        <Text>{padLine("", width)}</Text>
-        <Text>{padLine("Save this file as the workbook default before returning?", width)}</Text>
-        <Text color={!mode.save ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>{padLine(`${!mode.save ? ">" : " "} Don't save`, width)}</Text>
-        <Text color={mode.save ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>{padLine(`${mode.save ? ">" : " "} Save`, width)}</Text>
-        <Text>{padLine("", width)}</Text>
-        <Text color={AUXILIARY_TEXT_COLOR}>{rightLine("↑↓ select | Enter confirms | Esc doesn't save", width)}</Text>
-      </Box>
-    );
-  }
-
-  if (mode.kind === "importPreview") {
-    const visibleRows = importPreviewPageSize(rows, Boolean(mode.error));
-    const compact = isCompactImportPreview(rows);
-    const blank = compact ? null : <Text>{padLine("", width)}</Text>;
-    const filters: Array<{ key: ImportPreviewFilter; label: string }> = [
-      { key: "records", label: "All" },
-      { key: "ready", label: "Ready" },
-      { key: "invalid", label: "Invalid" },
-      { key: "duplicates", label: "Duplicates" },
-    ];
-    const statusColor = (status: "ready" | "invalid" | "duplicate") => status === "ready" ? "green" : status === "invalid" ? "red" : GRAY_TIER_COLOR;
-    const { records: pageRecords, pageIndex: safePageIndex, pageCount } = paginateImportPreview(mode.preview, mode.filter, mode.pageIndex, visibleRows);
-    const footer = mode.focus === "path"
-      ? "↑↓ focus | Enter loads file | Ctrl+U clears | Esc cancels"
-      : mode.focus === "filters"
-        ? `${mode.preview.entries.length > 0 ? "Enter imports | " : ""}↑↓ focus | ←/→ filter | Esc cancels`
-        : `${mode.preview.entries.length > 0 ? "Enter imports | " : ""}↑↓ focus | ←/→ pages | Esc cancels`;
-    return (
-      <Box flexDirection="column">
-        <Text color="cyan" bold>{centerLine(`Import - ${workbook.name}`, width)}</Text>
-        <Box flexDirection="column" borderStyle="single" borderColor={mode.focus === "path" ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR} paddingX={1}>
-          <CaretInputLine value={mode.pathBuffer} onChange={(pathBuffer) => dispatchIntent({ type: "importPathBufferChanged", path: pathBuffer })} prefix={mode.loading ? "Loading: " : "File: "} width={Math.max(1, width - 4)} color={mode.focus === "path" ? "white" : AUXILIARY_TEXT_COLOR} focus={mode.focus === "path" && !mode.loading} inputKey={`import-preview-path-${mode.path}`} />
-        </Box>
-        {mode.error ? <Text color="red">{padLine(mode.error, width)}</Text> : null}
-        {blank}
-        <Text color={SELECTED_TEXT_COLOR}>{padLine("▔".repeat(width), width)}</Text>
-        <Box flexDirection="row" gap={3}>
-          <Text color={SELECTED_TEXT_COLOR} bold={true}>Filters</Text>
-          {filters.map((item) => <Text key={item.key} color={item.key === mode.filter && mode.focus === "filters" ? SELECTED_TEXT_COLOR : "white"} inverse={item.key === mode.filter}>{formatImportPreviewFilter(item.label, item.key === mode.filter)}</Text>)}
-        </Box>
-        {compact && mode.error ? null : <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`Ignored fields: ${mode.preview.diagnostics.filter((item) => item.kind === "ignored-field").length} | Ignored tags: ${mode.preview.diagnostics.filter((item) => item.kind === "ignored-tag").length}`, width)}</Text>}
-        {blank}
-        <Box flexDirection="column" borderStyle="single" borderColor={mode.focus === "records" ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR} paddingX={1}>
-          <Box justifyContent="space-between">
-            <Text color={mode.focus === "records" ? SELECTED_TEXT_COLOR : "white"}>Preview</Text>
-            <Text color={mode.focus === "records" ? SELECTED_TEXT_COLOR : "white"}>{importPreviewWordCount(mode.preview, mode.filter)}</Text>
-          </Box>
-          {pageRecords.length === 0 ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine("No records in this category.", Math.max(1, width - 4))}</Text> : pageRecords.map((record) => <Text key={record.recordNumber} color={statusColor(record.status)}>{padLine(formatImportPreviewRecord(record), Math.max(1, width - 4))}</Text>)}
-          {Array.from({ length: Math.max(0, visibleRows - Math.max(1, pageRecords.length)) }, (_, index) => <Text key={`blank-${index}`}>{padLine("", Math.max(1, width - 4))}</Text>)}
-          <Text color={mode.focus === "records" ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>{rightLine(`Page ${safePageIndex + 1}/${pageCount}`, Math.max(1, width - 4))}</Text>
-        </Box>
-        {blank}
-        <Text color={AUXILIARY_TEXT_COLOR}>{rightLine(footer, width)}</Text>
-      </Box>
-    );
-  }
+  if (mode.kind === "importPreview") return <ImportScreen mode={mode} workbook={orchestration.workbook} width={width} rows={rows} dispatch={dispatchIntent} />;
 
   return (
     <Box flexDirection="column">

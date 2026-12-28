@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { defaultDbPath, TagDataLossError, ValidationError, VocabularyRepository, WorkbookDataLossError, WorkbookConfigurationInput } from "../../src/data/db.js";
 import { assertDatabaseIntegrity, CURRENT_SCHEMA_VERSION, runSchemaMigrations, SCHEMA_MIGRATIONS } from "../../src/data/schema.js";
 import type { EntryRow, ImportEntryInput } from "../../src/data/db.js";
+import { planImport } from "../../src/domain/import-plan.js";
 import { VocabularyBackend } from "../../src/data/backend.js";
 
 function temporaryDatabase(): { directory: string; path: string; cleanup: () => void } {
@@ -321,7 +322,7 @@ function seedTestRecord(repository: VocabularyRepository, entryId: number): Entr
 
 function saveEntryThrough(repository: VocabularyRepository, mode: "edit" | "import", current: EntryRow, input: ImportEntryInput, preserveTestData = false): EntryRow {
   if (mode === "edit") return repository.updateEntry(current.id, input.vocabulary, input.meanings[0], input.meanings, input.attributes, input.tagIds, preserveTestData ? { preserveTestData: true } : undefined);
-  assert.equal(repository.previewImportUpdates(current.workbookId, [input]), 1);
+  assert.deepEqual(planImport(repository.getWorkbook(current.workbookId)!, repository.listEntries(current.workbookId), [input]).map((item) => item.status), ["changed"]);
   const result = repository.importEntries(current.workbookId, [input], { preserveTestData });
   assert.equal(result.added, 0);
   assert.equal(result.updated, 1);
@@ -390,7 +391,7 @@ for (const mode of ["edit", "import"] as const) {
           assert.deepEqual(repository.updateEntry(current.id, input.vocabulary, input.meanings[0], input.meanings, input.attributes, input.tagIds, { preserveTestData }), current);
         }
       } else {
-        assert.equal(repository.previewImportUpdates(workbook.id, [input]), 0);
+        assert.deepEqual(planImport(repository.getWorkbook(workbook.id)!, repository.listEntries(workbook.id), [input]).map((item) => item.status), ["unchanged"]);
         const result = repository.importEntries(workbook.id, [input]);
         assert.equal(result.updated, 0);
         assert.equal(result.unchanged, 1);

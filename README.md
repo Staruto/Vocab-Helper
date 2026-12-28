@@ -133,11 +133,18 @@ Entry details and practice review show each item on a separate line, with the wo
 
 ## Import
 
-Run `/import` inside an open workbook. If that workbook has no default import file, enter the path to a UTF-8 `.txt` file. In the preview, use Up/Down to select the file path, status filters, or record list. Press Enter on the file path to load a different file, or press Enter on the filters or records to import all ready entries. Esc cancels.
+Run `/import` inside an open workbook. It opens the workbook's default import file, or asks for the path to a UTF-8 `.txt` file. `/import <path>` opens a specific file. Paths may contain spaces and may be wrapped in quotes. Set, replace, or clear the default file under `/setting` > `Import`; saved paths are validated and stored as absolute paths. If the default can no longer be loaded, the app reports the error and returns to path entry.
 
-Set, replace, or clear the workbook's default file under `/setting` > `Import`. Saved paths are validated and stored as absolute paths. A valid default opens directly in the import preview; if it can no longer be loaded, the app reports the error and returns to path entry. After importing from a different file, the app asks whether to remember it as the workbook default.
+The preview shows what each record will do before anything is written:
 
-Each line uses `Workbook label: value`, and blank lines separate entries. Labels match the workbook's displayed attribute and tag-type names exactly; their order does not matter. Multiple tags use commas. Unknown fields and tag values are reported and ignored, while records missing the vocabulary are skipped; omitted or blank meanings are accepted as empty values. New vocabularies are added; valid duplicates synchronize changed meanings, optional fields, and tags, and identical duplicates are left untouched.
+- **File** loads another file when you type a path and press Enter. **Remember file** makes the open file the workbook default when you import. **Test data** keeps (the default) or resets the learning record of every changed word. The last two are skipped when they would have no effect.
+- The filters count the **New**, **Changed**, and **Unchanged** words, and the records with **Problems**. Left/Right switches filters.
+- Each record shows its word, primary meaning, and status. **Changed, clears** means the update removes a stored value or tag, and `!` marks a problem. The area below the list shows `old → new` or `old → cleared` for each field, and gives the line number and reason for each problem. Press Enter to see everything; terminals below 20 rows show only the first line until you do.
+- **Space** leaves a record out or includes it again, Left/Right changes pages, **R** reloads the file after you edit it and keeps your choices, **Ctrl+S** imports, and Esc cancels.
+
+Each line uses `Workbook label: value`, and blank lines separate entries. Labels match the workbook's displayed attribute and tag-type names, in any order. Both `:` and `：` work after a label, and both `,` and `、` separate tags. Upper and lower case are treated alike in labels and tags unless that would match more than one name.
+
+Unknown fields and tags are reported, with the closest name when there is one, and ignored. Records that are missing the vocabulary, repeat a field, or contain a line without a colon are skipped. New words are added. A record for an existing word replaces its meanings, active optional fields, and tags, so **a field or tag line missing from the file clears the stored value**. When a file repeats a word, the later record wins. Vocabulary matches even when characters such as `が` are encoded differently, and the stored spelling is kept.
 
 ```text
 Japanese: 連休
@@ -148,7 +155,7 @@ Japanese: 休暇
 English: vacation
 ```
 
-Saving through `/edit` lets you preserve test data or reset its test count, error count, last-tested time, and next-test deadline. Resetting returns the entry to the gray, untested tier. Updates through `/import` continue to reset test data. When resetting is chosen, changes to vocabulary, meanings, optional fields, or assigned tags trigger the reset. Identical edits and imports preserve the test record.
+Saving through `/edit` lets you preserve test data or reset its test count, error count, last-tested time, and next-test deadline. Resetting returns the entry to the gray, untested tier. Updates through `/import` offer the same choice in the preview. When resetting is chosen, changes to vocabulary, meanings, optional fields, or assigned tags trigger the reset. Identical edits and imports preserve the test record.
 
 ## Practice
 

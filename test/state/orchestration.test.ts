@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { EntryRow, WorkbookRow } from "../../src/data/db.js";
-import { createInitialState, update } from "../../src/state/orchestration.js";
+import { parseLabeledTextImport } from "../../src/domain/import.js";
+import type { ImportPreviewMode } from "../../src/state/import-preview.js";
+import { createInitialState, update, type Intent, type OrchestrationState } from "../../src/state/orchestration.js";
 
 const workbook: WorkbookRow = { id: 1, name: "Demo", wordCount: 0, createdAt: "", vocabularyLabel: "Vocabulary", vocabularyLanguageCode: "EN", vocabularyKind: "preset_language", importFilePath: null, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, meaningAttributes: [{ position: 1, label: "Primary Meaning", languageCode: null }, { position: 2, label: "Secondary Meaning", languageCode: null }], metadataAttributes: [{ key: "note", role: "optional", label: "Note", languageCode: null, required: false, visible: true, displayOrder: 1 }] };
 const entry = (id: number, vocabulary: string): EntryRow => ({ id, workbookId: 1, vocabulary, meaning: "meaning", meanings: ["meaning", ""], kanaText: null, attributes: {}, tags: [], createdAt: "", updatedAt: "", testCount: 0, errorCount: 0, tier: "gray", lastTested: null, nextTestDeadline: null });
@@ -53,20 +55,33 @@ test("delete requires yes confirmation", () => {
   assert.equal(transition.effects[0]?.type, "deleteEntry");
 });
 
+const importFile = (...words: string[]) => parseLabeledTextImport(words.map((word) => `Vocabulary: ${word}`).join("\n\n"), workbook, []);
+
+/** Opens a preview the way /import does, ignoring the file system. */
+function openPreview(text: string, entries: EntryRow[] = [], path = "words.txt"): OrchestrationState {
+  const loading = update(createInitialState(workbook, entries), { type: "importPathLoadRequested", path }).state;
+  return update(loading, { type: "importPreviewLoaded", requestId: loading.importRequestId, path, preview: parseLabeledTextImport(text, workbook, []), existing: entries }).state;
+}
+function previewMode(state: OrchestrationState): ImportPreviewMode {
+  assert.ok(state.mode.kind === "importPreview");
+  return state.mode;
+}
+const send = (state: OrchestrationState, ...intents: Intent[]) => intents.reduce((current, intent) => update(current, intent).state, state);
+
 test("import request ids ignore stale results and commit refreshes", () => {
-  let state = createInitialState(workbook);
-  let transition = update(state, { type: "importPathLoadRequested", path: "one.txt" });
-  state = transition.state;
+  let state = update(createInitialState(workbook), { type: "importPathLoadRequested", path: "one.txt" }).state;
   const first = state.importRequestId;
   state = update(state, { type: "importPathLoadRequested", path: "two.txt" }).state;
-  const stale = update(state, { type: "importPreviewLoaded", requestId: first, path: "one.txt", preview: { totalRecords: 0, entries: [], skippedInvalid: 0, skippedDuplicates: 0, diagnostics: [], records: [] } });
+  const stale = update(state, { type: "importPreviewLoaded", requestId: first, path: "one.txt", preview: importFile("one"), existing: [] });
   assert.equal(stale.state.mode.kind, "importLoading");
-  const current = update(state, { type: "importPreviewLoaded", requestId: state.importRequestId, path: "two.txt", preview: { totalRecords: 1, entries: [{ recordNumber: 1, vocabulary: "two", meanings: ["x"], attributes: {}, tagIds: [] }], skippedInvalid: 0, skippedDuplicates: 0, diagnostics: [], records: [] } });
+  const current = update(state, { type: "importPreviewLoaded", requestId: state.importRequestId, path: "two.txt", preview: importFile("two"), existing: [] });
   assert.equal(current.state.mode.kind, "importPreview");
   const commit = update(current.state, { type: "importConfirmed" });
-  assert.equal(commit.effects[0]?.type, "checkImportUpdates");
-  const checked = update(commit.state, { type: "importUpdatesChecked", updated: 0 });
-  assert.equal(checked.effects[0]?.type, "commitImport");
+  assert.equal(commit.effects[0]?.type, "commitImport");
+  const done = update(commit.state, { type: "importCommitted", message: "Added 1.", importFilePath: "two.txt" });
+  assert.equal(done.state.mode.kind, "command");
+  assert.equal(done.state.workbook.importFilePath, "two.txt");
+  assert.deepEqual(done.effects, [{ type: "loadEntries", workbookId: workbook.id, message: "Added 1." }]);
 });
 
 test("practice initial scoring and empty candidates are explicit", () => {
@@ -84,36 +99,68 @@ test("practice candidate loading is an effect and commit failures stay visible",
   let state = createInitialState(workbook);
   let transition = update(state, { type: "practiceCandidatesRequested", workbookId: workbook.id, count: 3 });
   assert.equal(transition.effects[0]?.type, "loadPracticeCandidates");
-  state = update(state, { type: "commandSubmitted", raw: "/import" }).state;
-  state = update(state, { type: "importPreviewLoaded", requestId: state.importRequestId, path: "words.txt", preview: { totalRecords: 1, entries: [{ recordNumber: 1, vocabulary: "word", meanings: ["meaning"], attributes: {}, tagIds: [] }], skippedInvalid: 0, skippedDuplicates: 0, diagnostics: [], records: [] } }).state;
+  state = send(openPreview("Vocabulary: word"), { type: "importConfirmed" });
   transition = update(state, { type: "importCommitFailed", error: "Import failed; no entries were written." });
-  assert.equal(transition.state.mode.kind, "importPreview");
-  assert.equal(transition.state.mode.error, "Import failed; no entries were written.");
+  assert.equal(previewMode(transition.state).error, "Import failed; no entries were written.");
 });
 
-test("import checking and saving block duplicate inputs and failures restore the preview", () => {
-  const preview = { totalRecords: 1, entries: [{ recordNumber: 1, vocabulary: "word", meanings: ["new"], attributes: {}, tagIds: [] }], skippedInvalid: 0, skippedDuplicates: 0, diagnostics: [], records: [] };
-  const initial = { ...createInitialState(workbook), mode: {
-    kind: "importPreview" as const, path: "words.txt", pathBuffer: "draft.txt", preview, filter: "records" as const, pageIndex: 2, focus: "records" as const,
-  } };
-  let state = update(initial, { type: "importConfirmed" }).state;
-  for (const intent of [{ type: "importConfirmed" }, { type: "modeCancelled" }, { type: "commandSubmitted", raw: "/import" }] as const) {
-    assert.deepEqual(update(state, intent), { state, effects: [] });
-  }
-  const failedCheck = update(state, { type: "importCommitFailed", error: "Check failed" }).state;
-  assert.deepEqual(failedCheck.mode, { ...initial.mode, error: "Check failed" });
-  state = update(state, { type: "importUpdatesChecked", updated: 1 }).state;
-  state = update(state, { type: "importChoiceMoved", delta: -1 }).state;
-  assert.ok(state.mode.kind === "importConfirm");
-  assert.equal(state.mode.choice, 3);
-  state = update(state, { type: "importChoiceMoved", delta: 1 }).state;
-  const saving = update(state, { type: "importChoiceConfirmed" });
-  assert.equal(saving.effects[0]?.type, "commitImport");
+test("saving an import blocks other input, and a failure restores the preview", () => {
+  const open = send(openPreview("Vocabulary: a\n\nVocabulary: b"), { type: "importRecordToggled" }, { type: "importTestDataToggled" });
+  const saving = update(open, { type: "importConfirmed" });
   assert.ok(saving.effects[0]?.type === "commitImport");
-  assert.deepEqual(saving.effects[0].options, { preserveTestData: true });
-  assert.deepEqual(update(saving.state, { type: "importChoiceConfirmed" }).effects, []);
-  assert.deepEqual(update(saving.state, { type: "importConfirmed" }).effects, []);
-  const failedSave = update(saving.state, { type: "importCommitFailed", error: "Write failed" }).state;
-  assert.deepEqual(failedSave.mode, { ...initial.mode, error: "Write failed" });
-  assert.equal(update(failedSave, { type: "importConfirmed" }).effects[0]?.type, "checkImportUpdates");
+  assert.deepEqual(saving.effects[0].options, { preserveTestData: false });
+  assert.deepEqual(saving.effects[0].entries.map((item) => item.vocabulary), ["b"]);
+  for (const intent of [{ type: "importConfirmed" }, { type: "modeCancelled" }, { type: "importRecordToggled" }, { type: "importReloadRequested" }, { type: "commandSubmitted", raw: "/import" }] as const) {
+    assert.deepEqual(update(saving.state, intent), { state: saving.state, effects: [] });
+  }
+  const failed = update(saving.state, { type: "importCommitFailed", error: "Write failed" }).state;
+  assert.deepEqual(failed.mode, { ...previewMode(open), pending: undefined, error: "Write failed" });
+  assert.equal(update(failed, { type: "importConfirmed" }).effects[0]?.type, "commitImport");
+});
+
+test("import focus skips choices without an effect and never enters an empty list", () => {
+  let state = openPreview("Vocabulary: a\n\nVocabulary: b");
+  assert.equal(previewMode(state).focus, "filters");
+  state = send(state, { type: "importPreviewMoved", delta: -1 });
+  assert.equal(previewMode(state).focus, "remember"); // No saved word changes, so the test data choice is skipped.
+  state = send(state, { type: "importPreviewMoved", delta: -1 }, { type: "importPathBufferChanged", path: "other.txt" });
+  const unloaded = update(state, { type: "importConfirmed" });
+  assert.deepEqual(unloaded.effects, []);
+  assert.match(previewMode(unloaded.state).error!, /Press Enter to load this file/);
+  state = send(state, { type: "importPreviewMoved", delta: 1 }, { type: "importPreviewMoved", delta: 1 });
+  assert.equal(previewMode(state).pathBuffer, "words.txt");
+  const empty = send(state, { type: "importPreviewFilterChanged", filter: "problems" }, { type: "importPreviewMoved", delta: 1 });
+  assert.equal(previewMode(empty).focus, "filters");
+  state = send(state, { type: "importPreviewMoved", delta: 1 }, { type: "importPreviewPageChanged", delta: 1, pageSize: 10 });
+  assert.deepEqual([previewMode(state).focus, previewMode(state).selected], ["records", 2]);
+  state = send(state, { type: "importPreviewMoved", delta: -1 }, { type: "importPreviewMoved", delta: -1 });
+  assert.equal(previewMode(state).focus, "filters");
+});
+
+test("leaving a record out updates the records after it, and nothing left stops the import", () => {
+  let state = openPreview("Vocabulary: a\nPrimary Meaning: 1\n\nVocabulary: a\nPrimary Meaning: 2\n\nPrimary Meaning: lost");
+  const statuses = () => previewMode(state).rows.map((row) => [row.status, row.excluded, row.repeatsLine]);
+  assert.deepEqual(statuses(), [["new", false, undefined], ["changed", false, 1], ["skipped", false, undefined]]);
+  state = send(state, { type: "importRecordToggled" });
+  assert.deepEqual(statuses(), [["new", true, undefined], ["new", false, undefined], ["skipped", false, undefined]]);
+  state = send(state, { type: "importPreviewMoved", delta: 1 }, { type: "importPreviewMoved", delta: 1 }, { type: "importRecordToggled" });
+  const none = update(state, { type: "importConfirmed" });
+  assert.deepEqual(none.effects, []);
+  assert.equal(previewMode(none.state).error, "There is nothing to import.");
+  state = send(state, { type: "importPreviewMoved", delta: 1 }, { type: "importRecordToggled" });
+  assert.deepEqual(previewMode(state).excluded, [1, 2]); // An unreadable record cannot be included.
+});
+
+test("reloading keeps choices for the same words, and a failed load keeps the preview", () => {
+  const open = send(openPreview("Vocabulary: a\n\nVocabulary: b"), { type: "importPreviewMoved", delta: 1 }, { type: "importPreviewMoved", delta: 1 }, { type: "importRecordToggled" }, { type: "importRememberToggled" });
+  const reload = update(open, { type: "importReloadRequested" });
+  assert.deepEqual(reload.effects.map((effect) => effect.type), ["loadImportPreview"]);
+  const load = (path: string, words: string[]) => previewMode(send(reload.state, { type: "importPreviewLoaded", requestId: reload.state.importRequestId, path, preview: importFile(...words), existing: [] }));
+  const shifted = load("words.txt", ["added", "a", "b"]);
+  assert.deepEqual([shifted.excluded, shifted.remember, shifted.focus, shifted.pending], [[3], true, "records", undefined]);
+  const other = load("other.txt", ["a", "b"]);
+  assert.deepEqual([other.excluded, other.remember, other.focus], [[], false, "filters"]);
+  const failed = previewMode(send(reload.state, { type: "importLoadFailed", requestId: reload.state.importRequestId, path: "words.txt", error: "gone" }));
+  assert.match(failed.error!, /Could not load 'words.txt': gone/);
+  assert.deepEqual(failed.rows, previewMode(open).rows);
 });

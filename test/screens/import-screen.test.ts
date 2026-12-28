@@ -1,125 +1,92 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
-import { stripVTControlCharacters } from "node:util";
 import { VocabularyRepository } from "../../src/data/db.js";
+import { DOWN, ENTER, ESC, RIGHT, UP, withTui } from "../support/tui.js";
 
-test("import keyboard confirmation stages writes and preview header follows filters and focus", { timeout: 30_000 }, async () => {
-  const directory = mkdtempSync(join(tmpdir(), "vocabhelper-import-screen-"));
-  const path = join(directory, "vocab.db");
+const CTRL_S = "\x13"; const CTRL_U = "\x15"; const LEFT = "\x1b[D";
+const options = { timeout: 60_000 };
+const label = { word: "Vocabulary", meaning: "Primary Meaning" };
+const record = (word: string, meaning?: string) => [`${label.word}: ${word}`, ...(meaning === undefined ? [] : [`${label.meaning}: ${meaning}`])].join("\n");
+
+function inDatabase<T>(directory: string, read: (repository: VocabularyRepository) => T): T {
+  const repository = new VocabularyRepository(join(directory, "vocab.db"));
+  try { return read(repository); } finally { repository.close(); }
+}
+
+test("the import screen explains changes, applies choices, and saves with Ctrl+S", options, () => withTui(24, (repository, directory) => {
   const file = join(directory, "words.txt");
-  const repository = new VocabularyRepository(path);
-  const created = repository.createWorkbook("Import keyboard test");
-  const workbook = repository.setWorkbookImportFilePath(created.id, file);
-  const entry = repository.addEntry(workbook.id, "existing", "old");
-  repository.completePracticeSession(workbook.id, [{ entryId: entry.id, answers: [false, true] }], "2026-10-25");
-  const stats = repository.getEntryStats(entry.id);
-  const record = (word: string, meaning: string) => `${workbook.vocabularyLabel}: ${word}\n${workbook.meaningAttributes[0].label}: ${meaning}`;
-  writeFileSync(file, [record("existing", "new"), ...Array.from({ length: 10 }, (_, i) => record(`word${i}`, i === 0 ? "" : "meaning")), `${workbook.meaningAttributes[0].label}: missing vocabulary`].join("\n\n"));
-  repository.close();
-  const source = `
-    process.stdin.isTTY = true;
-    process.stdin.setRawMode = () => {};
-    process.stdout.isTTY = true;
-    process.stdout.columns = 80;
-    process.stdout.rows = 24;
-    await import(${JSON.stringify(new URL("../../src/index.tsx", import.meta.url).href)});
-  `;
-  const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", source], {
-    env: { ...process.env, VOCAB_HELPER_DB_PATH: path, FORCE_COLOR: "3", TERM: "xterm-256color", CI: "false", NODE_NO_WARNINGS: "1" },
-    stdio: ["pipe", "pipe", "pipe"],
+  const workbook = repository.setWorkbookImportFilePath(repository.createWorkbook("Import").id, file);
+  for (const word of ["existing", "cleared"]) repository.addEntry(workbook.id, word, "old");
+  const id = repository.listEntries(workbook.id)[0].id;
+  repository.completePracticeSession(workbook.id, [{ entryId: id, answers: [false, true] }], "2026-10-25");
+  writeFileSync(file, [record("existing", "new"), record("cleared"), "Vocabulry: typo", ...Array.from({ length: 10 }, (_, index) => record(`word${index}`, "meaning"))].join("\n\n"));
+}, async ({ key, directory }) => {
+  await key(ENTER, /Page 1\/1/);
+  await key("/import", /import/);
+  let text = await key(ENTER, /All 13 .*New 10 .*Changed 2 .*Unchanged 0 .*Problems 1/);
+  assert.match(text, /Already opens first in \/import/);
+  assert.match(text, /‹ Keep ›  for 2 changed words/);
+  assert.match(text, /adds 10 words, updates 2, and leaves 0 unchanged/);
+  assert.match(text, /Updates clear 1 value missing from the file/);
+  assert.match(text, /Skips 1 record/);
+  text = await key(DOWN, /Primary Meaning: old → new/);
+  assert.match(text, /> \[x\] existing/);
+  assert.match(await key(DOWN, /old → cleared/), /cleared .*Changed, clears/);
+  text = await key(DOWN, /Line 6: unknown field "Vocabulry"\. Did you mean "Vocabulary"\?/);
+  assert.match(text, /missing required field "Vocabulary"/);
+  assert.doesNotMatch(text, /Space/);
+  // Enter shows details instead of importing.
+  await key(ENTER, /Enter\/Esc back/);
+  await key(ESC, /3\/13/);
+  await key(DOWN, /4\/13/);
+  assert.match(await key(" ", /Left out of this import/), /\[ \] word0/);
+  await key(RIGHT, /1[0-3]\/13/);
+  await key(LEFT, /[2-5]\/13/);
+  assert.equal(inDatabase(directory, (repository) => repository.countEntries(repository.listWorkbooks()[0].id)), 2);
+  await key(CTRL_S, /Added 9, updated 2, unchanged 0, skipped 1, left out 1\./);
+  inDatabase(directory, (repository) => {
+    const entries = repository.listEntries(repository.listWorkbooks()[0].id);
+    assert.equal(entries.length, 11);
+    assert.deepEqual(entries.slice(0, 2).map((entry) => entry.meaning), ["new", ""]);
+    assert.equal(entries[0].testCount, 2);
+    assert.ok(!entries.some((entry) => entry.vocabulary === "word0"));
   });
-  let output = ""; let stderr = "";
-  child.stdout.on("data", (chunk: Buffer) => { output += chunk.toString(); });
-  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
-  async function frame(expected: RegExp): Promise<string> {
-    const deadline = Date.now() + 5_000;
-    while (!expected.test(stripVTControlCharacters(output))) {
-      assert.equal(child.exitCode, null, `App exited: ${stderr}`);
-      if (Date.now() > deadline) assert.fail(`Missing ${expected}: ${stripVTControlCharacters(output)}\n${stderr}`);
-      await delay(20);
-    }
-    await delay(80);
-    const start = Math.max(output.lastIndexOf("\x1b[G"), output.lastIndexOf("\x1b[H"));
-    return output.slice(start < 0 ? 0 : start + 3);
-  }
-  async function key(input: string, expected: RegExp): Promise<string> {
-    output = ""; child.stdin.write(input); return frame(expected);
-  }
-  function assertSelectedFilter(rendered: string, label: string, focused: boolean): void {
-    const line = rendered.split("\n").find((item) => stripVTControlCharacters(item).startsWith("Filters"));
-    assert.ok(line, "Missing filters row");
-    assert.doesNotMatch(stripVTControlCharacters(line), /[\[\]]/);
-    assert.match(line, new RegExp(`\\x1b\\[7m(?:\\x1b\\[[\\d;]*m)* ${label} (?:\\x1b\\[[\\d;]*m)*\\x1b\\[27m`));
-    const color = focused ? "38;2;197;168;255" : "37";
-    assert.match(line, new RegExp(`\\x1b\\[${color}m(?:\\x1b\\[[\\d;]*m)* ${label} `));
-    assert.equal((line.match(/\x1b\[7m/g) ?? []).length, 1);
-  }
-  const down = "\x1b[B"; const right = "\x1b[C"; const up = "\x1b[A";
-  try {
-    await frame(/Selected: Import keyboard test/);
-    await key("\r", /Page 1\/1/);
-    await key("/import", /\/import/);
-    let rendered = await key("\r", /Preview\s+12 words/);
-    assert.match(stripVTControlCharacters(rendered), /Filters\s+All\s+Ready\s+Invalid\s+Duplicates/);
-    assertSelectedFilter(rendered, "All", true);
-    let header = rendered.split("\n").find((line) => line.includes("Preview"))!;
-    assert.match(header, /\x1b\[37mPreview/);
-    assert.match(stripVTControlCharacters(header), /^│ Preview +12 words │$/);
-    rendered = await key(down, /Preview\s+12 words/);
-    assertSelectedFilter(rendered, "All", false);
-    header = rendered.split("\n").find((line) => line.includes("Preview"))!;
-    assert.match(header, /38;2;197;168;255mPreview/);
-    rendered = await key(right, /Page 2\/2/);
-    assert.match(stripVTControlCharacters(rendered), /Preview\s+12 words/);
-    assert.ok(stripVTControlCharacters(rendered).trimEnd().split("\n").length <= 24);
-    rendered = await key(up, /Filters\s+All/);
-    assertSelectedFilter(rendered, "All", true);
-    rendered = await key(right, /Preview\s+10 words/);
-    assertSelectedFilter(rendered, "Ready", true);
-    rendered = await key("\x1b[D", /Preview\s+12 words/);
-    assertSelectedFilter(rendered, "All", true);
-    await key(right, /Preview\s+10 words/);
-    await key(right, /Preview\s+1 word/);
-    rendered = await key(right, /Filters.*Duplicates/);
-    assertSelectedFilter(rendered, "Duplicates", true);
-    await key("\r", /Unsaved import changes/);
-    assert.match(stripVTControlCharacters(output), /> Save Changes \(Preserve Test Data\)/);
-    const verify = new VocabularyRepository(path);
-    try {
-      assert.equal(verify.getEntry(entry.id)!.meaning, "old");
-      assert.equal(verify.countEntries(workbook.id), 1);
-    } finally { verify.close(); }
-    await key("\x1b", /Filters.*Duplicates/);
-    await key("\r", /Unsaved import changes/);
-    await key(down, /> Save Changes \(Reset Test Data\)/);
-    await key(down, /> Discard Changes/);
-    await key(down, /> Return to Preview/);
-    await key("\r", /Filters.*Duplicates/);
-    await key("\r", /Unsaved import changes/);
-    await key(down, /> Save Changes \(Reset Test Data\)/);
-    await key(down, /> Discard Changes/);
-    await key("\r", /Import discarded/);
-    await key("/import", /\/import/);
-    await key("\r", /Preview\s+12 words/);
-    await key("\r", /Unsaved import changes/);
-    await key("\r", /Page 1\/2/); // 11 entries, 8 per page in a 24-row terminal.
-    const saved = new VocabularyRepository(path);
-    try {
-      assert.equal(saved.getEntry(entry.id)!.meaning, "new");
-      assert.deepEqual(saved.getEntryStats(entry.id), stats);
-      assert.equal(saved.countEntries(workbook.id), 11);
-      assert.equal(saved.listEntries(workbook.id).find((item) => item.vocabulary === "word0")?.meaning, "");
-    } finally { saved.close(); }
-  } finally {
-    if (child.exitCode === null && child.signalCode === null) {
-      const closed = once(child, "close"); child.kill(); await closed;
-    }
-    unlinkSync(path); unlinkSync(file); rmdirSync(directory);
-  }
-});
+}));
+
+test("/import opens a quoted path, reloads fixes, resets test data, and remembers the file", options, () => withTui(24, (repository, directory) => {
+  const workbook = repository.createWorkbook("Import");
+  const entry = repository.addEntry(workbook.id, "word", "old");
+  repository.completePracticeSession(workbook.id, [{ entryId: entry.id, answers: [true] }], "2026-10-25");
+  writeFileSync(join(directory, "my words.txt"), "broken");
+  writeFileSync(join(directory, "other.txt"), record("other", "x"));
+}, async ({ key, directory }) => {
+  const file = join(directory, "my words.txt");
+  await key(ENTER, /Page 1\/1/);
+  await key(`/import "${file}"`, /words\.txt/);
+  await key(ENTER, /Skips 1 record/);
+  assert.match(await key(CTRL_S, /There is nothing to import/), /Import - Import/);
+  writeFileSync(file, record("word", "new"));
+  await key("r", /‹ Keep ›  for 1 changed word/);
+  await key(UP, /> Test data/);
+  await key(" ", /‹ Reset ›  1 changed word will start as untested/);
+  await key(UP, /> Remember file/);
+  await key(" ", /‹ On ›/);
+  // A path that cannot be loaded leaves the open file in place.
+  await key(UP, /Enter load file/);
+  await key(CTRL_U, />\s+File\s*\n/);
+  await key(join(directory, "none.txt"), /none\.txt/);
+  assert.match(await key(ENTER, /Could not load/), /All 1 .*Changed 1/);
+  await key(ESC, /my words\.txt/);
+  await key(CTRL_S, /Added 0, updated 1, unchanged 0\./);
+  inDatabase(directory, (repository) => {
+    const [workbook] = repository.listWorkbooks();
+    assert.equal(workbook.importFilePath, file);
+    const [entry] = repository.listEntries(workbook.id);
+    assert.deepEqual([entry.meaning, entry.testCount], ["new", 0]);
+  });
+  await key("/import", /import/);
+  await key(ENTER, /Unchanged 1/);
+  await key(ESC, /Import cancelled\. No entries were written\./);
+}));

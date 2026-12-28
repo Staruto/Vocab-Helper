@@ -52,20 +52,22 @@ export function planImport(workbook: WorkbookRow, existing: Array<EntryContent &
     addSlot(entry.vocabulary, { target: { id: entry.id }, content: entry });
   }
   return inputs.map((input): ImportPlanItem => {
-    const slot = exact.get(input.vocabulary) ?? byKey.get(vocabularyKey(input.vocabulary));
+    const vocabulary = input.vocabulary.trim();
+    const slot = exact.get(vocabulary) ?? byKey.get(vocabularyKey(vocabulary));
     const after: ImportEntryInput = {
       // An import never rewrites the vocabulary it matched.
-      vocabulary: slot?.content.vocabulary ?? input.vocabulary, meanings: input.meanings, tagIds: [...new Set(input.tagIds)],
+      vocabulary: slot?.content.vocabulary ?? vocabulary, tagIds: [...new Set(input.tagIds)],
+      meanings: workbook.meaningAttributes.map((_, index) => input.meanings[index]?.trim() ?? ""),
       attributes: preserveInactiveAttributes(workbook, input.attributes, slot?.content),
     };
     const content: EntryContent = { ...after, tags: after.tagIds.map((id) => ({ id })) };
     if (!slot) {
       const target: ImportTarget = { id: null };
-      addSlot(input.vocabulary, { target, content });
+      addSlot(vocabulary, { target, content });
       return { status: "new", target, before: null, after };
     }
-    const { vocabulary, meanings, attributes, tags } = slot.content;
-    const before: ImportEntryInput = { vocabulary, meanings, attributes, tagIds: tags.map((tag) => tag.id) };
+    const { tags, vocabulary: storedVocabulary, meanings, attributes } = slot.content;
+    const before: ImportEntryInput = { vocabulary: storedVocabulary, meanings, attributes, tagIds: tags.map((tag) => tag.id) };
     const status = entryContentMatches(slot.content, after) ? "unchanged" : "changed";
     slot.content = content;
     return { status, target: slot.target, before, after };

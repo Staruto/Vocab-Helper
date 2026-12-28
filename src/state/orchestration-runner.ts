@@ -1,7 +1,14 @@
-import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, WorkbookRow } from "../data/db.js";
+import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportResult, WorkbookRow } from "../data/db.js";
 import { loadLabeledTextFile, parseLabeledTextImport } from "../domain/import.js";
 import type { ListOrder } from "../domain/list-order.js";
 import type { Effect, Intent, OrchestrationCapabilities, OrchestrationState } from "./orchestration.js";
+
+function importResultMessage(result: ImportResult, state: OrchestrationState): string {
+  const rows = state.mode.kind === "importPreview" ? state.mode.rows : [];
+  const skipped = rows.filter((row) => row.status === "skipped").length;
+  const leftOut = rows.filter((row) => row.excluded).length;
+  return [`Added ${result.added}, updated ${result.updated}, unchanged ${result.unchanged}`, skipped ? `, skipped ${skipped}` : "", leftOut ? `, left out ${leftOut}` : "", "."].join("");
+}
 
 export async function executeEffect(effect: Effect, state: OrchestrationState, capabilities: OrchestrationCapabilities): Promise<Intent> {
   switch (effect.type) {
@@ -13,7 +20,7 @@ export async function executeEffect(effect: Effect, state: OrchestrationState, c
         return { type: "listOrderFailed", error: error instanceof Error ? error.message : "Could not save or reload list order." };
       }
     case "loadEntries":
-      return { type: "entriesLoaded", entries: capabilities.reads.listEntries(effect.workbookId) };
+      return { type: "entriesLoaded", entries: capabilities.reads.listEntries(effect.workbookId), message: effect.message };
     case "loadPracticeCandidates":
       try {
         return { type: "practiceStarted", requestId: effect.requestId, candidates: capabilities.practice.selectPracticeCandidates(effect.workbookId, effect.count) };
@@ -23,35 +30,29 @@ export async function executeEffect(effect: Effect, state: OrchestrationState, c
     case "loadImportPreview": {
       try {
         const source = await capabilities.import.readLabeledTextFile(effect.path);
-        const preview = parseLabeledTextImport(source.text, state.workbook, state.tagTypes, state.entries.map((entry) => entry.vocabulary));
-        return { type: "importPreviewLoaded", requestId: effect.requestId, path: source.path, preview };
+        const preview = parseLabeledTextImport(source.text, state.workbook, state.tagTypes);
+        return { type: "importPreviewLoaded", requestId: effect.requestId, path: source.path, preview, existing: capabilities.reads.listEntries(effect.workbookId) };
       } catch (error) {
         return { type: "importLoadFailed", requestId: effect.requestId, path: effect.path, error: error instanceof Error ? error.message : "Could not read the import file." };
       }
     }
-    case "checkImportUpdates": {
-      try {
-        return { type: "importUpdatesChecked", updated: capabilities.import.previewImportUpdates(effect.workbookId, effect.entries) };
-      } catch (error) {
-        return { type: "importCommitFailed", error: error instanceof Error ? error.message : "Could not check import updates." };
-      }
-    }
     case "commitImport": {
+      let result;
       try {
-        const result = capabilities.import.importEntries(effect.workbookId, effect.entries, effect.options);
-        const previewPath = effect.path;
-        const preview = state.mode.kind === "importPending" ? state.mode.previous.preview : null;
-        const ignoredFields = preview?.diagnostics.filter((item) => item.kind === "ignored-field").length ?? 0;
-        const ignoredTags = preview?.diagnostics.filter((item) => item.kind === "ignored-tag").length ?? 0;
-        const resultMessage = `Added ${result.added}; Updated ${result.updated}; Unchanged ${result.unchanged}; Invalid ${preview?.skippedInvalid ?? 0}; ignored fields ${ignoredFields}; ignored tags ${ignoredTags}.`;
-        return { type: "importCommitted", result, resultMessage, path: previewPath };
+        result = capabilities.import.importEntries(effect.workbookId, effect.entries, effect.options);
       } catch (error) {
         return { type: "importCommitFailed", error: error instanceof Error ? error.message : "Import failed; no entries were written." };
       }
-    }
-    case "saveImportPath": {
-      const workbook = capabilities.import.saveWorkbookImportPath(effect.workbookId, effect.path);
-      return { type: "importPathSaved", path: workbook.importFilePath };
+      const lines = [importResultMessage(result, state)];
+      let importFilePath = state.workbook.importFilePath;
+      if (effect.remember) {
+        // The entries are already saved, so a failure here must not look like a failed import.
+        try {
+          importFilePath = capabilities.import.saveWorkbookImportPath(effect.workbookId, effect.path).importFilePath;
+          lines.push("/import now opens this file first.");
+        } catch (error) { lines.push(`Could not remember the file: ${error instanceof Error ? error.message : "unknown error"}`); }
+      }
+      return { type: "importCommitted", message: lines.join("\n"), importFilePath };
     }
     case "deleteEntry":
       capabilities.writes.deleteEntry(effect.entryId);
@@ -71,8 +72,7 @@ export function createOrchestrationCapabilities(backend: {
   setWorkbookListOrder(workbookId: number, order: ListOrder): WorkbookRow;
   listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): import("../data/db.js").TagType[]; getWorkbook(workbookId: number): WorkbookRow | null;
   addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[]): EntryRow; updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[], options?: EntryUpdateOptions): EntryRow; deleteEntry(entryId: number): void;
-  previewImportUpdates(workbookId: number, entries: import("../data/db.js").ImportEntryInput[]): number;
   importEntries(workbookId: number, entries: import("../data/db.js").ImportEntryInput[], options?: EntryUpdateOptions): import("../data/db.js").ImportResult; setWorkbookImportFilePath(workbookId: number, path: string | null): WorkbookRow; selectPracticeCandidates(workbookId: number, count: number): EntryRow[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[];
 }): OrchestrationCapabilities {
-  return { list: { saveOrder: (id, order) => backend.setWorkbookListOrder(id, order) }, reads: { listEntries: (id) => backend.listEntries(id), getEntry: (id) => backend.getEntry(id), listTagTypes: (id) => backend.listTagTypes(id), getWorkbook: (id) => backend.getWorkbook(id) }, writes: { addEntry: (...args) => backend.addEntry(...args), updateEntry: (...args) => backend.updateEntry(...args), deleteEntry: (id) => backend.deleteEntry(id) }, import: { readLabeledTextFile: loadLabeledTextFile, previewImportUpdates: (id, entries) => backend.previewImportUpdates(id, entries), importEntries: (id, entries, options) => backend.importEntries(id, entries, options), readWorkbookImportPath: (id) => backend.getWorkbook(id)?.importFilePath ?? null, saveWorkbookImportPath: (id, path) => backend.setWorkbookImportFilePath(id, path) }, practice: { selectPracticeCandidates: (id, count) => backend.selectPracticeCandidates(id, count), completePracticeSession: (id, results, day) => backend.completePracticeSession(id, results, day) } };
+  return { list: { saveOrder: (id, order) => backend.setWorkbookListOrder(id, order) }, reads: { listEntries: (id) => backend.listEntries(id), getEntry: (id) => backend.getEntry(id), listTagTypes: (id) => backend.listTagTypes(id), getWorkbook: (id) => backend.getWorkbook(id) }, writes: { addEntry: (...args) => backend.addEntry(...args), updateEntry: (...args) => backend.updateEntry(...args), deleteEntry: (id) => backend.deleteEntry(id) }, import: { readLabeledTextFile: loadLabeledTextFile, importEntries: (id, entries, options) => backend.importEntries(id, entries, options), readWorkbookImportPath: (id) => backend.getWorkbook(id)?.importFilePath ?? null, saveWorkbookImportPath: (id, path) => backend.setWorkbookImportFilePath(id, path) }, practice: { selectPracticeCandidates: (id, count) => backend.selectPracticeCandidates(id, count), completePracticeSession: (id, results, day) => backend.completePracticeSession(id, results, day) } };
 }

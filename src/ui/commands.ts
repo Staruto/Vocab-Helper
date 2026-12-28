@@ -11,7 +11,7 @@ const COMMANDS: CommandSpec[] = [
   { name: "list", hint: "Order and refresh entries" },
   { name: "search", hint: "Search visible vocabulary properties" },
   { name: "add", hint: "Add a new entry" },
-  { name: "import", hint: "Import entries from labeled text" },
+  { name: "import", hint: "Import labeled text; add a path to open a file" },
   { name: "edit", hint: "Open entry details in edit mode" },
   { name: "delete", hint: "Delete an entry by id" },
   { name: "menu", hint: "Return to the workbook menu" },

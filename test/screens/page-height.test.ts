@@ -134,12 +134,14 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
     }, async ({ key }) => {
       await key(ENTER, /Page 1\//);
       await key("/import", /import/);
-      const text = await key(ENTER, /Preview\s+30 words/);
+      let text = await key(ENTER, /All 30/);
       assert.match(text, /Import - Height/);
       assert.match(text, /new0/);
-      assert.match(text, /Enter imports/);
-      await key(DOWN, /←\/→ pages/);
-      await key(RIGHT, /Page 2\//);
+      assert.match(text, /Ctrl\+S import/);
+      await key(DOWN, /1\/30/);
+      text = await key(RIGHT, /↑ more above/);
+      assert.match(text, /> \[x\] new/);
+      await key(ENTER, /Enter\/Esc back/);
     }));
   }
 });

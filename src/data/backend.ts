@@ -93,10 +93,6 @@ export class VocabularyBackend {
     return this.repository.addEntry(workbookId, vocabulary, meaning, meanings, attributes, tagIds);
   }
 
-  previewImportUpdates(workbookId: number, entries: ImportEntryInput[]): number {
-    return this.repository.previewImportUpdates(workbookId, entries);
-  }
-
   importEntries(workbookId: number, entries: ImportEntryInput[], options?: EntryUpdateOptions): ImportResult {
     return this.repository.importEntries(workbookId, entries, options);
   }

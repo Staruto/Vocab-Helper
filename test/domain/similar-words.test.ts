@@ -92,12 +92,12 @@ test("add, edit, and labeled imports preserve the source and share formatted det
     const edited = editor.original;
     assert.ok(edited);
     assert.deepEqual(buildDetailSections(workbook, edited, []).attributes, expected);
-    const preview = parseLabeledTextImport(`Word: nearby\nPrimary Meaning: not far\nRelated: ${value}`, workbook, [], [entry.vocabulary]);
-    assert.deepEqual(preview.diagnostics.map((item) => item.kind), ["duplicate"]);
+    const preview = parseLabeledTextImport(`Word: nearby\nPrimary Meaning: not far\nRelated: ${value}`, workbook, []);
+    assert.deepEqual(preview.issues, []);
     assert.equal(preview.entries[0].attributes.similar_words, value);
     assert.equal(repository.importEntries(workbook.id, preview.entries).unchanged, 1);
     assert.deepEqual(buildDetailSections(workbook, repository.getEntry(entry.id)!, []).attributes, expected);
-    const newPreview = parseLabeledTextImport(`Word: adjacent\nPrimary Meaning: next to\nRelated: ${value}`, workbook, [], []);
+    const newPreview = parseLabeledTextImport(`Word: adjacent\nPrimary Meaning: next to\nRelated: ${value}`, workbook, []);
     const imported = repository.importEntries(workbook.id, newPreview.entries);
     assert.equal(imported.added, 1);
     assert.deepEqual(buildDetailSections(workbook, imported.entries[0], []).attributes, expected);

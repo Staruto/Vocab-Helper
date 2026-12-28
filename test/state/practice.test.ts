@@ -31,7 +31,7 @@ function session(count: number, sessionWorkbook = workbook) {
     list: { saveOrder: unexpected },
     reads: { listEntries: unexpected, getEntry: unexpected, listTagTypes: unexpected, getWorkbook: unexpected },
     writes: { addEntry: unexpected, updateEntry: unexpected, deleteEntry: unexpected },
-    import: { readLabeledTextFile: unexpected, previewImportUpdates: unexpected, importEntries: unexpected, readWorkbookImportPath: unexpected, saveWorkbookImportPath: unexpected },
+    import: { readLabeledTextFile: unexpected, importEntries: unexpected, readWorkbookImportPath: unexpected, saveWorkbookImportPath: unexpected },
     practice: {
       selectPracticeCandidates: (workbookId, requested) => {
         assert.equal(workbookId, workbook.id);
