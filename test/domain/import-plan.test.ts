@@ -54,3 +54,16 @@ test("the save writes exactly what the plan shows, including repeated records", 
   }
   assert.ok(Date.parse(repository.getEntry(old.id)!.updatedAt) > Date.parse(old.updatedAt));
 }));
+
+test("words match across Unicode forms without being rewritten", () => withWorkbook(({ repository, workbook }) => {
+  const composed = "が"; const decomposed = "か\u3099";
+  const entry = repository.addEntry(workbook.id, decomposed, "old", ["old", ""]);
+  const result = repository.importEntries(workbook.id, [input(composed, ["new", ""]), input("ぎ", ["a", ""]), input("き\u3099", ["a", ""])]);
+  assert.deepEqual([result.added, result.updated, result.unchanged], [1, 1, 1]);
+  assert.equal(repository.getEntry(entry.id)!.vocabulary, decomposed);
+  assert.equal(repository.getEntry(entry.id)!.meaning, "new");
+  // Entries that already exist in both forms each keep their own match.
+  const other = repository.addEntry(workbook.id, composed, "other", ["other", ""]);
+  repository.importEntries(workbook.id, [input(composed, ["mine", ""])]);
+  assert.deepEqual([entry.id, other.id].map((id) => repository.getEntry(id)!.meaning), ["new", "mine"]);
+}));

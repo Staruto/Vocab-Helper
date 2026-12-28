@@ -272,7 +272,12 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
     }
 
     if (lower === "import") {
-      if (args.length > 0) { setStatusLines(buildStatusLines("Usage: /import")); return; }
+      if (args.length > 0) {
+        // Keep the spaces inside the path.
+        const path = raw.trim().replace(/^\/*\S+\s+/, "");
+        dispatchIntent({ type: "importPathLoadRequested", path, alternate: true });
+        return;
+      }
       dispatchIntent({ type: "commandSubmitted", raw: "/import" });
       return;
     }

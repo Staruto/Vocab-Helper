@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { TagType, WorkbookRow } from "../../src/data/db.js";
-import { buildImportPreviewLines, formatImportPreviewFilter, importFilePathsEqual, importPreviewPageSize, importPreviewWordCount, loadLabeledTextFile, paginateImportPreview, parseLabeledTextImport, shouldPromptToSaveImportPath } from "../../src/domain/import.js";
+import { buildImportPreviewLines, cleanImportPath, formatImportDiagnostic, formatImportPreviewFilter, importFilePathsEqual, importPreviewPageSize, importPreviewWordCount, loadLabeledTextFile, paginateImportPreview, parseLabeledTextImport, shouldPromptToSaveImportPath } from "../../src/domain/import.js";
 
 const workbook: WorkbookRow = {
   id: 1, name: "Japanese", wordCount: 0, createdAt: "2026-01-01",
@@ -31,7 +31,7 @@ const tagTypes: TagType[] = [{
   tags: [{ id: 10, tagTypeId: 1, name: "名詞" }, { id: 11, tagTypeId: 1, name: "動詞" }],
 }];
 
-test("labeled text maps the supplied Japanese example by exact label regardless of order", () => {
+test("labeled text maps the supplied Japanese example by label regardless of order", () => {
   const preview = parseLabeledTextImport(`Japanese: 連休
 読み方 (kana): れんきゅう
 English: consecutive holidays / long weekend
@@ -61,7 +61,7 @@ test("missing, empty, and whitespace meanings are valid while vocabulary is requ
   const preview = parseLabeledTextImport("Japanese: first\n\nJapanese: second\nEnglish:\n\nJapanese: third\nEnglish:   \n\nEnglish: definition", workbook, tagTypes, []);
   assert.deepEqual(preview.entries.map((entry) => entry.meanings), [["", "", ""], ["", "", ""], ["", "", ""]]);
   assert.equal(preview.skippedInvalid, 1);
-  assert.match(preview.diagnostics.map((item) => item.message).join("\n"), /missing required field 'Japanese'/);
+  assert.match(preview.diagnostics.map((item) => item.message).join("\n"), /missing required field "Japanese"/);
 });
 
 test("records report every row with status, vocabulary, and compact ignored-data counts", () => {
@@ -100,22 +100,58 @@ Japanese: 魚`, workbook, tagTypes, ["猫"]);
   assert.equal(paginateImportPreview(preview, "ready", 99, 10).pageIndex, 0);
 });
 
-test("recognized labels are exact, unique, and unambiguous", () => {
-  const ambiguousWorkbook = { ...workbook, meaningAttributes: [{ ...workbook.meaningAttributes[0], label: "Japanese" }] };
-  const ambiguous = parseLabeledTextImport("Japanese: value", ambiguousWorkbook, tagTypes, []);
+const messages = (preview: ReturnType<typeof parseLabeledTextImport>) => preview.diagnostics.map(formatImportDiagnostic);
+
+test("labels and tags ignore case only when one name matches, and repeated fields are invalid", () => {
+  const field = (label: string) => ({ ...workbook, meaningAttributes: [{ ...workbook.meaningAttributes[0], label }] });
+  const ambiguous = parseLabeledTextImport("Japanese: value", field("Japanese"), tagTypes, []);
   assert.equal(ambiguous.entries.length, 0);
-  assert.match(ambiguous.diagnostics.map((item) => item.message).join("\n"), /ambiguous field 'Japanese'/);
+  assert.match(messages(ambiguous)[0], /^Line 1: "Japanese" matches more than one field$/);
 
-  const repeated = parseLabeledTextImport("Japanese: 猫\nJapanese: 犬\nEnglish: cat", workbook, tagTypes, []);
+  const exactWins = parseLabeledTextImport("Japanese: 猫\njapanese: cat", field("japanese"), tagTypes, []);
+  assert.deepEqual([exactWins.entries[0].vocabulary, exactWins.entries[0].meanings], ["猫", ["cat"]]);
+  assert.match(messages(parseLabeledTextImport("JAPANESE: 猫", field("japanese"), tagTypes, []))[0], /matches more than one field/);
+
+  const folded = parseLabeledTextImport("japanese: 猫\nENGLISH: cat", workbook, tagTypes, []);
+  assert.deepEqual([folded.entries[0].vocabulary, folded.entries[0].meanings[0]], ["猫", "cat"]);
+
+  const repeated = parseLabeledTextImport("Japanese: 猫\njapanese: 犬\nEnglish: cat", workbook, tagTypes, []);
   assert.equal(repeated.entries.length, 0);
-  assert.match(repeated.diagnostics.map((item) => item.message).join("\n"), /appears more than once/);
+  assert.deepEqual(messages(repeated), [`Line 2: field "Japanese" appears more than once`]);
 
-  const wrongCase = parseLabeledTextImport("japanese: 猫\nEnglish: cat", workbook, tagTypes, []);
-  assert.equal(wrongCase.entries.length, 0);
-  assert.match(wrongCase.diagnostics.map((item) => item.message).join("\n"), /ignored field 'japanese'/);
+  const englishTags: TagType[] = [{ ...tagTypes[0], tags: [{ id: 1, tagTypeId: 1, name: "Noun" }, { id: 2, tagTypeId: 1, name: "VERB" }, { id: 3, tagTypeId: 1, name: "verb" }] }];
+  const tags = parseLabeledTextImport("Japanese: 猫\nPart of speech: noun, verb, Verb", workbook, englishTags, []);
+  assert.deepEqual(tags.entries[0].tagIds, [1, 3]);
+  assert.deepEqual(messages(tags), [`Line 2: "Verb" matches more than one Part of Speech tag`]);
+});
 
-  const multipleTags = parseLabeledTextImport("Japanese: 走る\nEnglish: run\nPart of Speech: 名詞, 動詞", workbook, tagTypes, []);
-  assert.deepEqual(multipleTags.entries[0].tagIds, [10, 11]);
+test("Japanese colons and commas separate fields and tags", () => {
+  const preview = parseLabeledTextImport("Japanese：走る\nEnglish：run: move fast\nPart of Speech：名詞、動詞\n\nJapanese: 時刻：分", workbook, tagTypes, []);
+  assert.deepEqual(preview.diagnostics, []);
+  assert.deepEqual(preview.entries.map(({ vocabulary, meanings, tagIds }) => [vocabulary, meanings[0], tagIds]), [["走る", "run: move fast", [10, 11]], ["時刻：分", "", []]]);
+
+  const named: TagType[] = [{ ...tagTypes[0], name: "種類：主", tags: [{ id: 1, tagTypeId: 1, name: "名、動" }, { id: 2, tagTypeId: 1, name: "動" }] }];
+  const punctuated = parseLabeledTextImport("Japanese: 走る\n種類：主: 名、動, 動", workbook, named, []);
+  assert.deepEqual(punctuated.diagnostics, []);
+  assert.deepEqual(punctuated.entries[0].tagIds, [1, 2]);
+});
+
+test("problems give the line in the file and the closest name", () => {
+  const preview = parseLabeledTextImport("\r\nJapanese: 猫\r\nEnglsh: cat\r\n \t\r\n\r\nJapanese: 犬\r\nbad line\r\n\r\nEnglish: bird\r\nCompletely other: x", workbook, tagTypes, []);
+  assert.deepEqual(messages(preview), [
+    `Line 3: unknown field "Englsh". Did you mean "English"?`,
+    `Line 7: no ":" after a field name in "bad line"`,
+    `Line 10: unknown field "Completely other"`,
+    `Line 9: missing required field "Japanese"`,
+  ]);
+  // One of two characters differs, which is too much to suggest.
+  assert.deepEqual(messages(parseLabeledTextImport("Japanese: 猫\nPart of Speech: 名司", workbook, tagTypes, [])), [`Line 2: unknown Part of Speech tag "名司"`]);
+});
+
+test("copied paths may be wrapped in quotes", () => {
+  assert.equal(cleanImportPath(` "C:\\My words\\list.txt" `), "C:\\My words\\list.txt");
+  assert.equal(cleanImportPath("'words.txt'"), "words.txt");
+  assert.equal(cleanImportPath(`"words.txt`), `"words.txt`);
 });
 
 test("the file loader accepts UTF-8 txt files and rejects other extensions and invalid UTF-8", async () => {
@@ -124,6 +160,7 @@ test("the file loader accepts UTF-8 txt files and rejects other extensions and i
     const valid = join(directory, "words.txt");
     writeFileSync(valid, Buffer.from("\uFEFFJapanese: 猫", "utf8"));
     assert.equal((await loadLabeledTextFile(valid)).text, "Japanese: 猫");
+    assert.equal((await loadLabeledTextFile(`"${valid}"`)).path, valid);
     await assert.rejects(() => loadLabeledTextFile(join(directory, "words.csv")), /\.txt files only/);
     await assert.rejects(() => loadLabeledTextFile(join(directory, "missing.txt")), /ENOENT/);
     const invalid = join(directory, "invalid.txt");

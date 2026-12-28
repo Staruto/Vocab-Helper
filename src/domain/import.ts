@@ -2,9 +2,10 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { ImportEntryInput, TagType, WorkbookRow } from "../data/db.js";
 import { entryAttributes } from "./attributes.js";
+import { vocabularyKey } from "./import-plan.js";
 
 export type ImportDiagnosticKind = "ignored-field" | "ignored-tag" | "invalid" | "duplicate";
-export type ImportDiagnostic = { recordNumber: number; kind: ImportDiagnosticKind; message: string };
+export type ImportDiagnostic = { recordNumber: number; line: number; kind: ImportDiagnosticKind; message: string };
 export type PreparedImportEntry = ImportEntryInput & { recordNumber: number };
 export type ImportRecordStatus = "ready" | "invalid" | "duplicate";
 export type ImportPreviewRecord = {
@@ -25,14 +26,21 @@ export type ImportPreview = {
   records: ImportPreviewRecord[];
 };
 
-type Destination =
+type Destination = { name: string } & (
   | { kind: "vocabulary" }
   | { kind: "meaning"; index: number }
   | { kind: "optional"; key: string }
-  | { kind: "tags"; type: TagType };
+  | { kind: "tags"; type: TagType }
+);
+
+/** Accepts paths wrapped in quotes, such as those from "Copy as path" on Windows. */
+export function cleanImportPath(inputPath: string): string {
+  const path = inputPath.trim();
+  return /^(["']).+\1$/.test(path) ? path.slice(1, -1).trim() : path;
+}
 
 export async function loadLabeledTextFile(inputPath: string): Promise<{ path: string; text: string }> {
-  const path = resolve(inputPath.trim());
+  const path = resolve(cleanImportPath(inputPath));
   if (extname(path).toLocaleLowerCase() !== ".txt") throw new Error("Import supports .txt files only.");
   const bytes = await readFile(path);
   let text: string;
@@ -53,17 +61,75 @@ export function importFilePathsEqual(left: string, right: string | null): boolea
     : resolvedLeft === resolvedRight;
 }
 
-export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagTypes: TagType[], existingVocabulary: string[]): ImportPreview {
-  const normalized = text.replace(/\r\n?/g, "\n").trim();
-  const records = normalized ? normalized.split(/\n[ \t]*\n+/) : [];
-  const destinations = new Map<string, Destination[]>();
-  const addDestination = (label: string, destination: Destination) => destinations.set(label, [...(destinations.get(label) ?? []), destination]);
-  addDestination(workbook.vocabularyLabel, { kind: "vocabulary" });
-  workbook.meaningAttributes.forEach((field, index) => addDestination(field.label, { kind: "meaning", index }));
-  entryAttributes(workbook.metadataAttributes).forEach((field) => addDestination(field.label, { kind: "optional", key: field.key }));
-  tagTypes.forEach((type) => addDestination(type.name, { kind: "tags", type }));
+const foldName = (name: string) => name.trim().normalize("NFC").toLowerCase();
 
-  const seenVocabulary = new Set(existingVocabulary.map((value) => value.trim()));
+/** Finds a name as written first, and otherwise ignores case. More than one result means the name is ambiguous. */
+function matchName<T extends { name: string }>(name: string, candidates: T[]): T[] {
+  const exact = candidates.filter((candidate) => candidate.name.trim().normalize("NFC") === name.trim().normalize("NFC"));
+  return exact.length ? exact : candidates.filter((candidate) => foldName(candidate.name) === foldName(name));
+}
+
+function editDistance(left: string[], right: string[]): number {
+  let row = right.map((_, index) => index + 1);
+  left.forEach((character, leftIndex) => {
+    let diagonal = leftIndex; let previous = leftIndex + 1;
+    row = right.map((other, index) => {
+      const cost = Math.min(previous + 1, row[index] + 1, diagonal + (character === other ? 0 : 1));
+      diagonal = row[index]; previous = cost;
+      return cost;
+    });
+  });
+  return right.length ? row[right.length - 1] : left.length;
+}
+
+function suggestion(name: string, candidates: Array<{ name: string }>): string {
+  const letters = Array.from(foldName(name));
+  let best: { name: string; distance: number } | undefined;
+  for (const candidate of candidates) {
+    const distance = editDistance(letters, Array.from(foldName(candidate.name)));
+    // Short words have many near neighbors, so only a small part of the name may differ.
+    if (distance <= 2 && distance * 3 <= letters.length && (!best || distance < best.distance)) best = { name: candidate.name, distance };
+  }
+  return best ? `. Did you mean "${best.name}"?` : "";
+}
+
+function splitLabel(line: string, destinations: Destination[]): { label: string; value: string } | null {
+  const separators = [...line.matchAll(/[:：]/g)].map((match) => match.index);
+  if (!separators.length) return null;
+  // A field name may itself contain a colon, so prefer the first split that names a field.
+  const index = separators.find((position) => matchName(line.slice(0, position), destinations).length > 0) ?? separators[0];
+  return { label: line.slice(0, index).trim(), value: line.slice(index + 1).trim() };
+}
+
+/** Splits on commas, and on Japanese commas unless they are part of a tag's own name. */
+function splitTagNames(value: string, tags: TagType["tags"]): string[] {
+  return value.split(",").flatMap((name) => matchName(name, tags).length ? [name] : name.split("、")).map((name) => name.trim()).filter(Boolean);
+}
+
+/** Blocks of lines separated by blank lines, keeping each line's number in the file. */
+function splitRecords(text: string): Array<Array<{ number: number; text: string }>> {
+  const records: Array<Array<{ number: number; text: string }>> = [];
+  let open = false;
+  text.split(/\r\n?|\n/).forEach((raw, index) => {
+    const line = raw.trim();
+    if (!line) { open = false; return; }
+    if (!open) records.push([]);
+    open = true;
+    records[records.length - 1].push({ number: index + 1, text: line });
+  });
+  return records;
+}
+
+export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagTypes: TagType[], existingVocabulary: string[]): ImportPreview {
+  const records = splitRecords(text);
+  const destinations: Destination[] = [
+    { kind: "vocabulary", name: workbook.vocabularyLabel },
+    ...workbook.meaningAttributes.map((field, index) => ({ kind: "meaning" as const, name: field.label, index })),
+    ...entryAttributes(workbook.metadataAttributes).map((field) => ({ kind: "optional" as const, name: field.label, key: field.key })),
+    ...tagTypes.map((type) => ({ kind: "tags" as const, name: type.name, type })),
+  ];
+
+  const seenVocabulary = new Set(existingVocabulary.map(vocabularyKey));
   const entries: PreparedImportEntry[] = [];
   const diagnostics: ImportDiagnostic[] = [];
   const previewRecords: ImportPreviewRecord[] = [];
@@ -79,55 +145,39 @@ export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagT
     const meanings = workbook.meaningAttributes.map(() => "");
     const attributes: Record<string, string> = {};
     const tagIds: number[] = [];
-    const recognizedLabels = new Set<string>();
+    const filled = new Set<Destination>();
+    const report = (line: number, kind: ImportDiagnosticKind, message: string) => {
+      diagnostics.push({ recordNumber, line, kind, message });
+      if (kind === "invalid") malformed = true;
+      else if (kind === "ignored-field") ignoredFieldCount += 1;
+      else if (kind === "ignored-tag") ignoredTagCount += 1;
+    };
 
-    for (const rawLine of record.split("\n")) {
-      const line = rawLine.trim();
-      if (!line) continue;
-      const separator = line.indexOf(":");
-      if (separator < 0) {
-        diagnostics.push({ recordNumber, kind: "invalid", message: `line has no ':' separator: ${line}` });
-        malformed = true;
-        continue;
-      }
-      const label = line.slice(0, separator).trim();
-      const value = line.slice(separator + 1).trim();
-      const matches = destinations.get(label) ?? [];
-      if (matches.length === 0) {
-        diagnostics.push({ recordNumber, kind: "ignored-field", message: `ignored field '${label}'` });
-        ignoredFieldCount += 1;
-        continue;
-      }
-      if (matches.length > 1) {
-        diagnostics.push({ recordNumber, kind: "ignored-field", message: `ignored ambiguous field '${label}'` });
-        ignoredFieldCount += 1;
-        continue;
-      }
-      if (recognizedLabels.has(label)) {
-        diagnostics.push({ recordNumber, kind: "invalid", message: `recognized field '${label}' appears more than once` });
-        malformed = true;
-        continue;
-      }
-      recognizedLabels.add(label);
+    for (const line of record) {
+      const parts = splitLabel(line.text, destinations);
+      if (!parts) { report(line.number, "invalid", `no ":" after a field name in "${line.text}"`); continue; }
+      const { label, value } = parts;
+      const matches = matchName(label, destinations);
+      if (matches.length === 0) { report(line.number, "ignored-field", `unknown field "${label}"${suggestion(label, destinations)}`); continue; }
+      if (matches.length > 1) { report(line.number, "ignored-field", `"${label}" matches more than one field`); continue; }
       const destination = matches[0];
+      if (filled.has(destination)) { report(line.number, "invalid", `field "${destination.name}" appears more than once`); continue; }
+      filled.add(destination);
       if (destination.kind === "vocabulary") vocabulary = value;
       else if (destination.kind === "meaning") meanings[destination.index] = value;
       else if (destination.kind === "optional") attributes[destination.key] = value;
       else {
-        const tagsByName = new Map(destination.type.tags.map((tag) => [tag.name, tag.id]));
-        for (const tagName of value.split(",").map((item) => item.trim()).filter(Boolean)) {
-          const tagId = tagsByName.get(tagName);
-          if (tagId === undefined) diagnostics.push({ recordNumber, kind: "ignored-tag", message: `ignored ${destination.type.name} tag '${tagName}'` });
-          if (tagId === undefined) ignoredTagCount += 1;
-          else tagIds.push(tagId);
+        const { name: typeName, tags } = destination.type;
+        for (const tagName of splitTagNames(value, tags)) {
+          const found = matchName(tagName, tags);
+          if (found.length === 1) tagIds.push(found[0].id);
+          else report(line.number, "ignored-tag", found.length ? `"${tagName}" matches more than one ${typeName} tag` : `unknown ${typeName} tag "${tagName}"${suggestion(tagName, tags)}`);
         }
       }
     }
 
-    if (!vocabulary) {
-      diagnostics.push({ recordNumber, kind: "invalid", message: `missing required field '${workbook.vocabularyLabel}'` });
-      malformed = true;
-    }
+    const firstLine = record[0].number;
+    if (!vocabulary) report(firstLine, "invalid", `missing required field "${workbook.vocabularyLabel}"`);
 
     if (malformed) {
       skippedInvalid += 1;
@@ -135,19 +185,21 @@ export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagT
       return;
     }
     const entry = { recordNumber, vocabulary, meanings, attributes, tagIds: [...new Set(tagIds)] };
-    if (seenVocabulary.has(vocabulary)) {
-      diagnostics.push({ recordNumber, kind: "duplicate", message: `duplicate vocabulary '${vocabulary}'` });
+    const duplicate = seenVocabulary.has(vocabularyKey(vocabulary));
+    if (duplicate) {
+      report(firstLine, "duplicate", `duplicate vocabulary "${vocabulary}"`);
       skippedDuplicates += 1;
-      previewRecords.push({ recordNumber, status: "duplicate", vocabulary, entry, ignoredFieldCount, ignoredTagCount });
-      entries.push(entry);
-      return;
     }
-    seenVocabulary.add(vocabulary);
+    seenVocabulary.add(vocabularyKey(vocabulary));
     entries.push(entry);
-    previewRecords.push({ recordNumber, status: "ready", vocabulary, entry, ignoredFieldCount, ignoredTagCount });
+    previewRecords.push({ recordNumber, status: duplicate ? "duplicate" : "ready", vocabulary, entry, ignoredFieldCount, ignoredTagCount });
   });
 
   return { totalRecords: records.length, entries, skippedInvalid, skippedDuplicates, diagnostics, records: previewRecords };
+}
+
+export function formatImportDiagnostic(diagnostic: ImportDiagnostic): string {
+  return `Line ${diagnostic.line}: ${diagnostic.message}`;
 }
 
 export function importPreviewRecords(preview: ImportPreview, filter: ImportPreviewFilter): ImportPreviewRecord[] {

@@ -32,27 +32,36 @@ export function entryContentMatches(current: EntryContent, input: ImportEntryInp
     && current.tags.every((tag) => tagIds.has(tag.id));
 }
 
+/** Vocabulary that looks the same matches even when its accents or voicing marks are encoded differently. */
+export function vocabularyKey(vocabulary: string): string { return vocabulary.trim().normalize("NFC"); }
+
 /**
  * Works out what importing the records in order does, without writing anything.
  * Both the preview and the save use this, so they always agree.
  */
 export function planImport(workbook: WorkbookRow, existing: Array<EntryContent & { id: number }>, inputs: ImportEntryInput[]): ImportPlanItem[] {
   type Slot = { target: ImportTarget; content: EntryContent };
-  const slots = new Map<string, Slot>();
+  const exact = new Map<string, Slot>();
+  const byKey = new Map<string, Slot>();
+  const addSlot = (vocabulary: string, slot: Slot) => {
+    if (!exact.has(vocabulary)) exact.set(vocabulary, slot);
+    if (!byKey.has(vocabularyKey(vocabulary))) byKey.set(vocabularyKey(vocabulary), slot);
+  };
   // The oldest of several entries with the same vocabulary is the one that gets updated.
   for (const entry of [...existing].sort((left, right) => left.id - right.id)) {
-    if (!slots.has(entry.vocabulary)) slots.set(entry.vocabulary, { target: { id: entry.id }, content: entry });
+    addSlot(entry.vocabulary, { target: { id: entry.id }, content: entry });
   }
   return inputs.map((input): ImportPlanItem => {
-    const slot = slots.get(input.vocabulary);
+    const slot = exact.get(input.vocabulary) ?? byKey.get(vocabularyKey(input.vocabulary));
     const after: ImportEntryInput = {
-      vocabulary: input.vocabulary, meanings: input.meanings, tagIds: [...new Set(input.tagIds)],
+      // An import never rewrites the vocabulary it matched.
+      vocabulary: slot?.content.vocabulary ?? input.vocabulary, meanings: input.meanings, tagIds: [...new Set(input.tagIds)],
       attributes: preserveInactiveAttributes(workbook, input.attributes, slot?.content),
     };
     const content: EntryContent = { ...after, tags: after.tagIds.map((id) => ({ id })) };
     if (!slot) {
       const target: ImportTarget = { id: null };
-      slots.set(input.vocabulary, { target, content });
+      addSlot(input.vocabulary, { target, content });
       return { status: "new", target, before: null, after };
     }
     const { vocabulary, meanings, attributes, tags } = slot.content;
