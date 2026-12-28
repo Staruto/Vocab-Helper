@@ -18,6 +18,7 @@ type ImportScreenProps = { mode: ImportPreviewMode; workbook: WorkbookRow; width
 
 function focusHints(focus: ImportFocus, row?: ImportPreviewRow): readonly KeyHint[] {
   switch (focus) {
+    case "source": return ["←/→ source"];
     case "path": return ["Enter load file", ["Ctrl+U clear", "Ctrl+U"]];
     case "remember": case "testData": return ["Space change"];
     case "filters": return ["←/→ filter"];
@@ -45,7 +46,7 @@ function RecordRow({ row, focused, wordWidth, meaningWidth, width }: { row: Impo
 
 export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispatch }: ImportScreenProps): JSX.Element {
   const canRemember = canRememberImportPath(mode, workbook);
-  const { sideBySide, spacious, listWidth, detailWidth, listRows, detailRows } = importScreenLayout(terminalRows, width, canRemember ? 3 : 2, mode.rows.length);
+  const { sideBySide, spacious, listWidth, detailWidth, listRows, detailRows } = importScreenLayout(terminalRows, width, 2 + (mode.pasted ? 0 : 1) + (canRemember ? 1 : 0), mode.rows.length);
   const { focus, filter } = mode;
   const rows = visibleImportRows(mode);
   const index = selectedImportIndex(mode, rows);
@@ -72,9 +73,12 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
       else if (key.ctrl && input === "u") dispatch({ type: "importPathBufferChanged", path: "" });
       return; // Everything else is typed into the path.
     }
+    if (mode.pasted && !key.ctrl && !key.meta && input.toLowerCase() === "e") { dispatch({ type: "importTextOpened" }); return; }
     if (!key.ctrl && !key.meta && input.toLowerCase() === "r") { dispatch({ type: "importReloadRequested" }); return; }
     const sideways = key.leftArrow ? -1 : key.rightArrow ? 1 : 0;
-    if (focus === "remember" || focus === "testData") {
+    if (focus === "source") {
+      if (input === " " || key.return || sideways) dispatch({ type: "importSourceSwitched" });
+    } else if (focus === "remember" || focus === "testData") {
       if (input === " " || key.return || sideways) dispatch({ type: focus === "remember" ? "importRememberToggled" : "importTestDataToggled" });
     } else if (focus === "filters") {
       if (sideways) dispatch({ type: "importPreviewFilterChanged", filter: IMPORT_FILTERS[(IMPORT_FILTERS.indexOf(filter) + sideways + IMPORT_FILTERS.length) % IMPORT_FILTERS.length] });
@@ -102,7 +106,7 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
 
   const option = (id: ImportFocus, label: string, value: string, note: string, active: boolean) => <SettingRow focused={focus === id} width={width}
     cells={[{ text: rowMarker(focus === id) + padCell(label, LABEL_WIDTH), color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: value, color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: note && value ? `  ${note}` : note, color: AUXILIARY_TEXT_COLOR }]} />;
-  const fileNote = canRemember ? "" : "  opens first in /import";
+  const fileNote = canRemember || !mode.path ? "" : "  opens first in /import";
   const hasChanges = changedWordCount(mode) > 0;
   const wordWidth = sideBySide ? listWidth - 9 - STATUS_WIDTH : Math.max(8, Math.min(28, Math.floor((width - 8 - STATUS_WIDTH) * 0.4)));
   const meaningWidth = sideBySide ? 0 : Math.max(4, width - 10 - wordWidth - STATUS_WIDTH);
@@ -130,7 +134,8 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
   return <Box flexDirection="column">
     {title}
     {gap}
-    {focus === "path"
+    {option("source", "Source", `‹ ${mode.pasted ? "Paste" : "File"} ›`, mode.pasted ? "E edits the text" : "or type and paste records", true)}
+    {mode.pasted ? null : focus === "path"
       ? <SettingEditRow before={padCell("File", LABEL_WIDTH)} value={mode.pathBuffer} inputWidth={Math.max(1, width - LABEL_WIDTH - 5)} width={width} inputKey={`import-path-${mode.path}`}
           onChange={(path) => dispatch({ type: "importPathBufferChanged", path })} />
       : <SettingRow width={width} cells={[{ text: rowMarker(false) + padCell("File", LABEL_WIDTH) }, { text: padCell(mode.path, Math.min(displayWidth(mode.path), Math.max(1, width - LABEL_WIDTH - 5 - displayWidth(fileNote))), "middle") }, { text: fileNote, color: AUXILIARY_TEXT_COLOR }]} />}
@@ -151,6 +156,6 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
         </Box>
       : <>{list}{gap}{details}</>}
     {gap}
-    <SettingFooter width={width} hints={[["↑↓ select", "↑↓"], ...focusHints(focus, selected), ...(focus === "path" ? [] : [["R reload", "R"] as const]), "Ctrl+S import", ["Esc cancel", "Esc"]]} />
+    <SettingFooter width={width} hints={[["↑↓ select", "↑↓"], ...focusHints(focus, selected), ...(mode.pasted ? [["E edit text", "E"] as const] : focus === "path" || !mode.path ? [] : [["R reload", "R"] as const]), "Ctrl+S import", ["Esc cancel", "Esc"]]} />
   </Box>;
 }

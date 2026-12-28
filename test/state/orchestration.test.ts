@@ -164,3 +164,35 @@ test("reloading keeps choices for the same words, and a failed load keeps the pr
   assert.match(failed.error!, /Could not load 'words.txt': gone/);
   assert.deepEqual(failed.rows, previewMode(open).rows);
 });
+
+test("pasted text goes through the import preview, keeps choices while it is edited, and is cleared once imported", () => {
+  let state = send(createInitialState(workbook, [entry(1, "a")]), { type: "commandSubmitted", raw: "/import" });
+  assert.equal(state.mode.kind, "importText"); // No default file, so there is nothing to open.
+  const empty = send(state, { type: "importDraftPreviewed" });
+  assert.ok(empty.mode.kind === "importText" && /at least one record/.test(empty.mode.error!));
+  state = send(state, { type: "importDraftChanged", text: "Vocabulary: a\n\nVocabulary: b\n\nVocabulary: c" }, { type: "importDraftPreviewed" });
+  assert.deepEqual([previewMode(state).pasted, previewMode(state).rows.map((row) => row.status)], [true, ["changed", "new", "new"]]);
+  state = send(state, { type: "importPreviewMoved", delta: 1 }, { type: "importPreviewMoved", delta: 1 }, { type: "importRecordToggled" }, { type: "importTextOpened" });
+  assert.ok(state.mode.kind === "importText" && state.mode.line === 2);
+  state = send(state, { type: "importDraftChanged", text: "Vocabulary: added\n\nVocabulary: a\n\nVocabulary: b" }, { type: "importDraftPreviewed" });
+  assert.deepEqual(previewMode(state).excluded, [3]);
+  assert.deepEqual(update(state, { type: "importReloadRequested" }).effects, []);
+  const saving = update(state, { type: "importConfirmed" });
+  assert.ok(saving.effects[0]?.type === "commitImport" && !saving.effects[0].remember);
+  assert.deepEqual(saving.effects[0].entries.map((item) => item.vocabulary), ["added", "a"]);
+  assert.notEqual(update(saving.state, { type: "importCommitFailed", error: "Write failed" }).state.importDraft, "");
+  assert.equal(update(saving.state, { type: "importCommitted", message: "Done", importFilePath: null }).state.importDraft, "");
+});
+
+test("switching the import source keeps the text and the open file", () => {
+  let state = send(openPreview("Vocabulary: a"), { type: "importSourceSwitched" }, { type: "importDraftChanged", text: "Vocabulary: b" }, { type: "importSourceSwitched" });
+  assert.deepEqual([previewMode(state).path, previewMode(state).focus], ["words.txt", "source"]);
+  state = send(state, { type: "importSourceSwitched" });
+  assert.deepEqual([state.mode.kind, state.importDraft], ["importText", "Vocabulary: b"]);
+  // Without a file to open, the file side starts on an empty path.
+  state = send(createInitialState(workbook), { type: "importTextOpened" }, { type: "importSourceSwitched" });
+  assert.deepEqual([previewMode(state).path, previewMode(state).focus, previewMode(state).rows], ["", "path", []]);
+  assert.match(previewMode(send(state, { type: "importConfirmed" })).error!, /nothing to import/);
+  const saved = update(send(createInitialState({ ...workbook, importFilePath: "saved.txt" }), { type: "commandSubmitted", raw: "/import paste" }), { type: "importSourceSwitched" });
+  assert.equal(saved.effects[0]?.type, "loadImportPreview");
+});

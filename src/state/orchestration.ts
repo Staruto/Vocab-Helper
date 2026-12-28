@@ -1,7 +1,7 @@
 import { localCalendarDay } from "../domain/calendar.js";
 import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, TagType, WorkbookRow } from "../data/db.js";
-import { cleanImportPath, type ImportPreview } from "../domain/import.js";
-import { createImportPreview, includedImportRows, updateImportPreview, type ImportPreviewIntent, type ImportPreviewMode } from "./import-preview.js";
+import { cleanImportPath, parseLabeledTextImport, type ImportPreview } from "../domain/import.js";
+import { createEmptyFilePreview, createImportPreview, includedImportRows, updateImportPreview, type ImportPreviewIntent, type ImportPreviewMode, type ImportTextMode } from "./import-preview.js";
 import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, parseListOrder, type ListOrder } from "../domain/list-order.js";
 import { filterEntriesForSearch } from "../domain/search.js";
 import { changeListPage, moveListFocus, restoreListPosition, VOCABULARY_PAGE_SIZE, type VocabularyListFocus } from "./list-navigation.js";
@@ -17,6 +17,7 @@ export type UiMode =
   | { kind: "help" }
   | { kind: "importPath"; alternate: boolean }
   | { kind: "importLoading"; path: string; alternate: boolean; requestId?: number }
+  | ImportTextMode
   | ImportPreviewMode;
 
 export type PracticePhase = "loading" | PracticeSessionState["phase"];
@@ -35,6 +36,8 @@ export type OrchestrationState = {
   statusLines: string[];
   mode: UiMode;
   importRequestId: number;
+  /** Typed or pasted records that have not been imported yet. */
+  importDraft: string;
   importError?: string;
   practice: PracticeState;
 };
@@ -62,6 +65,11 @@ export type Intent =
   | { type: "deleteConfirmationSubmitted"; value: string }
   | { type: "importPathLoadRequested"; path: string; alternate?: boolean }
   | { type: "importReloadRequested" }
+  | { type: "importTextOpened" }
+  | { type: "importTextFocused"; focus: ImportTextMode["focus"] }
+  | { type: "importDraftChanged"; text: string }
+  | { type: "importDraftPreviewed" }
+  | { type: "importSourceSwitched" }
   | { type: "importConfirmed" }
   | ImportPreviewIntent
   | { type: "entriesLoaded"; entries: EntryRow[]; message?: string }
@@ -100,7 +108,7 @@ const normalize = (raw: string): string[] => raw.trim().replace(/^\/+/, "").spli
 const entryLabel = (entry: EntryRow) => `#${entry.id} ${entry.vocabulary}`;
 
 export function createInitialState(workbook: WorkbookRow, entries: EntryRow[] = [], tagTypes: TagType[] = [], pageSize = VOCABULARY_PAGE_SIZE): OrchestrationState {
-  return { workbook, entries, tagTypes, activeSearchQuery: "", pageIndex: 0, pageSize, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", statusLines: status("Ready."), mode: { kind: "command" }, importRequestId: 0, practice: { ...createPracticeSessionState(), requestId: 0 } };
+  return { workbook, entries, tagTypes, activeSearchQuery: "", pageIndex: 0, pageSize, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", statusLines: status("Ready."), mode: { kind: "command" }, importRequestId: 0, importDraft: "", practice: { ...createPracticeSessionState(), requestId: 0 } };
 }
 
 function visibleListEntries(state: OrchestrationState): EntryRow[] {
@@ -189,7 +197,10 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     }
     if (lower === "help") return { state: { ...state, mode: { kind: "help" }, commandBuffer: "" }, effects: [] };
     if (lower === "search") return update(state, { type: "searchChanged", query: args.join(" " ) });
-    if (lower === "import") { const saved = state.workbook.importFilePath; return saved ? update(state, { type: "importPathLoadRequested", path: saved, alternate: false }) : { state: { ...state, mode: { kind: "importPath", alternate: true }, commandBuffer: "", statusLines: status("Enter the path to a UTF-8 .txt import file.") }, effects: [] }; }
+    if (lower === "import") {
+      const saved = state.workbook.importFilePath;
+      return update(state, args[0]?.toLowerCase() === "paste" || !saved ? { type: "importTextOpened" } : { type: "importPathLoadRequested", path: saved, alternate: false });
+    }
     if (lower === "edit") return { state: { ...state, mode: { kind: "commandArg", command: "edit" }, commandBuffer: "/edit ", statusLines: status("Enter id for /edit.") }, effects: [] };
     if (lower === "delete") {
       const id = Number(args[0]);
@@ -210,7 +221,29 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     const mode: UiMode = preview ? { ...preview, pending: "loading", error: undefined } : { kind: "importLoading", path, alternate: Boolean(intent.alternate), requestId };
     return { state: { ...state, importRequestId: requestId, mode, statusLines: status("Reading and validating import file...") }, effects: [{ type: "loadImportPreview", workbookId: state.workbook.id, path, requestId }] };
   }
-  if (intent.type === "importReloadRequested") return state.mode.kind === "importPreview" && !state.mode.pending ? update(state, { type: "importPathLoadRequested", path: state.mode.path }) : { state, effects: [] };
+  if (intent.type === "importTextOpened") {
+    if (state.mode.kind === "importPreview" && state.mode.pending) return { state, effects: [] };
+    const previous = state.mode.kind === "importPreview" ? state.mode : undefined;
+    const line = previous?.pasted ? previous.preview.records.find((record) => record.recordNumber === previous.selected)?.line : undefined;
+    return { state: { ...state, commandBuffer: "", mode: { kind: "importText", focus: "text", line: line === undefined ? undefined : line - 1, previous } }, effects: [] };
+  }
+  if (intent.type === "importSourceSwitched") {
+    if (state.mode.kind === "importPreview") return update(state, { type: "importTextOpened" });
+    if (state.mode.kind !== "importText") return { state, effects: [] };
+    const { previous } = state.mode;
+    if (previous && !previous.pasted) return { state: { ...state, mode: { ...previous, focus: "source", error: undefined } }, effects: [] };
+    if (state.workbook.importFilePath) return update(state, { type: "importPathLoadRequested", path: state.workbook.importFilePath });
+    return { state: { ...state, mode: createEmptyFilePreview(state.entries, state) }, effects: [] };
+  }
+  if (intent.type === "importTextFocused") return state.mode.kind === "importText" ? { state: { ...state, mode: { ...state.mode, focus: intent.focus } }, effects: [] } : { state, effects: [] };
+  if (intent.type === "importDraftChanged") return state.mode.kind === "importText" ? { state: { ...state, importDraft: intent.text, mode: { ...state.mode, error: undefined } }, effects: [] } : { state, effects: [] };
+  if (intent.type === "importDraftPreviewed") {
+    if (state.mode.kind !== "importText") return { state, effects: [] };
+    const preview = parseLabeledTextImport(state.importDraft, state.workbook, state.tagTypes);
+    if (!preview.records.length) return { state: { ...state, mode: { ...state.mode, error: "Type or paste at least one record first." } }, effects: [] };
+    return { state: { ...state, mode: createImportPreview({ path: "", pasted: true, preview, existing: state.entries }, state, state.mode.previous), statusLines: status("Import preview ready.") }, effects: [] };
+  }
+  if (intent.type === "importReloadRequested") return state.mode.kind === "importPreview" && !state.mode.pasted && state.mode.path && !state.mode.pending ? update(state, { type: "importPathLoadRequested", path: state.mode.path }) : { state, effects: [] };
   if (intent.type === "importPreviewLoaded") {
     if (intent.requestId !== state.importRequestId) return { state, effects: [] };
     const { path, preview, existing } = intent;
@@ -237,7 +270,8 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     };
   }
   if (intent.type === "importCommitted") return {
-    state: { ...state, workbook: { ...state.workbook, importFilePath: intent.importFilePath }, mode: { kind: "command" }, commandBuffer: "", statusLines: status(intent.message) },
+    state: { ...state, workbook: { ...state.workbook, importFilePath: intent.importFilePath }, mode: { kind: "command" }, commandBuffer: "", statusLines: status(intent.message),
+      importDraft: state.mode.kind === "importPreview" && state.mode.pasted ? "" : state.importDraft },
     effects: [{ type: "loadEntries", workbookId: state.workbook.id, message: intent.message }],
   };
   if (intent.type.startsWith("import")) return state.mode.kind === "importPreview"

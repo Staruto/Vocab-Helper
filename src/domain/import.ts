@@ -8,7 +8,7 @@ export type ImportIssueKind = "invalid" | "ignored-field" | "ignored-tag";
 export type ImportIssue = { line: number; kind: ImportIssueKind; message: string };
 export type ImportRecord = {
   recordNumber: number;
-  /** Line in the file where the record starts. */
+  /** Line in the file or pasted text where the record starts. */
   line: number;
   vocabulary: string;
   /** Missing when the record is invalid. */
@@ -111,13 +111,23 @@ function splitRecords(text: string): Array<Array<{ number: number; text: string 
   return records;
 }
 
-export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagTypes: TagType[]): ImportPreview {
-  const destinations: Destination[] = [
+/** Everything a line can fill in, in the order the workbook shows it. */
+function importDestinations(workbook: WorkbookRow, tagTypes: TagType[]): Destination[] {
+  return [
     { kind: "vocabulary", name: workbook.vocabularyLabel },
     ...workbook.meaningAttributes.map((field, index) => ({ kind: "meaning" as const, name: field.label, index })),
     ...entryAttributes(workbook.metadataAttributes).map((field) => ({ kind: "optional" as const, name: field.label, key: field.key })),
     ...tagTypes.map((type) => ({ kind: "tags" as const, name: type.name, type })),
   ];
+}
+
+/** A record with every field name and no values. */
+export function blankImportRecord(workbook: WorkbookRow, tagTypes: TagType[]): string {
+  return importDestinations(workbook, tagTypes).map((destination) => `${destination.name}: `).join("\n");
+}
+
+export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagTypes: TagType[]): ImportPreview {
+  const destinations = importDestinations(workbook, tagTypes);
 
   const parsed = splitRecords(text).map((record, index): ImportRecord => {
     const issues: ImportIssue[] = [];

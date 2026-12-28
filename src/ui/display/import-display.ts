@@ -46,7 +46,7 @@ export function importScreenLayout(terminalRows: number, width: number, optionRo
   return { sideBySide, spacious, listWidth: width, detailWidth: width - 2, listRows, detailRows: short ? 1 : free - listRows };
 }
 
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+export const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 const clearsAnything = (row: ImportPreviewRow) => row.changes.some((change) => change.cleared.length > 0);
 
 export function importRowStatus(row: ImportPreviewRow): ImportLine {
@@ -164,7 +164,7 @@ export function fitImportRows(rows: ImportDetailRow[], maxRows: number): ImportD
 
 /** What Ctrl+S will do. */
 export function importSummaryLines(mode: ImportPreviewMode, short = false): ImportLine[] {
-  if (mode.rows.length === 0) return [{ text: "This file has no records.", color: AUXILIARY_TEXT_COLOR }];
+  if (mode.rows.length === 0) return [{ text: mode.pasted || mode.path ? `This ${mode.pasted ? "text" : "file"} has no records.` : "Type the path to a UTF-8 .txt file and press Enter.", color: AUXILIARY_TEXT_COLOR }];
   const included = includedImportRows(mode);
   const count = (status: ImportPreviewRow["status"]) => included.filter((row) => row.status === status).length;
   const clears = clearedCounts(included.flatMap((row) => row.changes));
@@ -174,7 +174,7 @@ export function importSummaryLines(mode: ImportPreviewMode, short = false): Impo
   if (short) return [{ text: `Adds ${count("new")}, updates ${count("changed")}${clears ? ` (clears ${clears})` : ""}${skipped ? `, skips ${skipped}` : ""}.`, color: clears ? DANGER_COLOR : undefined }];
   return [
     { text: `Ctrl+S adds ${plural(count("new"), "word")}, updates ${count("changed")}, and leaves ${count("unchanged")} unchanged.` },
-    ...(clears ? [{ text: `Updates clear ${clears} missing from the file. See Changed.`, color: DANGER_COLOR }] : []),
+    ...(clears ? [{ text: `Updates clear ${clears} missing from the ${mode.pasted ? "text" : "file"}. See Changed.`, color: DANGER_COLOR }] : []),
     ...(skipped ? [{ text: `Skips ${plural(skipped, "record")} that cannot be read. See Problems.`, color: "red" }] : []),
     ...(fields || unknownTags ? [{ text: `Ignores ${[fields ? plural(fields, "field") : "", unknownTags ? plural(unknownTags, "tag") : ""].filter(Boolean).join(" and ")}. See Problems.`, color: YELLOW_TIER_COLOR }] : []),
     ...(mode.excluded.length ? [{ text: `Leaves out ${plural(mode.excluded.length, "record")}.`, color: AUXILIARY_TEXT_COLOR }] : []),
@@ -185,4 +185,17 @@ export function testDataDescription(mode: ImportPreviewMode): string {
   const count = changedWordCount(mode);
   if (!count) return "No saved words change";
   return mode.preserveTestData ? `for ${plural(count, "changed word")}` : `${plural(count, "changed word")} will start as untested`;
+}
+
+/** Rows for the text editor: what the title, source, rule, counts, and footer leave free. */
+export function importTextLayout(terminalRows: number): { spacious: boolean; textRows: number } {
+  const spacious = terminalRows >= TALL_TERMINAL;
+  return { spacious, textRows: Math.max(1, usableRows(terminalRows) - 5 - (spacious ? 3 : 0)) };
+}
+
+/** Counts under the editor while the text is written. */
+export function importTextSummary(records: number, counts: Record<ImportPreviewRow["status"], number>): string {
+  if (!records) return "No records yet.";
+  const parts = [["new", counts.new], ["changed", counts.changed], ["unchanged", counts.unchanged], ["not readable yet", counts.skipped]] as const;
+  return `${plural(records, "record")}: ${parts.filter(([, count]) => count).map(([label, count]) => `${count} ${label}`).join(", ")}`;
 }

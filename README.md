@@ -11,7 +11,7 @@ A modern TypeScript TUI for vocabulary memorization.
 - Workbook tag types with optional list and practice badges
 - Prioritized practice with learning statistics
 - Normalized SQLite storage
-- Previewed UTF-8 labeled-text imports into the open workbook
+- Previewed labeled-text imports into the open workbook, from a UTF-8 file or pasted text
 
 ## Requirements
 
@@ -133,7 +133,9 @@ Entry details and practice review show each item on a separate line, with the wo
 
 ## Import
 
-Run `/import` inside an open workbook. It opens the workbook's default import file, or asks for the path to a UTF-8 `.txt` file. `/import <path>` opens a specific file. Paths may contain spaces and may be wrapped in quotes. Set, replace, or clear the default file under `/setting` > `Import`; saved paths are validated and stored as absolute paths. If the default can no longer be loaded, the app reports the error and returns to path entry.
+Run `/import` inside an open workbook. It opens the workbook's default import file, or a text editor when there is none. `/import paste` goes straight to the editor, and `/import <path>` opens a specific UTF-8 `.txt` file. Left/Right on the **Source** row switches between **File** and **Paste**. Paths may contain spaces and may be wrapped in quotes. Set, replace, or clear the default file under `/setting` > `Import`; saved paths are validated and stored as absolute paths. If the default can no longer be loaded, the app reports the error and returns to path entry.
+
+In the editor, type or paste records in the format below; the counts under it update as you write. **Ctrl+T** adds a blank record with every field name of the workbook, where Enter moves on to the next empty field. **Ctrl+U** clears the text, and **Ctrl+P** opens the preview, where **E** returns to the selected record's text. Esc leaves the screen but keeps the text until you import it, return to the workbook menu, or exit the app. The terminal may show its own warning before a multi-line paste.
 
 The preview shows what each record will do before anything is written:
 
@@ -145,7 +147,7 @@ The preview shows what each record will do before anything is written:
 
 Each line uses `Workbook label: value`, and blank lines separate entries. Labels match the workbook's displayed attribute and tag-type names, in any order. Both `:` and `：` work after a label, and both `,` and `、` separate tags. Upper and lower case are treated alike in labels and tags unless that would match more than one name.
 
-Unknown fields and tags are reported, with the closest name when there is one, and ignored. Records that are missing the vocabulary, repeat a field, or contain a line without a colon are skipped. New words are added. A record for an existing word replaces its meanings, active optional fields, and tags, so **a field or tag line missing from the file clears the stored value**. When a file repeats a word, the later record wins. Vocabulary matches even when characters such as `が` are encoded differently, and the stored spelling is kept.
+Unknown fields and tags are reported, with the closest name when there is one, and ignored. Records that are missing the vocabulary, repeat a field, or contain a line without a colon are skipped. New words are added. A record for an existing word replaces its meanings, active optional fields, and tags, so **a field or tag line missing from the file or pasted text clears the stored value**. When an import repeats a word, the later record wins. Vocabulary matches even when characters such as `が` are encoded differently, and the stored spelling is kept.
 
 ```text
 Japanese: 連休

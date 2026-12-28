@@ -143,5 +143,14 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       assert.match(text, /> \[x\] new/);
       await key(ENTER, /Enter\/Esc back/);
     }));
+
+    test(`import text editor fits at ${rows} rows`, options, () => withTui(rows, (repository) => { japaneseWorkbook(repository); }, async ({ key }) => {
+      await key(ENTER, /Page 1\//);
+      await key("/import", /import/);
+      assert.match(await key(ENTER, /No records yet/), /Import - Height[\s\S]*Ctrl\+P preview/);
+      const text = await key(Array.from({ length: 30 }, (_, index) => `Word: new${index}\rMeaning: ${"value ".repeat(30)}`).join("\r\r"), /30 records: 30 new/);
+      assert.match(text, /Meaning: value/);
+      assert.match(await key("\x10", /All 30/), /Source +‹ Paste ›/);
+    }));
   }
 });

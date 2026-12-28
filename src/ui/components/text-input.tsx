@@ -71,7 +71,7 @@ function isWide(codePoint: number): boolean {
   );
 }
 
-function graphemeWidth(grapheme: string): number {
+export function graphemeWidth(grapheme: string): number {
   const codePoints = Array.from(grapheme, (char) => char.codePointAt(0) ?? 0);
   if (grapheme.includes("\u200d") || codePoints.some((codePoint) => codePoint >= 0x1f300 && codePoint <= 0x1faff)) return 2;
   return codePoints.reduce((width, codePoint) => width + (isCombiningMark(codePoint) ? 0 : isWide(codePoint) ? 2 : 1), 0);

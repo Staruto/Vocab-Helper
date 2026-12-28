@@ -4,7 +4,7 @@ import { importFilePathsEqual, type ImportPreview, type ImportRecord } from "../
 
 export const IMPORT_FILTERS = ["all", "new", "changed", "unchanged", "problems"] as const;
 export type ImportFilter = typeof IMPORT_FILTERS[number];
-export type ImportFocus = "path" | "remember" | "testData" | "filters" | "records";
+export type ImportFocus = "source" | "path" | "remember" | "testData" | "filters" | "records";
 
 export type ImportPreviewRow = {
   record: ImportRecord;
@@ -19,6 +19,9 @@ export type ImportPreviewRow = {
 
 export type ImportPreviewMode = {
   kind: "importPreview";
+  /** Whether the records come from the pasted text instead of a file. */
+  pasted: boolean;
+  /** Empty for pasted text, and until a file is chosen. */
   path: string;
   pathBuffer: string;
   preview: ImportPreview;
@@ -33,6 +36,17 @@ export type ImportPreviewMode = {
   preserveTestData: boolean;
   remember: boolean;
   pending?: "loading" | "saving";
+  error?: string;
+};
+
+/** The editor for typed or pasted records. Its text is kept outside the mode, so that it survives leaving the screen. */
+export type ImportTextMode = {
+  kind: "importText";
+  focus: "source" | "text";
+  /** Line to start on, counted from zero. Without one, the caret starts at the end. */
+  line?: number;
+  /** The preview to go back to, or whose choices the next preview of the text keeps. */
+  previous?: ImportPreviewMode;
   error?: string;
 };
 
@@ -79,9 +93,11 @@ function recordKeys(records: ImportRecord[]): Map<number, string> {
   }));
 }
 
-/** Opens a file's preview. Reloading the same file keeps the choices already made. */
-export function createImportPreview(file: { path: string; preview: ImportPreview; existing: EntryRow[] }, context: ImportContext, previous?: ImportPreviewMode): ImportPreviewMode {
-  const reloaded = previous && importFilePathsEqual(file.path, previous.path) ? previous : undefined;
+/** Opens the preview of a file or of pasted text. Reloading the same source keeps the choices already made. */
+export function createImportPreview(source: { path: string; pasted?: boolean; preview: ImportPreview; existing: EntryRow[] }, context: ImportContext, previous?: ImportPreviewMode): ImportPreviewMode {
+  const file = { ...source, pasted: source.pasted ?? false };
+  const sameSource = previous && previous.pasted === file.pasted && (file.pasted || importFilePathsEqual(file.path, previous.path));
+  const reloaded = sameSource ? previous : undefined;
   let excluded: number[] = [];
   if (reloaded) {
     const oldKeys = recordKeys(reloaded.preview.records);
@@ -92,11 +108,24 @@ export function createImportPreview(file: { path: string; preview: ImportPreview
   const mode: ImportPreviewMode = {
     kind: "importPreview", ...file, pathBuffer: file.path, excluded, rows: buildRows(file.preview, file.existing, excluded, context),
     selected: reloaded?.selected ?? 1, filter: reloaded?.filter ?? "all",
-    focus: reloaded && reloaded.focus !== "path" ? reloaded.focus : "filters",
+    focus: reloaded && reloaded.focus !== "path" && reloaded.focus !== "source" ? reloaded.focus : "filters",
     detailOpen: false, preserveTestData: previous?.preserveTestData ?? true, remember: reloaded?.remember ?? false,
   };
   const reachable = importFocusOrder(mode, context.workbook).includes(mode.focus) && (mode.focus !== "records" || visibleImportRows(mode).length > 0);
   return reachable ? mode : { ...mode, focus: "filters" };
+}
+
+/** The file side of the screen before any file is chosen. */
+export function createEmptyFilePreview(existing: EntryRow[], context: ImportContext): ImportPreviewMode {
+  return { ...createImportPreview({ path: "", preview: { records: [], entries: [], issues: [] }, existing }, context), focus: "path" };
+}
+
+/** What importing the text would do right now, for the counts under the editor. */
+export function countImportText(preview: ImportPreview, existing: EntryRow[], context: ImportContext): Record<ImportPreviewRow["status"], number> {
+  const counts = { new: 0, changed: 0, unchanged: 0, skipped: 0 };
+  for (const item of planImport(context.workbook, existing, preview.entries)) counts[item.status]++;
+  counts.skipped = preview.records.length - preview.entries.length;
+  return counts;
 }
 
 export function filterImportRows(rows: ImportPreviewRow[], filter: ImportFilter): ImportPreviewRow[] {
@@ -125,12 +154,12 @@ export function changedWordCount(mode: Pick<ImportPreviewMode, "rows">): number 
 }
 
 export function canRememberImportPath(mode: Pick<ImportPreviewMode, "path">, workbook: WorkbookRow): boolean {
-  return !importFilePathsEqual(mode.path, workbook.importFilePath);
+  return mode.path !== "" && !importFilePathsEqual(mode.path, workbook.importFilePath);
 }
 
 /** Focus stops from top to bottom, without the choices that have no effect. */
-export function importFocusOrder(mode: Pick<ImportPreviewMode, "path" | "rows">, workbook: WorkbookRow): ImportFocus[] {
-  return ["path", ...(canRememberImportPath(mode, workbook) ? ["remember" as const] : []), ...(changedWordCount(mode) > 0 ? ["testData" as const] : []), "filters", "records"];
+export function importFocusOrder(mode: Pick<ImportPreviewMode, "path" | "pasted" | "rows">, workbook: WorkbookRow): ImportFocus[] {
+  return ["source", ...(mode.pasted ? [] : ["path" as const]), ...(canRememberImportPath(mode, workbook) ? ["remember" as const] : []), ...(changedWordCount(mode) > 0 ? ["testData" as const] : []), "filters", "records"];
 }
 
 export function updateImportPreview(current: ImportPreviewMode, intent: ImportPreviewIntent, context: ImportContext): ImportPreviewMode {

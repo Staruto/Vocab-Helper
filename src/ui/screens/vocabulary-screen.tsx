@@ -16,12 +16,15 @@ import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, type P
 import { getPageCount, clampPageIndex, buildTableLayout, VocabularyTableCell } from "../components/vocabulary-table.js";
 import { TITLE } from "../title.js";
 import { ImportScreen } from "./import-screen.js";
+import { ImportTextScreen } from "./import-text-screen.js";
 import { AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR, tierColor } from "../theme.js";
 import { centerLine, displayWidth, padLine, rightLine } from "../text-layout.js";
 
 type VocabularyScreenProps = {
   workbook: WorkbookRow;
   initialListContext?: VocabularyListContext;
+  /** Keeps pasted import text while other screens are open. */
+  importDraft: React.MutableRefObject<string>;
   onBackToMenu: () => void;
   onQuit: () => void;
   onOpenSettings: () => void;
@@ -56,12 +59,13 @@ function buildFooterHint(mode: UiMode, inputFocus: VocabularyListFocus, paletteA
   return displayWidth(full) <= width ? full : `←/→ pages | ${escape}`;
 }
 
-export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, onQuit, onOpenSettings, onOpenTags, onOpenProfile, onAddEntry, onViewEntry, onStartPractice }: VocabularyScreenProps): JSX.Element {
+export function VocabularyScreen({ workbook, initialListContext, importDraft, onBackToMenu, onQuit, onOpenSettings, onOpenTags, onOpenProfile, onAddEntry, onViewEntry, onStartPractice }: VocabularyScreenProps): JSX.Element {
   const { stdout } = useStdout();
   const [width, setWidth] = useState(() => stdout?.columns ?? 80);
   const [rows, setRows] = useState(() => stdout?.rows ?? 24);
   const [orchestration, setOrchestration] = useState(() => {
     const initial = createInitialState(backend.getWorkbook(workbook.id) ?? workbook, orchestrationCapabilities.reads.listEntries(workbook.id), orchestrationCapabilities.reads.listTagTypes(workbook.id), vocabularyScreenLayout(rows).pageSize);
+    initial.importDraft = importDraft.current;
     initial.statusLines = buildStatusLines(idleStatus(initialListContext?.activeSearchQuery ?? ""));
     if (!initialListContext) return initial;
     const visible = filterEntriesForSearch(initial.entries, initial.workbook, initial.tagTypes, initialListContext.activeSearchQuery);
@@ -101,6 +105,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
 
   function syncOrchestration(next: ReturnType<typeof createInitialState>): void {
     orchestrationRef.current = next;
+    importDraft.current = next.importDraft;
     setOrchestration(next);
   }
 
@@ -254,13 +259,13 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
     }
 
     if (lower === "import") {
-      if (args.length > 0) {
+      if (args.length > 0 && args.join(" ").toLowerCase() !== "paste") {
         // Keep the spaces inside the path.
         const path = raw.trim().replace(/^\/*\S+\s+/, "");
         dispatchIntent({ type: "importPathLoadRequested", path, alternate: true });
         return;
       }
-      dispatchIntent({ type: "commandSubmitted", raw: "/import" });
+      dispatchIntent({ type: "commandSubmitted", raw: args.length ? "/import paste" : "/import" });
       return;
     }
 
@@ -319,7 +324,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
       else if (key.upArrow || key.downArrow) setHelpOffset(Math.max(0, Math.min(maxHelpOffset, safeHelpOffset + (key.upArrow ? -1 : 1))));
       return;
     }
-    if (mode.kind === "importPreview") return; // ImportScreen handles its own keys.
+    if (mode.kind === "importPreview" || mode.kind === "importText") return; // The import screens handle their own keys.
 
     if (key.escape) {
       if (mode.kind !== "command") {
@@ -436,6 +441,7 @@ export function VocabularyScreen({ workbook, initialListContext, onBackToMenu, o
     </Box>;
   }
 
+  if (mode.kind === "importText") return <ImportTextScreen mode={mode} text={orchestration.importDraft} entries={entries} tagTypes={tagTypes} workbook={orchestration.workbook} width={width} rows={rows} dispatch={dispatchIntent} />;
   if (mode.kind === "importPreview") return <ImportScreen mode={mode} workbook={orchestration.workbook} width={width} rows={rows} dispatch={dispatchIntent} />;
 
   return (
