@@ -1,4 +1,4 @@
-# VocabHelper 3.11.0
+# VocabHelper 3.12.0
 
 A modern TypeScript TUI for vocabulary memorization.
 
@@ -172,7 +172,13 @@ Run `/test` to begin a practice session. For workbooks with multiple meanings, p
 
 Learning results are saved together when you advance past the final correct answer, after all retries finish. Test Count includes every answer; correct initial answers lower Error Count, wrong answers raise it (up to 3), and correct retries leave it unchanged. Esc or Ctrl+C before completion discards the unfinished session. If saving fails, Enter retries saving and Esc discards the results.
 
-Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3. New entries come first, followed by entries due today or earlier, then future entries to fill the session; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. Entry details show Last tested and Next deadline in Review.
+Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; blue-tier entries wait 60 days instead of 15. New entries come first, followed by entries due today or earlier, then future entries to fill the session, with future blue-tier entries last; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. Entry details show Last tested and Next deadline in Review.
+
+### Blue tier
+
+The blue tier is for words you are almost certain to get right. Press M in entry details to move a green entry (tested, with Error Count 0) to the blue tier; press M again to move it back to green. Moving reschedules the next deadline from Last tested: 60 days for blue, 15 for green. Moving a word back can therefore make it due at once.
+
+Any wrong answer in a completed session removes the entry from the blue tier. It does not return on its own when its Error Count reaches 0 again, but you can add it back with M. An answer you undo with Tab or Backspace does not count. Resetting test data also removes the entry; edits and imports that preserve test data keep it.
 
 ## Practice profile
 
@@ -188,6 +194,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
+- Version 3.12.0 upgrades the database to schema 17, which stores the blue tier and a count of consecutive sessions answered correctly on the first try. The count starts at 0 for every entry and is not displayed yet. Databases upgraded to schema 17 require VocabHelper 3.12.0 or newer.
 - Version 3.11.0 upgrades the database to schema 16, which stores the default import source and test data choice for each workbook. Existing workbooks start with File and Keep, as before. Databases upgraded to schema 16 require VocabHelper 3.11.0 or newer.
 - Version 3.10.0 upgrades the database to schema 13, which stores the app-wide TTS engine and playback toggle separately. It preserves saved engines and carries forward a legacy Disabled choice as playback off with Windows Japanese SAPI remembered. Databases upgraded to schema 13 require VocabHelper 3.10.0 or newer.
 - Version 3.9.0 upgrades the database to schema 11, making the primary meaning optional.

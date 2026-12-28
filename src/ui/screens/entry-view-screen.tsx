@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { WorkbookRow } from "../../data/db.js";
+import { EntryRow, WorkbookRow } from "../../data/db.js";
+import { calendarDay } from "../../domain/calendar.js";
 import { adjacentEntryId, detailNavigationLabel } from "../display/detail-display.js";
 import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
 import { type TtsProvider } from "../../tts/tts.js";
@@ -29,6 +30,15 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   function dispatch(action: import("../../state/detail-editor.js").DetailEditorAction): void {
     if (editorRef.current) replaceEditor(updateDetailEditor(editorRef.current, action, workbook, tagTypes));
   }
+  function toggleBlueTier(entry: EntryRow): void {
+    try {
+      const saved = backend.setBlueTier(entry.id, entry.tier !== "blue");
+      replaceEditor(createDetailEditor(saved));
+      setBoundaryMessage(`Moved to the ${saved.tier} tier. Next test: ${calendarDay(saved.nextTestDeadline ?? "")}.`);
+    } catch (caught) {
+      setBoundaryMessage(caught instanceof Error ? caught.message : "Could not change the tier.");
+    }
+  }
   useEffect(() => { stopAudio(); }, [entryId, editing, tts]);
   useInput((input, key) => {
     if (key.ctrl && input === "c") { onQuit(); return; }
@@ -56,6 +66,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       const target = ttsTargetForKey(workbook, current.original, input);
       if (target) { playAudio(workbook.vocabularyLanguageCode, target.text); return; }
     }
+    if (!key.ctrl && !key.meta && input.toLowerCase() === "m" && current.original) { toggleBlueTier(current.original); return; }
     if (key.escape) { onCancel(); return; }
     if (key.leftArrow || key.rightArrow) {
       const direction = key.leftArrow ? "previous" : "next";
@@ -102,11 +113,12 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   const navigationHalfWidth = Math.max(1, Math.floor(width / 2) - 2);
   const previousLabel = previousEntry ? `← ${truncate(previousEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))}` : detailNavigationLabel(null, "previous");
   const nextLabel = nextEntry ? `${truncate(nextEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))} →` : detailNavigationLabel(null, "next");
+  const tierHint = entry.tier === "green" ? "M blue tier" : entry.tier === "blue" ? "M green tier" : null;
   return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary maxRows={usableRows(height) - 2 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}
     {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
-    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), "Ctrl+E edit | Esc returns to the vocabulary list"].filter(Boolean).join(" | "), width)}</Text>
+    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), tierHint, "Ctrl+E edit | Esc back"].filter(Boolean).join(" | "), width)}</Text>
     <Box width={width} justifyContent="space-between"><Text>{previousLabel}</Text><Text>{nextLabel}</Text></Box>
   </Box>;
 }

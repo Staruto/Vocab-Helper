@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "../domain/calendar.js";
 import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 16;
+export const CURRENT_SCHEMA_VERSION = 17;
 
 export type SchemaMigration = {
   version: number;
@@ -377,6 +377,17 @@ SCHEMA_MIGRATIONS.push({
       CHECK (import_source IN ('file', 'paste'));
       ALTER TABLE workbooks ADD COLUMN import_preserve_test_data INTEGER NOT NULL DEFAULT 1
       CHECK (import_preserve_test_data IN (0, 1));`);
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 17,
+  apply(db) {
+    // correct_streak is not shown yet; past streaks cannot be rebuilt, so it is recorded from here on.
+    db.exec(`ALTER TABLE entry_stats ADD COLUMN is_blue INTEGER NOT NULL DEFAULT 0
+      CHECK (is_blue IN (0, 1));
+      ALTER TABLE entry_stats ADD COLUMN correct_streak INTEGER NOT NULL DEFAULT 0
+      CHECK (correct_streak >= 0);`);
   },
 });
 

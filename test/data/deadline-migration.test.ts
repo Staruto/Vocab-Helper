@@ -34,7 +34,7 @@ function legacyDatabase() {
       .run(id, count, errors, lastTested, deadline);
     return id;
   }
-  const stats = () => (db.prepare("SELECT * FROM entry_stats ORDER BY entry_id").all() as Stats[]).map((row) => ({ ...row }));
+  const stats = () => (db.prepare("SELECT entry_id, test_count, error_count, last_tested, next_test_deadline FROM entry_stats ORDER BY entry_id").all() as Stats[]).map((row) => ({ ...row }));
   return { path, db, add, stats, cleanup() { db.close(); rmSync(directory, { recursive: true, force: true }); } };
 }
 

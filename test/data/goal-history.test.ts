@@ -45,12 +45,12 @@ test("schema 8 snapshots legacy goals once without changing counts or learning s
       INSERT INTO entries (id,workbook_id,vocabulary,created_at,updated_at) VALUES (1,1,'word','old','old');
       INSERT INTO entry_stats (entry_id,test_count,error_count,last_tested,next_test_deadline) VALUES (1,10,1,'2026-10-27','2026-11-03');`);
     const counts = db.prepare("SELECT workbook_id, practice_day, practice_count FROM workbook_daily_practice ORDER BY workbook_id, practice_day").all();
-    const stats = db.prepare("SELECT * FROM entry_stats").all();
+    const stats = db.prepare("SELECT entry_id, test_count, error_count, last_tested, next_test_deadline FROM entry_stats").all();
     runSchemaMigrations(db);
     const snapshots = db.prepare("SELECT goal_snapshot FROM workbook_daily_practice ORDER BY workbook_id, practice_day").all().map((row) => row.goal_snapshot);
     assert.deepEqual(snapshots, [15, 15, 15, null, null, 30]);
     assert.deepEqual(db.prepare("SELECT workbook_id, practice_day, practice_count FROM workbook_daily_practice ORDER BY workbook_id, practice_day").all(), counts);
-    assert.deepEqual(db.prepare("SELECT * FROM entry_stats").all(), stats);
+    assert.deepEqual(db.prepare("SELECT entry_id, test_count, error_count, last_tested, next_test_deadline FROM entry_stats").all(), stats);
     db.exec("UPDATE workbooks SET daily_goal = 999");
     runSchemaMigrations(db);
     assert.deepEqual(db.prepare("SELECT goal_snapshot FROM workbook_daily_practice ORDER BY workbook_id, practice_day").all().map((row) => row.goal_snapshot), snapshots);

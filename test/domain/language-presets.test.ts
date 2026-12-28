@@ -161,7 +161,7 @@ test("v6 migration promotes by identity then name, preserves all values and stat
       INSERT INTO entry_field_values (entry_id,field_id,workbook_id,value) SELECT 2,id,2,'value-' || id FROM workbook_fields WHERE workbook_id=2;
       INSERT INTO entry_stats (entry_id,test_count,error_count,last_tested,next_test_deadline) VALUES (1,5,1,'2026-10-28','2026-11-04'),(2,2,0,'2026-10-28','2026-11-12');`);
     const before = db.prepare("SELECT * FROM entry_field_values ORDER BY field_id").all();
-    const stats = db.prepare("SELECT * FROM entry_stats ORDER BY entry_id").all();
+    const stats = db.prepare("SELECT entry_id, test_count, error_count, last_tested, next_test_deadline FROM entry_stats ORDER BY entry_id").all();
     db.close();
     const repository = new VocabularyRepository(path);
     handles.push(repository);
@@ -194,7 +194,7 @@ test("v6 migration promotes by identity then name, preserves all values and stat
     handles.push(check);
     const originalIds = new Set(before.map((row) => Number(row.field_id)));
     assert.deepEqual(check.prepare("SELECT * FROM entry_field_values ORDER BY field_id").all().filter((row) => originalIds.has(Number(row.field_id))), before);
-    assert.deepEqual(check.prepare("SELECT * FROM entry_stats ORDER BY entry_id").all(), stats);
+    assert.deepEqual(check.prepare("SELECT entry_id, test_count, error_count, last_tested, next_test_deadline FROM entry_stats ORDER BY entry_id").all(), stats);
     assertDatabaseIntegrity(check);
     check.close();
   } finally {
