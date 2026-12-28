@@ -15,7 +15,7 @@ import { usableRows } from "../../viewport.js";
 import { AppearanceSettings } from "./appearance-settings.js";
 import { AttributeSettings } from "./attribute-settings-screen.js";
 import { GeneralSettings } from "./general-settings.js";
-import { ImportSettings } from "./import-settings.js";
+import { ImportSettings, type ImportSettingsDraft } from "./import-settings.js";
 import { SETTINGS_SECTIONS, settingsTabLabel, settingsTabWindow, type SettingsSection } from "./settings-navigation.js";
 import { errorText, type SettingsNotice, type SettingsPanel } from "./settings-panel.js";
 import { TagSettings } from "./tag-settings-screen.js";
@@ -33,7 +33,7 @@ type Props = {
 type SettingsValues = {
   attributes: WorkbookAttributesDraft;
   types: TagTypeDraft[];
-  importPath: string;
+  import: ImportSettingsDraft;
   goal: string;
   appearance: Appearance;
   tts: TtsSettings;
@@ -47,7 +47,7 @@ function readValues(backend: VocabularyBackend, workbook: WorkbookRow, tts: TtsS
   return {
     attributes: { vocabularyLabel: workbook.vocabularyLabel, fields: workbook.metadataAttributes.filter((field) => field.role !== "vocabulary") },
     types: backend.listTagTypes(workbook.id).map((type) => ({ id: type.id, name: type.name, visible: type.visible, tags: type.tags.map((tag) => ({ id: tag.id, name: tag.name })) })),
-    importPath: workbook.importFilePath ?? "",
+    import: { path: workbook.importFilePath ?? "", ...workbook.importDefaults },
     goal: workbook.dailyGoal?.toString() ?? "",
     appearance: { tierColors: backend.getTierColorsEnabled(), tierSelection: backend.getTierSelectionEnabled(), homepageProgress: backend.getWorkbookProgressEnabled() },
     tts,
@@ -86,7 +86,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
     General: draft.goal !== saved.goal,
     Attributes: differs(draft.attributes, saved.attributes),
     Tags: differs(draft.types, saved.types),
-    Import: draft.importPath !== saved.importPath,
+    Import: differs(draft.import, saved.import),
     Appearance: differs(draft.appearance, saved.appearance),
     TTS: draft.tts.enabled !== saved.tts.enabled || draft.tts.providerId !== saved.tts.providerId,
   };
@@ -121,7 +121,10 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
       if (changed.General) { target = "General"; changes.dailyGoal = parseDailyGoalInput(draft.goal); }
       if (changed.Import) {
         target = "Import";
-        changes.importFilePath = draft.importPath ? (await loadLabeledTextFile(draft.importPath)).path : null;
+        const { path, source, preserveTestData } = draft.import;
+        changes.importDefaults = { source, preserveTestData };
+        // A default file that has gone missing must not block the other settings.
+        if (path !== saved.import.path) changes.importFilePath = path ? (await loadLabeledTextFile(path)).path : null;
       }
       if (currentRequest !== request.current) return;
       if (changed.Appearance) changes.appearance = draft.appearance;
@@ -209,7 +212,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
       case "General": return <GeneralSettings panel={panel} goal={draft.goal} changed={changed.General} onChange={(goal) => change({ goal })} />;
       case "Attributes": return <AttributeSettings panel={panel} draft={draft.attributes} wordsWithField={wordsWithField} onChange={(attributes) => change({ attributes })} />;
       case "Tags": return <TagSettings panel={panel} types={draft.types} wordsWithTags={wordsWithTags} onChange={(types) => change({ types })} />;
-      case "Import": return <ImportSettings panel={panel} path={draft.importPath} changed={changed.Import} onChange={(importPath) => change({ importPath })} />;
+      case "Import": return <ImportSettings panel={panel} draft={draft.import} saved={saved.import} onChange={(value) => change({ import: value })} />;
       case "Appearance": return <AppearanceSettings panel={panel} draft={draft.appearance} saved={saved.appearance} onChange={(appearance) => change({ appearance })} />;
       case "TTS": return <TtsSettingsPanel panel={panel} draft={draft.tts} saved={saved.tts} changed={changed.TTS} ttsStatus={ttsStatus}
         engineEditing={ttsEngineEditing} onChange={(tts) => change({ tts })} onConfigure={setEditingEngine} />;

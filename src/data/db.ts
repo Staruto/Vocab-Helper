@@ -34,10 +34,14 @@ export type WorkbookAttributesDraft = { vocabularyLabel: string; fields: Metadat
 export type WorkbookTagsDraft = { types: TagTypeDraft[] };
 export type TtsSettings = { enabled: boolean; providerId: string };
 export type AppearanceSettings = { tierColors: boolean; tierSelection: boolean; homepageProgress: boolean };
+export type ImportSource = "file" | "paste";
+/** How /import starts. Each import can still choose differently. */
+export type ImportDefaults = { source: ImportSource; preserveTestData: boolean };
 export type WorkbookSettingsChanges = {
   attributes?: WorkbookAttributesDraft;
   tags?: WorkbookTagsDraft;
   importFilePath?: string | null;
+  importDefaults?: ImportDefaults;
   dailyGoal?: number | null;
   appearance?: AppearanceSettings;
   tts?: TtsSettings;
@@ -48,6 +52,7 @@ export type WorkbookRow = {
   vocabularyLabel: string; vocabularyLanguageCode: string | null;
   vocabularyKind: VocabularyKind;
   importFilePath: string | null;
+  importDefaults: ImportDefaults;
   listOrder: ListOrder;
   dailyGoal: number | null; todayPracticeCount: number;
   meaningAttributes: MeaningAttribute[]; metadataAttributes: MetadataAttribute[];
@@ -303,6 +308,10 @@ export class VocabularyRepository {
       if (changes.attributes) this.writeUpdateWorkbookAttributes(workbookId, changes.attributes, confirmDataLoss);
       if (changes.tags) this.writeUpdateWorkbookTags(workbookId, changes.tags, confirmDataLoss);
       if (changes.importFilePath !== undefined) this.setWorkbookImportFilePath(workbookId, changes.importFilePath);
+      if (changes.importDefaults) {
+        this.db.prepare("UPDATE workbooks SET import_source = ?, import_preserve_test_data = ?, updated_at = ? WHERE id = ?")
+          .run(changes.importDefaults.source, changes.importDefaults.preserveTestData ? 1 : 0, new Date().toISOString(), workbookId);
+      }
       if (changes.dailyGoal !== undefined) this.writeSetWorkbookDailyGoal(workbookId, changes.dailyGoal);
       if (changes.appearance) {
         this.setTierColorsEnabled(changes.appearance.tierColors);
@@ -614,6 +623,7 @@ export class VocabularyRepository {
       id, name: String(row.name), wordCount: Number(row.word_count ?? 0), createdAt: String(row.created_at), vocabularyLabel, vocabularyLanguageCode,
       vocabularyKind: String(row.vocabulary_kind) as VocabularyKind,
       importFilePath: row.import_file_path == null ? null : String(row.import_file_path),
+      importDefaults: { source: row.import_source as ImportSource, preserveTestData: Number(row.import_preserve_test_data) === 1 },
       listOrder: String(row.list_order) as ListOrder,
       dailyGoal: row.daily_goal == null ? null : Number(row.daily_goal), todayPracticeCount: Number(row.today_practice_count ?? 0),
       meaningAttributes: meanings, metadataAttributes: metadata,

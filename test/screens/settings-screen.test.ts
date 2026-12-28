@@ -299,12 +299,13 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     await a.press(down, /> Tier colors/); await a.press(" ", /> Tier colors \* +‹ Off ›/);
     assert.equal(a.read((r) => r.getTierColorsEnabled()), true); // Appearance is staged like every other section.
     await a.press(up, /←\/→ tabs/); await a.press(left, /Default import file/);
-    await a.press(down); await a.press("\r", /Enter keep edit/); await a.press("missing-settings-file.txt"); await a.press("\r", /import file \* missing-settings-file/);
+    await a.press(down, /> Source/); await a.press(" ", /> Source \* +‹ Paste ›/); await a.press(down); await a.press("\r", /Enter keep edit/); await a.press("missing-settings-file.txt"); await a.press("\r", /import file \* missing-settings-file/);
     await a.leave(/Unsaved settings changes/);
     await a.press("\r", /Could not|ENOENT|Cannot|Unable/);
     selectedTab(await a.press(left), "Import*", false);
     assert.equal(a.read((r) => r.getWorkbook(a.workbook.id)?.meaningAttributes[0].visible), true); // Nothing was written.
     await a.press("\r", /Enter keep edit/); await a.press("\x15"); await a.press(a.file); await a.press("\r", /Enter edit/);
+    await a.press(down, /> Test data/); await a.press(" ", /> Test data \* +‹ Reset ›/); await a.press(up); await a.press(up, /> Source/);
     await a.press(up, /←\/→ tabs/); await a.press(right, /Tier colors/); await a.press(right, /Text-to-speech/);
     await a.press(down, /> Text-to-speech/); await a.press(left, /‹ Disabled ›/);
     await a.press(up, /←\/→ tabs/); await a.press(right, /Daily goal/);
@@ -318,6 +319,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
       const saved = r.getWorkbook(a.workbook.id)!;
       assert.equal(saved.dailyGoal, 23);
       assert.equal(saved.importFilePath, a.file);
+      assert.deepEqual(saved.importDefaults, { source: "paste", preserveTestData: false });
       assert.equal(saved.meaningAttributes[0].visible, false);
       assert.equal(r.listTagTypes(saved.id)[0].visible, false);
       assert.equal(r.getTierColorsEnabled(), false);

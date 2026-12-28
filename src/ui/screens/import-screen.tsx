@@ -106,7 +106,8 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
 
   const option = (id: ImportFocus, label: string, value: string, note: string, active: boolean) => <SettingRow focused={focus === id} width={width}
     cells={[{ text: rowMarker(focus === id) + padCell(label, LABEL_WIDTH), color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: value, color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: note && value ? `  ${note}` : note, color: AUXILIARY_TEXT_COLOR }]} />;
-  const fileNote = canRemember || !mode.path ? "" : "  opens first in /import";
+  const defaultNote = workbook.importDefaults.source === "paste" ? "default file" : "opens first in /import";
+  const fileNote = canRemember || !mode.path ? "" : `  ${defaultNote}`;
   const hasChanges = changedWordCount(mode) > 0;
   const wordWidth = sideBySide ? listWidth - 9 - STATUS_WIDTH : Math.max(8, Math.min(28, Math.floor((width - 8 - STATUS_WIDTH) * 0.4)));
   const meaningWidth = sideBySide ? 0 : Math.max(4, width - 10 - wordWidth - STATUS_WIDTH);
@@ -139,7 +140,7 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
       ? <SettingEditRow before={padCell("File", LABEL_WIDTH)} value={mode.pathBuffer} inputWidth={Math.max(1, width - LABEL_WIDTH - 5)} width={width} inputKey={`import-path-${mode.path}`}
           onChange={(path) => dispatch({ type: "importPathBufferChanged", path })} />
       : <SettingRow width={width} cells={[{ text: rowMarker(false) + padCell("File", LABEL_WIDTH) }, { text: padCell(mode.path, Math.min(displayWidth(mode.path), Math.max(1, width - LABEL_WIDTH - 5 - displayWidth(fileNote))), "middle") }, { text: fileNote, color: AUXILIARY_TEXT_COLOR }]} />}
-    {canRemember ? option("remember", "Remember file", `‹ ${mode.remember ? "On" : "Off"} ›`, "opens first in /import", true) : null}
+    {canRemember ? option("remember", "Remember file", `‹ ${mode.remember ? "On" : "Off"} ›`, workbook.importDefaults.source === "paste" ? "becomes the default file" : defaultNote, true) : null}
     {option("testData", "Test data", hasChanges ? `‹ ${mode.preserveTestData ? "Keep" : "Reset"} ›` : "", testDataDescription(mode), hasChanges)}
     <Text color={ACCENT_COLOR}>{"▔".repeat(width)}</Text>
     <Text wrap="truncate-end">{"  "}{IMPORT_FILTERS.map((id) => {

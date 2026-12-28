@@ -84,3 +84,17 @@ test("combined destructive edits require confirmation for fields and tags", () =
     assert.deepEqual(r.getEntry(f.entry.id)?.tags, []);
   } finally { f.cleanup(); }
 });
+
+test("import defaults are kept per workbook, start as file and keep, and leave the file path alone", () => {
+  const f = fixture();
+  const { repository: r, workbook: w } = f;
+  try {
+    const other = r.createWorkbook("Other");
+    assert.deepEqual(w.importDefaults, { source: "file", preserveTestData: true });
+    r.setWorkbookImportFilePath(w.id, "words.txt");
+    const importDefaults = { source: "paste", preserveTestData: false } as const;
+    const updated = r.updateWorkbookSettingsSections(w.id, { importDefaults });
+    assert.deepEqual([updated.importDefaults, updated.importFilePath], [importDefaults, resolve("words.txt")]);
+    assert.deepEqual(r.getWorkbook(other.id)!.importDefaults, other.importDefaults);
+  } finally { f.cleanup(); }
+});

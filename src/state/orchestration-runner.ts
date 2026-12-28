@@ -49,7 +49,7 @@ export async function executeEffect(effect: Effect, state: OrchestrationState, c
         // The entries are already saved, so a failure here must not look like a failed import.
         try {
           importFilePath = capabilities.import.saveWorkbookImportPath(effect.workbookId, effect.path).importFilePath;
-          lines.push("/import now opens this file first.");
+          lines.push(state.workbook.importDefaults.source === "paste" ? "This is now the default import file." : "/import now opens this file first.");
         } catch (error) { lines.push(`Could not remember the file: ${error instanceof Error ? error.message : "unknown error"}`); }
       }
       return { type: "importCommitted", message: lines.join("\n"), importFilePath };

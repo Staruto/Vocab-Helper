@@ -1,4 +1,4 @@
-# VocabHelper 3.10.0
+# VocabHelper 3.11.0
 
 A modern TypeScript TUI for vocabulary memorization.
 
@@ -86,7 +86,7 @@ Open `/setting` to see **General  Attributes  Tags  Import  Appearance  TTS** ac
 - **General** holds the workbook's daily goal.
 - **Attributes** lists the vocabulary, meanings, language preset, and optional fields, with each one's list column and status.
 - **Tags** lists each tag type with its tags. `/tag` opens this section directly.
-- **Import** holds the default import file.
+- **Import** holds how `/import` starts: the source (File or Paste), the default import file, and whether changed words keep or reset their test data.
 - **Appearance** holds the app-wide display options: tier colors, tier-colored selection (off by default, and only in effect with tier colors on), and homepage progress.
 
 The same keys work in every section: **Enter** edits or renames, **Space** or Left/Right switches a value or shows and hides a list column, **A** adds, and **D** or Del deletes after you confirm with **Y**. You can also add from the **+ Add** rows. In Attributes, **P** makes a meaning the primary one and **I** activates or deactivates a language preset attribute. While editing text, Enter keeps the edit, Ctrl+U clears it, and Esc cancels it.
@@ -133,13 +133,13 @@ Entry details and practice review show each item on a separate line, with the wo
 
 ## Import
 
-Run `/import` inside an open workbook. It opens the workbook's default import file, or a text editor when there is none. `/import paste` goes straight to the editor, and `/import <path>` opens a specific UTF-8 `.txt` file. Left/Right on the **Source** row switches between **File** and **Paste**. Paths may contain spaces and may be wrapped in quotes. Set, replace, or clear the default file under `/setting` > `Import`; saved paths are validated and stored as absolute paths. If the default can no longer be loaded, the app reports the error and returns to path entry.
+Run `/import` inside an open workbook. It starts with the source set under `/setting` > `Import`: **File** opens the workbook's default import file, or a text editor when there is none, and **Paste** always opens the editor. `/import paste` goes straight to the editor, and `/import <path>` opens a specific UTF-8 `.txt` file. Left/Right on the **Source** row switches between **File** and **Paste**. Paths may contain spaces and may be wrapped in quotes. Set, replace, or clear the default file under `/setting` > `Import`; saved paths are validated and stored as absolute paths. If the default can no longer be loaded, the app reports the error and returns to path entry.
 
 In the editor, type or paste records in the format below; the counts under it update as you write. **Ctrl+T** adds a blank record with every field name of the workbook, where Enter moves on to the next empty field. **Ctrl+U** clears the text, and **Ctrl+P** opens the preview, where **E** returns to the selected record's text. Esc leaves the screen but keeps the text until you import it, return to the workbook menu, or exit the app. The terminal may show its own warning before a multi-line paste.
 
 The preview shows what each record will do before anything is written:
 
-- **File** loads another file when you type a path and press Enter. **Remember file** makes the open file the workbook default when you import, and is hidden when it already is. **Test data** keeps (the default) or resets the learning record of every changed word, and is skipped when no saved word changes.
+- **File** loads another file when you type a path and press Enter. **Remember file** makes the open file the workbook default when you import, and is hidden when it already is. **Test data** keeps or resets the learning record of every changed word, and is skipped when no saved word changes. It starts with the choice from `/setting` > `Import`; changing it, or the source, here applies to this import only.
 - The filters count the **New**, **Changed**, and **Unchanged** words, and the records with **Problems**. Left/Right switches filters.
 - Each record shows its word and status on a background color: green for **New**, yellow for **Changed**, and red for **Changed, clears**, which means the update removes a stored value or tag. Records that write nothing have no background, and `!` marks a problem.
 - The selected record's changes appear like a code diff: the stored value on a red `-` line and the new one on a green `+` line, with the words that differ highlighted unless most of the value was rewritten. Fields that lose data come first, under **Clears**. Problems show their line number and reason. Terminals at least 110 columns wide show this beside the list; narrower ones show it below the list, which then also has the primary meaning. Press Enter to see everything; terminals below 20 rows show only the first line until you do.
@@ -188,6 +188,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
+- Version 3.11.0 upgrades the database to schema 16, which stores the default import source and test data choice for each workbook. Existing workbooks start with File and Keep, as before. Databases upgraded to schema 16 require VocabHelper 3.11.0 or newer.
 - Version 3.10.0 upgrades the database to schema 13, which stores the app-wide TTS engine and playback toggle separately. It preserves saved engines and carries forward a legacy Disabled choice as playback off with Windows Japanese SAPI remembered. Databases upgraded to schema 13 require VocabHelper 3.10.0 or newer.
 - Version 3.9.0 upgrades the database to schema 11, making the primary meaning optional.
 - Version 3.8.0 upgrades the database to schema 10, adding a saved list order for each workbook. Existing workbooks default to oldest first; vocabulary content, learning statistics, and practice history are preserved. No manual migration is required. Older app versions reject schema 10 databases, so opening an upgraded database requires version 3.8.0 or newer.

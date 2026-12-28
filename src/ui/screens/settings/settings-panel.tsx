@@ -65,7 +65,7 @@ export function errorText(error: unknown, fallback: string): string {
 
 type BaseRow = { label: string; detail: string; changed: boolean };
 export type SettingRowDefinition = BaseRow & (
-  | { kind: "toggle"; value: boolean; onChange: (value: boolean) => void }
+  | { kind: "toggle"; value: boolean; /** Names for on and off. */ names?: readonly [on: string, off: string]; onChange: (value: boolean) => void }
   /** `normalize` may throw to reject the edited text. */
   | { kind: "text"; value: string; display: string; normalize: (value: string) => string; onChange: (value: string) => void }
 );
@@ -114,10 +114,10 @@ export function SettingRowsPanel({ panel, rows }: { panel: SettingsPanel; rows: 
       return { id: row.label, focused: true, element: <SettingEditRow before={label} value={buffer} inputWidth={valueWidth} width={width} inputKey={row.label}
         onChange={(value) => { setBuffer(value); setMessage(undefined); }} /> };
     }
-    const value = row.kind === "toggle" ? `‹ ${row.value ? "On" : "Off"} ›` : truncate(row.display, valueWidth, { position: "middle" });
+    const value = row.kind === "toggle" ? `‹ ${(row.names ?? ["On", "Off"])[row.value ? 0 : 1]} ›` : truncate(row.display, valueWidth, { position: "middle" });
     return { id: row.label, focused: active, element: <SettingRow focused={active} width={Math.min(width, SETTING_TABLE_WIDTH)} cells={[{ text: rowMarker(active) + label }, { text: value }]} /> };
   });
-  const hints: KeyHint[] = [...(rows.length > 1 ? [["↑↓ select", "↑↓"] as const] : []), selected.kind === "toggle" ? "Space toggle" : "Enter edit"];
+  const hints: KeyHint[] = [...(rows.length > 1 ? [["↑↓ select", "↑↓"] as const] : []), selected.kind === "toggle" ? selected.names ? "Space change" : "Space toggle" : "Enter edit"];
   return <SettingList lines={lines} detail={message?.text ?? (focused ? selected.detail : "")} danger={message?.error} hints={panelHints(panel, hints, editing)}
     width={width} height={panel.height} maxRows={panel.maxRows} />;
 }

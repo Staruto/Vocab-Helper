@@ -109,15 +109,15 @@ export function createImportPreview(source: { path: string; pasted?: boolean; pr
     kind: "importPreview", ...file, pathBuffer: file.path, excluded, rows: buildRows(file.preview, file.existing, excluded, context),
     selected: reloaded?.selected ?? 1, filter: reloaded?.filter ?? "all",
     focus: reloaded && reloaded.focus !== "path" && reloaded.focus !== "source" ? reloaded.focus : "filters",
-    detailOpen: false, preserveTestData: previous?.preserveTestData ?? true, remember: reloaded?.remember ?? false,
+    detailOpen: false, preserveTestData: previous?.preserveTestData ?? context.workbook.importDefaults.preserveTestData, remember: reloaded?.remember ?? false,
   };
   const reachable = importFocusOrder(mode, context.workbook).includes(mode.focus) && (mode.focus !== "records" || visibleImportRows(mode).length > 0);
   return reachable ? mode : { ...mode, focus: "filters" };
 }
 
 /** The file side of the screen before any file is chosen. */
-export function createEmptyFilePreview(existing: EntryRow[], context: ImportContext): ImportPreviewMode {
-  return { ...createImportPreview({ path: "", preview: { records: [], entries: [], issues: [] }, existing }, context), focus: "path" };
+export function createEmptyFilePreview(existing: EntryRow[], context: ImportContext, previous?: ImportPreviewMode): ImportPreviewMode {
+  return { ...createImportPreview({ path: "", preview: { records: [], entries: [], issues: [] }, existing }, context, previous), focus: "path" };
 }
 
 /** What importing the text would do right now, for the counts under the editor. */

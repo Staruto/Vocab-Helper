@@ -5,7 +5,7 @@ import { parseLabeledTextImport } from "../../src/domain/import.js";
 import type { ImportPreviewMode } from "../../src/state/import-preview.js";
 import { createInitialState, update, type Intent, type OrchestrationState } from "../../src/state/orchestration.js";
 
-const workbook: WorkbookRow = { id: 1, name: "Demo", wordCount: 0, createdAt: "", vocabularyLabel: "Vocabulary", vocabularyLanguageCode: "EN", vocabularyKind: "preset_language", importFilePath: null, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, meaningAttributes: [{ position: 1, label: "Primary Meaning", languageCode: null }, { position: 2, label: "Secondary Meaning", languageCode: null }], metadataAttributes: [{ key: "note", role: "optional", label: "Note", languageCode: null, required: false, visible: true, displayOrder: 1 }] };
+const workbook: WorkbookRow = { id: 1, name: "Demo", wordCount: 0, createdAt: "", vocabularyLabel: "Vocabulary", vocabularyLanguageCode: "EN", vocabularyKind: "preset_language", importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, meaningAttributes: [{ position: 1, label: "Primary Meaning", languageCode: null }, { position: 2, label: "Secondary Meaning", languageCode: null }], metadataAttributes: [{ key: "note", role: "optional", label: "Note", languageCode: null, required: false, visible: true, displayOrder: 1 }] };
 const entry = (id: number, vocabulary: string): EntryRow => ({ id, workbookId: 1, vocabulary, meaning: "meaning", meanings: ["meaning", ""], kanaText: null, attributes: {}, tags: [], createdAt: "", updatedAt: "", testCount: 0, errorCount: 0, tier: "gray", lastTested: null, nextTestDeadline: null });
 
 test("search resets page", () => {
@@ -195,4 +195,20 @@ test("switching the import source keeps the text and the open file", () => {
   assert.match(previewMode(send(state, { type: "importConfirmed" })).error!, /nothing to import/);
   const saved = update(send(createInitialState({ ...workbook, importFilePath: "saved.txt" }), { type: "commandSubmitted", raw: "/import paste" }), { type: "importSourceSwitched" });
   assert.equal(saved.effects[0]?.type, "loadImportPreview");
+});
+
+test("import starts from the workbook's defaults, and choices made in the screen only last for that import", () => {
+  const custom: WorkbookRow = { ...workbook, importFilePath: "saved.txt", importDefaults: { source: "paste", preserveTestData: false } };
+  let state = send(createInitialState(custom, [entry(1, "a")]), { type: "commandSubmitted", raw: "/import" });
+  assert.equal(state.mode.kind, "importText"); // Even though there is a default file.
+  state = send(state, { type: "importDraftChanged", text: "Vocabulary: a" }, { type: "importDraftPreviewed" });
+  assert.equal(previewMode(state).preserveTestData, false);
+  // Switching the source keeps the choice made for this import.
+  state = send(state, { type: "importTestDataToggled" }, { type: "importSourceSwitched" }, { type: "importSourceSwitched" });
+  assert.equal(state.mode.kind, "importLoading");
+  state = send(state, { type: "importPreviewLoaded", requestId: state.importRequestId, path: "saved.txt", preview: importFile("a"), existing: [entry(1, "a")] });
+  assert.deepEqual([previewMode(state).pasted, previewMode(state).preserveTestData], [false, true]);
+  state = send(state, { type: "modeCancelled" }, { type: "commandSubmitted", raw: "/import" }, { type: "importDraftPreviewed" });
+  assert.equal(previewMode(state).preserveTestData, false);
+  assert.deepEqual(state.workbook.importDefaults, custom.importDefaults);
 });

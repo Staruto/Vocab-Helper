@@ -16,7 +16,7 @@ export type UiMode =
   | { kind: "delete"; entryId: number; label: string }
   | { kind: "help" }
   | { kind: "importPath"; alternate: boolean }
-  | { kind: "importLoading"; path: string; alternate: boolean; requestId?: number }
+  | { kind: "importLoading"; path: string; alternate: boolean; requestId?: number; previous?: ImportPreviewMode }
   | ImportTextMode
   | ImportPreviewMode;
 
@@ -199,7 +199,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     if (lower === "search") return update(state, { type: "searchChanged", query: args.join(" " ) });
     if (lower === "import") {
       const saved = state.workbook.importFilePath;
-      return update(state, args[0]?.toLowerCase() === "paste" || !saved ? { type: "importTextOpened" } : { type: "importPathLoadRequested", path: saved, alternate: false });
+      return update(state, args[0]?.toLowerCase() === "paste" || state.workbook.importDefaults.source === "paste" || !saved ? { type: "importTextOpened" } : { type: "importPathLoadRequested", path: saved, alternate: false });
     }
     if (lower === "edit") return { state: { ...state, mode: { kind: "commandArg", command: "edit" }, commandBuffer: "/edit ", statusLines: status("Enter id for /edit.") }, effects: [] };
     if (lower === "delete") {
@@ -218,7 +218,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     if (!path) return { state: { ...state, mode: preview ? { ...preview, error: "A file path is required." } : state.mode, statusLines: status("A file path is required.") }, effects: [] };
     const requestId = state.importRequestId + 1;
     // An open preview stays on screen while a file loads, and survives a failed load.
-    const mode: UiMode = preview ? { ...preview, pending: "loading", error: undefined } : { kind: "importLoading", path, alternate: Boolean(intent.alternate), requestId };
+    const mode: UiMode = preview ? { ...preview, pending: "loading", error: undefined } : { kind: "importLoading", path, alternate: Boolean(intent.alternate), requestId, previous: state.mode.kind === "importText" ? state.mode.previous : undefined };
     return { state: { ...state, importRequestId: requestId, mode, statusLines: status("Reading and validating import file...") }, effects: [{ type: "loadImportPreview", workbookId: state.workbook.id, path, requestId }] };
   }
   if (intent.type === "importTextOpened") {
@@ -233,7 +233,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     const { previous } = state.mode;
     if (previous && !previous.pasted) return { state: { ...state, mode: { ...previous, focus: "source", error: undefined } }, effects: [] };
     if (state.workbook.importFilePath) return update(state, { type: "importPathLoadRequested", path: state.workbook.importFilePath });
-    return { state: { ...state, mode: createEmptyFilePreview(state.entries, state) }, effects: [] };
+    return { state: { ...state, mode: createEmptyFilePreview(state.entries, state, previous) }, effects: [] };
   }
   if (intent.type === "importTextFocused") return state.mode.kind === "importText" ? { state: { ...state, mode: { ...state.mode, focus: intent.focus } }, effects: [] } : { state, effects: [] };
   if (intent.type === "importDraftChanged") return state.mode.kind === "importText" ? { state: { ...state, importDraft: intent.text, mode: { ...state.mode, error: undefined } }, effects: [] } : { state, effects: [] };
@@ -247,7 +247,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   if (intent.type === "importPreviewLoaded") {
     if (intent.requestId !== state.importRequestId) return { state, effects: [] };
     const { path, preview, existing } = intent;
-    return { state: { ...state, mode: createImportPreview({ path, preview, existing }, state, state.mode.kind === "importPreview" ? state.mode : undefined), statusLines: status("Import preview ready.") }, effects: [] };
+    return { state: { ...state, mode: createImportPreview({ path, preview, existing }, state, state.mode.kind === "importPreview" ? state.mode : state.mode.kind === "importLoading" ? state.mode.previous : undefined), statusLines: status("Import preview ready.") }, effects: [] };
   }
   if (intent.type === "importLoadFailed") {
     if (intent.requestId !== state.importRequestId) return { state, effects: [] };

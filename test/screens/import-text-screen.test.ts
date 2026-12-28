@@ -61,3 +61,27 @@ test("a blank record can be filled in, and the source can be switched", options,
   assert.match(await key(RIGHT, /‹ Paste ›/), /Vocabulary: typed/);
   await key(CTRL_U, /No records yet/);
 }));
+
+test("import defaults saved in settings apply to the next /import", options, () => withTui(24, (repository, directory) => {
+  const file = join(directory, "words.txt");
+  writeFileSync(file, "Vocabulary: word\nPrimary Meaning: new");
+  const workbook = repository.setWorkbookImportFilePath(repository.createWorkbook("Import").id, file);
+  repository.addEntry(workbook.id, "word", "old");
+}, async ({ key }) => {
+  await key(ENTER, /Page 1\/1/);
+  await key("/setting", /setting/);
+  await key(ENTER, /Daily goal/);
+  for (const section of [/Fields that every word/, /Organize tags/, /Default import file/]) await key(RIGHT, section);
+  await key(DOWN, /> Source +‹ File ›/);
+  await key(" ", /> Source \* +‹ Paste ›/);
+  await key(DOWN, /> Default import file/);
+  await key(DOWN, /> Test data +‹ Keep ›/);
+  await key(" ", /> Test data \* +‹ Reset ›/);
+  await key(CTRL_S, /Saved\./);
+  await key(ESC, /←\/→ tabs/);
+  await key(ESC, /Page 1\/1/);
+  await key("/import", /import/);
+  await key(ENTER, /No records yet/);
+  await key(UP, /> Source/);
+  assert.match(await key(RIGHT, /‹ File ›/), /words\.txt +default file[\s\S]*‹ Reset ›  1 changed word will start as untested/);
+}));
