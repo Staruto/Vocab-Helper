@@ -78,6 +78,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const [helpOffset, setHelpOffset] = useState(0);
   const [tierColorsEnabled, setTierColorsEnabled] = useState(() => backend.getTierColorsEnabled());
   const [listStarsEnabled] = useState(() => backend.getListStarsEnabled());
+  const [listReviewMarksEnabled] = useState(() => backend.getListReviewMarksEnabled());
   const [tierSelectionEnabled] = useState(() => backend.getTierSelectionEnabled());
   const [workbookProgressEnabled] = useState(() => backend.getWorkbookProgressEnabled());
   const tagTypes = orchestration.tagTypes;
@@ -458,7 +459,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
         const colored = tierColorsEnabled && (!selected || tierSelectionEnabled);
         // ANSI inverse swaps these colors, so a selected row's text color becomes its bar.
         return <Text key={entry.id} wrap="truncate" inverse={selected} color={colored ? tierColor(entry) : undefined} backgroundColor={selected && colored ? FOCUS_BAR_TEXT_COLOR : undefined}>
-          |{tableLayout.columns.map((column, index) => <React.Fragment key={column.key}>{column.key === "vocab" ? <VocabularyTableCell entry={entry} width={tableLayout.widths[index]} tagTypes={tagTypes} selected={selected} showStar={listStarsEnabled} /> : padLine(entryAttributeValue(entry, column), tableLayout.widths[index])}|</React.Fragment>)}
+          |{tableLayout.columns.map((column, index) => <React.Fragment key={column.key}>{column.key === "vocab" ? <VocabularyTableCell entry={entry} width={tableLayout.widths[index]} tagTypes={tagTypes} selected={selected} showStar={listStarsEnabled} showReviewMark={listReviewMarksEnabled} /> : padLine(entryAttributeValue(entry, column), tableLayout.widths[index])}|</React.Fragment>)}
         </Text>
       })}
       {activeSearchQuery && visibleEntries.length === 0 ? (

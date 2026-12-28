@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addCalendarDays, localCalendarDay } from "../../src/domain/calendar.js";
-import { ENTER, ESC, RIGHT, withTui } from "../support/tui.js";
+import { DOWN, ENTER, ESC, LEFT, RIGHT, withTui } from "../support/tui.js";
 
 const CTRL_R = "\x12";
 const CTRL_T = "\x14";
@@ -52,5 +52,34 @@ test("Ctrl+R marks a word during practice, and only a finished session saves it"
     await key(CTRL_R, /△ Marked\./);
     await key(ENTER, /Final initial-round score: 1\/1/);
     assert.match(await key(ENTER, /Page 1\/1/), /#1 word △/);
+  });
+});
+
+test("the Appearance setting hides review marks in the list but not stars or entry details", { timeout: 30_000 }, async () => {
+  await withTui(40, (repository) => {
+    const workbook = repository.createWorkbook("Marks");
+    const marked = repository.addEntry(workbook.id, "marked", "meaning");
+    const starred = repository.addEntry(workbook.id, "starred", "meaning");
+    repository.completePracticeSession(workbook.id, [
+      { entryId: marked.id, answers: [true], reviewSoon: true }, { entryId: starred.id, answers: [true], starred: true },
+    ], "2026-10-01");
+  }, async ({ key }) => {
+    assert.match(await key(ENTER, /Page 1\/1/), /#1 marked △/);
+    await key("/setting", /\/setting/);
+    await key(ENTER, /Daily goal/);
+    await key(LEFT, /Text-to-speech/);
+    await key(LEFT, /Tier colors/);
+    await key(DOWN, /> Tier colors/);
+    await key(DOWN, /> Tier-colored selection/);
+    await key(DOWN, /> Stars in the list/);
+    await key(DOWN, /> Review marks in the list +‹ On ›/);
+    await key(" ", /> Review marks in the list \* +‹ Off ›/);
+    await key("\x13", /Saved\./);
+    await key(ESC, /←\/→ tabs/);
+    const list = await key(ESC, /Page 1\/1/);
+    assert.doesNotMatch(list, /△/);
+    assert.match(list, /#2 starred ★/);
+    await key("/view 1", /\/view 1/);
+    await key(ENTER, /Tier:\s+Green △/);
   });
 });

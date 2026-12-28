@@ -49,7 +49,7 @@ function readValues(backend: VocabularyBackend, workbook: WorkbookRow, tts: TtsS
     types: backend.listTagTypes(workbook.id).map((type) => ({ id: type.id, name: type.name, visible: type.visible, tags: type.tags.map((tag) => ({ id: tag.id, name: tag.name })) })),
     import: { path: workbook.importFilePath ?? "", ...workbook.importDefaults },
     goal: workbook.dailyGoal?.toString() ?? "",
-    appearance: { tierColors: backend.getTierColorsEnabled(), tierSelection: backend.getTierSelectionEnabled(), listStars: backend.getListStarsEnabled(), homepageProgress: backend.getWorkbookProgressEnabled() },
+    appearance: { tierColors: backend.getTierColorsEnabled(), tierSelection: backend.getTierSelectionEnabled(), listStars: backend.getListStarsEnabled(), listReviewMarks: backend.getListReviewMarksEnabled(), homepageProgress: backend.getWorkbookProgressEnabled() },
     tts,
   };
 }
