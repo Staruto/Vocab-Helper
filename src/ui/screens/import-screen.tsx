@@ -1,12 +1,13 @@
 import { Box, Text, useInput } from "ink";
+import displayWidth from "string-width";
 import type { WorkbookRow } from "../../data/db.js";
 import { canRememberImportPath, changedWordCount, filterImportRows, IMPORT_FILTERS, selectedImportIndex, visibleImportRows, type ImportFilter, type ImportFocus, type ImportPreviewMode, type ImportPreviewRow } from "../../state/import-preview.js";
 import type { Intent } from "../../state/orchestration.js";
 import { ScrollRows } from "../components/scroll-rows.js";
 import { padCell, rowMarker, SettingEditRow, SettingFooter, SettingRow, type KeyHint } from "../components/setting-rows.js";
-import { fitImportLines, importDetailLines, importRowStatus, importScreenLayout, importSummaryLines, testDataDescription, wrapImportLine, type ImportLine } from "../display/import-display.js";
+import { fitImportRows, importDetailRows, importRowColors, importRowStatus, importScreenLayout, importSummaryLines, importTextRows, testDataDescription, type ImportDetailRow, type ImportLine } from "../display/import-display.js";
 import { centerLine } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, FOCUS_BAR_TEXT_COLOR } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, DIFF_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, GRAY_TIER_COLOR } from "../theme.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 
 const FILTER_LABELS: Record<ImportFilter, string> = { all: "All", new: "New", changed: "Changed", unchanged: "Unchanged", problems: "Problems" };
@@ -24,13 +25,31 @@ function focusHints(focus: ImportFocus, row?: ImportPreviewRow): readonly KeyHin
   }
 }
 
+function DetailLine({ row, indent = "" }: { row?: ImportDetailRow; indent?: string }): JSX.Element {
+  return <Text wrap="truncate-end">{indent || (row?.spans.length ? "" : " ")}{row?.spans.map((span, index) => <Text key={index} color={span.color} backgroundColor={span.background}>{span.text}</Text>)}</Text>;
+}
+
+/** A record in the list, colored by what importing it does. */
+function RecordRow({ row, focused, wordWidth, meaningWidth, width }: { row: ImportPreviewRow; focused: boolean; wordWidth: number; meaningWidth: number; width: number }): JSX.Element {
+  const status = importRowStatus(row);
+  const { background, bar } = importRowColors(row);
+  const check = row.item ? row.excluded ? "[ ] " : "[x] " : " -  ";
+  const meaning = meaningWidth ? `${padCell(row.record.entry?.meanings[0] ?? "", meaningWidth)} ` : "";
+  const text = `${rowMarker(focused)}${check}${padCell(row.record.vocabulary || "(no word)", wordWidth)} ${meaning}`;
+  const filler = " ".repeat(Math.max(0, width - displayWidth(text) - STATUS_WIDTH));
+  if (focused) return <Text wrap="truncate-end" color={FOCUS_BAR_TEXT_COLOR} backgroundColor={bar}>{text}{padCell(status.text, STATUS_WIDTH)}{filler}</Text>;
+  return <Text wrap="truncate-end" color={background ? DIFF_TEXT_COLOR : row.excluded ? AUXILIARY_TEXT_COLOR : undefined} backgroundColor={background}>
+    {text}<Text color={background ? DIFF_TEXT_COLOR : status.color}>{padCell(status.text, STATUS_WIDTH)}</Text>{filler}
+  </Text>;
+}
+
 export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispatch }: ImportScreenProps): JSX.Element {
-  const { listRows, detailRows } = importScreenLayout(terminalRows);
+  const canRemember = canRememberImportPath(mode, workbook);
+  const { sideBySide, spacious, listWidth, detailWidth, listRows, detailRows } = importScreenLayout(terminalRows, width, canRemember ? 3 : 2, mode.rows.length);
   const { focus, filter } = mode;
   const rows = visibleImportRows(mode);
   const index = selectedImportIndex(mode, rows);
   const selected: ImportPreviewRow | undefined = rows[index];
-  const lineWidth = Math.max(1, width - 2);
 
   useInput((input, key) => {
     if (mode.pending === "saving") return;
@@ -70,58 +89,68 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
 
   if (mode.detailOpen && selected) {
     const status = importRowStatus(selected);
-    const lines = [...message, ...importDetailLines(selected, Infinity)].flatMap((line) => wrapImportLine(line, lineWidth - 2));
+    const lines = [...importTextRows(message, width - 4), ...importDetailRows(selected, width - 4)];
     return <Box flexDirection="column">
       {title}
       <Text wrap="truncate-end">{"  "}<Text bold>{selected.record.vocabulary || "(no word)"}</Text><Text color={status.color}>{`  ${status.text}`}</Text><Text color={AUXILIARY_TEXT_COLOR}>{`  Line ${selected.record.line}`}</Text></Text>
       <Text>{" "}</Text>
       <ScrollRows key={selected.record.recordNumber} maxRows={Math.max(2, terminalRows - 5)} width={width}
-        rows={lines.map((line, lineIndex) => ({ id: String(lineIndex), element: <Text color={line.color} wrap="truncate-end">{`  ${line.text}`}</Text> }))} />
+        rows={lines.map((line, lineIndex) => ({ id: String(lineIndex), element: <DetailLine row={line} indent="  " /> }))} />
       <SettingFooter width={width} hints={[...(selected.item ? [selected.excluded ? "Space include" : "Space leave out"] : []), "Ctrl+S import", "Enter/Esc back"]} />
     </Box>;
   }
 
   const option = (id: ImportFocus, label: string, value: string, note: string, active: boolean) => <SettingRow focused={focus === id} width={width}
     cells={[{ text: rowMarker(focus === id) + padCell(label, LABEL_WIDTH), color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: value, color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: note && value ? `  ${note}` : note, color: AUXILIARY_TEXT_COLOR }]} />;
-  const canRemember = canRememberImportPath(mode, workbook);
+  const fileNote = canRemember ? "" : "  opens first in /import";
   const hasChanges = changedWordCount(mode) > 0;
-  const wordWidth = Math.max(8, Math.min(28, Math.floor((width - 8 - STATUS_WIDTH) * 0.4)));
-  const meaningWidth = Math.max(4, width - 8 - wordWidth - 2 - STATUS_WIDTH);
+  const wordWidth = sideBySide ? listWidth - 9 - STATUS_WIDTH : Math.max(8, Math.min(28, Math.floor((width - 8 - STATUS_WIDTH) * 0.4)));
+  const meaningWidth = sideBySide ? 0 : Math.max(4, width - 10 - wordWidth - STATUS_WIDTH);
   const first = firstVisibleIndex(rows.length, Math.max(0, index), listRows);
   const shown = rows.slice(first, first + listRows);
-  // Keep the detail area still while filters change, without a gap below short files.
-  const blankRows = Math.min(listRows, Math.max(1, mode.rows.length)) - Math.max(1, shown.length);
-  const about = focus === "records" && selected ? importDetailLines(selected, lineWidth - 2) : importSummaryLines(mode, detailRows === 1);
-  const detail = fitImportLines([...message, ...about], detailRows);
+  // Keep the area below the list still while filters change, without a gap below short files.
+  const blankRows = sideBySide ? 0 : Math.min(listRows, Math.max(1, mode.rows.length)) - Math.max(1, shown.length);
+  const about = focus === "records" && selected ? importDetailRows(selected, detailWidth) : importTextRows(importSummaryLines(mode, detailRows === 1), detailWidth);
+  const heading: ImportDetailRow[] = sideBySide && focus === "records" && selected
+    ? [{ spans: [{ text: padCell(selected.record.vocabulary || "(no word)", Math.min(displayWidth(selected.record.vocabulary || "(no word)"), detailWidth - 12)) }, { text: `  Line ${selected.record.line}`, color: AUXILIARY_TEXT_COLOR }] }, { spans: [] }] : [];
+  const messages = importTextRows(message, detailWidth);
+  const detail = [...heading, ...fitImportRows([...messages, ...about], detailRows - heading.length)];
+  const gap = spacious ? <Text>{" "}</Text> : null;
+  const headers = [padCell(workbook.vocabularyLabel, wordWidth), ...(meaningWidth ? [padCell(workbook.meaningAttributes[0]?.label ?? "", meaningWidth)] : []), "Status"].join(" ");
+
+  const list = <>
+    <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{`        ${headers}`}</Text>
+    {shown.length ? shown.map((row, rowIndex) => <RecordRow key={row.record.recordNumber} row={row} focused={focus === "records" && first + rowIndex === index} wordWidth={wordWidth} meaningWidth={meaningWidth} width={listWidth} />)
+      : <Text color={AUXILIARY_TEXT_COLOR}>{"        No records here."}</Text>}
+    {Array.from({ length: Math.max(0, blankRows) }, (_, blank) => <Text key={`blank-${blank}`}>{" "}</Text>)}
+    <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{rows.length > listRows ? `  ${index + 1}/${rows.length}  ${moreIndicator(first, listRows, rows.length).trim()}` : " "}</Text>
+  </>;
+  const details = Array.from({ length: detailRows }, (_, line) => <DetailLine key={`detail-${line}`} row={detail[line]} indent={sideBySide ? "" : "  "} />);
 
   return <Box flexDirection="column">
     {title}
+    {gap}
     {focus === "path"
       ? <SettingEditRow before={padCell("File", LABEL_WIDTH)} value={mode.pathBuffer} inputWidth={Math.max(1, width - LABEL_WIDTH - 5)} width={width} inputKey={`import-path-${mode.path}`}
           onChange={(path) => dispatch({ type: "importPathBufferChanged", path })} />
-      : <SettingRow width={width} cells={[{ text: rowMarker(false) + padCell("File", LABEL_WIDTH) }, { text: padCell(mode.path, Math.max(1, width - LABEL_WIDTH - 5), "middle") }]} />}
-    {option("remember", "Remember file", canRemember ? `‹ ${mode.remember ? "On" : "Off"} ›` : "", canRemember ? "opens first in /import" : "Already opens first in /import", canRemember)}
+      : <SettingRow width={width} cells={[{ text: rowMarker(false) + padCell("File", LABEL_WIDTH) }, { text: padCell(mode.path, Math.min(displayWidth(mode.path), Math.max(1, width - LABEL_WIDTH - 5 - displayWidth(fileNote))), "middle") }, { text: fileNote, color: AUXILIARY_TEXT_COLOR }]} />}
+    {canRemember ? option("remember", "Remember file", `‹ ${mode.remember ? "On" : "Off"} ›`, "opens first in /import", true) : null}
     {option("testData", "Test data", hasChanges ? `‹ ${mode.preserveTestData ? "Keep" : "Reset"} ›` : "", testDataDescription(mode), hasChanges)}
     <Text color={ACCENT_COLOR}>{"▔".repeat(width)}</Text>
     <Text wrap="truncate-end">{"  "}{IMPORT_FILTERS.map((id) => {
       const active = id === filter;
-      return <Text key={id} inverse={active} color={active ? focus === "filters" ? ACCENT_COLOR : "white" : undefined} backgroundColor={active ? FOCUS_BAR_TEXT_COLOR : undefined}>{` ${FILTER_LABELS[id]} ${filterImportRows(mode.rows, id).length} `}</Text>;
+      const count = filterImportRows(mode.rows, id).length;
+      return <Text key={id} inverse={active} color={active ? focus === "filters" ? ACCENT_COLOR : "white" : count ? undefined : AUXILIARY_TEXT_COLOR} backgroundColor={active ? FOCUS_BAR_TEXT_COLOR : undefined}>{` ${FILTER_LABELS[id]} ${count} `}</Text>;
     }).flatMap((element, position) => position ? [" ", element] : [element])}</Text>
-    <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{`        ${padCell(workbook.vocabularyLabel, wordWidth)} ${padCell(workbook.meaningAttributes[0]?.label ?? "", meaningWidth)} Status`}</Text>
-    {shown.length ? shown.map((row, rowIndex) => {
-      const focused = focus === "records" && first + rowIndex === index;
-      const status = importRowStatus(row);
-      const color = row.excluded ? AUXILIARY_TEXT_COLOR : undefined;
-      const check = row.item ? row.excluded ? "[ ] " : "[x] " : " -  ";
-      return <SettingRow key={row.record.recordNumber} focused={focused} width={width} cells={[
-        { text: `${rowMarker(focused)}${check}${padCell(row.record.vocabulary || "(no word)", wordWidth)} `, color },
-        { text: `${padCell(row.record.entry?.meanings[0] ?? "", meaningWidth)} `, color },
-        { text: padCell(status.text, STATUS_WIDTH), color: status.color },
-      ]} />;
-    }) : <Text color={AUXILIARY_TEXT_COLOR}>{"        No records here."}</Text>}
-    {Array.from({ length: Math.max(0, blankRows) }, (_, blank) => <Text key={`blank-${blank}`}>{" "}</Text>)}
-    <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{`  ${rows.length ? `${index + 1}/${rows.length}` : ""}  ${moreIndicator(first, listRows, rows.length).trim()}`}</Text>
-    {Array.from({ length: detailRows }, (_, line) => <Text key={`detail-${line}`} color={detail[line]?.color} wrap="truncate-end">{`  ${detail[line]?.text ?? ""}`}</Text>)}
+    {gap}
+    {sideBySide
+      ? <Box height={detailRows}>
+          <Box flexDirection="column" width={listWidth}>{list}</Box>
+          <Box flexDirection="column" width={4}>{Array.from({ length: detailRows }, (_, line) => <Text key={line} color={GRAY_TIER_COLOR}>{" │  "}</Text>)}</Box>
+          <Box flexDirection="column" width={detailWidth}>{details}</Box>
+        </Box>
+      : <>{list}{gap}{details}</>}
+    {gap}
     <SettingFooter width={width} hints={[["↑↓ select", "↑↓"], ...focusHints(focus, selected), ...(focus === "path" ? [] : [["R reload", "R"] as const]), "Ctrl+S import", ["Esc cancel", "Esc"]]} />
   </Box>;
 }

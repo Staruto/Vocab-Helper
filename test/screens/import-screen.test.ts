@@ -26,14 +26,15 @@ test("the import screen explains changes, applies choices, and saves with Ctrl+S
   await key(ENTER, /Page 1\/1/);
   await key("/import", /import/);
   let text = await key(ENTER, /All 13 .*New 10 .*Changed 2 .*Unchanged 0 .*Problems 1/);
-  assert.match(text, /Already opens first in \/import/);
+  assert.match(text, /opens first in \/import/);
+  assert.doesNotMatch(text, /Remember file/);
   assert.match(text, /‹ Keep ›  for 2 changed words/);
   assert.match(text, /adds 10 words, updates 2, and leaves 0 unchanged/);
   assert.match(text, /Updates clear 1 value missing from the file/);
   assert.match(text, /Skips 1 record/);
-  text = await key(DOWN, /Primary Meaning: old → new/);
+  text = await key(DOWN, /Replaces 1 value\n\s+Primary Meaning\s+- old\s*\n\s+\+ new/);
   assert.match(text, /> \[x\] existing/);
-  assert.match(await key(DOWN, /old → cleared/), /cleared .*Changed, clears/);
+  assert.match(await key(DOWN, /Clears 1 value\n\s+Primary Meaning\s+- old/), /cleared .*Changed, clears/);
   text = await key(DOWN, /Line 6: unknown field "Vocabulry"\. Did you mean "Vocabulary"\?/);
   assert.match(text, /missing required field "Vocabulary"/);
   assert.doesNotMatch(text, /Space/);
@@ -90,3 +91,18 @@ test("/import opens a quoted path, reloads fixes, resets test data, and remember
   await key(ENTER, /Unchanged 1/);
   await key(ESC, /Import cancelled\. No entries were written\./);
 }));
+
+test("a wide terminal shows changes beside the list", options, () => withTui(40, (repository, directory) => {
+  const file = join(directory, "words.txt");
+  const workbook = repository.setWorkbookImportFilePath(repository.createWorkbook("Import").id, file);
+  repository.addEntry(workbook.id, "word", "old value");
+  writeFileSync(file, [record("word", "old value, extended"), record("added", "x")].join("\n\n"));
+}, async ({ key }) => {
+  await key(ENTER, /Page 1\/1/);
+  await key("/import", /import/);
+  assert.match(await key(ENTER, /All 2/), /Status\s+│\s+Ctrl\+S adds 1 word, updates 1/);
+  const text = await key(DOWN, /> \[x\] word/);
+  assert.match(text, /Status\s+│\s+word  Line 1/);
+  assert.match(text, /│\s+Primary Meaning\s+- old value\s*\n.*│\s+\+ old value, extended/);
+  assert.match(await key(DOWN, /> \[x\] added/), /│\s+Adds a new word with 1 value/);
+}, 160));

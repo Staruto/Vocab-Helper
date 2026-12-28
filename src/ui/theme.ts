@@ -9,6 +9,12 @@ export const SHOWN_TEXT_COLOR = "#3fc13f";
 export const DANGER_COLOR = "#ff8a80";
 export const TAG_BADGE_COLOR = "#5fd7d7";
 export const YELLOW_TIER_COLOR = "#e5c65f";
+export const DIFF_TEXT_COLOR = "#ffffff";
+export const DIFF_ADDED_COLOR = "#1c4425"; // backgrounds of added and removed text
+export const DIFF_ADDED_WORD_COLOR = "#2f7a45";
+export const DIFF_REMOVED_COLOR = "#4a1f27";
+export const DIFF_REMOVED_WORD_COLOR = "#8a3646";
+export const DIFF_CHANGED_COLOR = "#453a17";
 
 export function tierColor(tier: EntryRow["tier"]): string {
   return tier === "gray" ? GRAY_TIER_COLOR : tier === "green" ? "green" : tier === "yellow" ? YELLOW_TIER_COLOR : "red";

@@ -1,21 +1,49 @@
 import type { ImportFieldChange } from "../../domain/import-plan.js";
 import { formatImportIssue } from "../../domain/import.js";
+import { diffWords } from "../../domain/text-diff.js";
 import { changedWordCount, includedImportRows, type ImportPreviewMode, type ImportPreviewRow } from "../../state/import-preview.js";
-import { displayWidth, sliceToWidth, truncate } from "../text-layout.js";
-import { AUXILIARY_TEXT_COLOR, DANGER_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
+import { displayWidth, padLine, truncate } from "../text-layout.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, DIFF_ADDED_COLOR, DIFF_ADDED_WORD_COLOR, DIFF_CHANGED_COLOR, DIFF_REMOVED_COLOR, DIFF_REMOVED_WORD_COLOR, DIFF_TEXT_COLOR, SHOWN_TEXT_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { usableRows } from "../viewport.js";
 
 export type ImportLine = { text: string; color?: string };
+type ImportSpan = ImportLine & { background?: string };
+/** One terminal row about a record. Gaps separate fields, and are the first to go when space is short. */
+export type ImportDetailRow = { spans: ImportSpan[]; gap?: boolean };
 
 const SHORT_TERMINAL = 20;
-// Title, three option rows, rule, filters, column headers, scroll indicator, and footer.
-const FIXED_ROWS = 9;
+const TALL_TERMINAL = 30;
+const WIDE_TERMINAL = 110;
+// Rule, title, filters, and footer.
+const FRAME_ROWS = 4;
+// Column headers and scroll indicator.
+const LIST_FRAME_ROWS = 2;
 
-/** Short terminals keep one line about the selected record; Enter opens the rest. */
-export function importScreenLayout(terminalRows: number): { listRows: number; detailRows: number } {
-  const free = usableRows(terminalRows) - FIXED_ROWS;
-  const detailRows = terminalRows < SHORT_TERMINAL ? 1 : Math.max(4, Math.min(8, Math.floor(free * 0.4)));
-  return { detailRows, listRows: Math.max(1, free - detailRows) };
+export type ImportScreenLayout = {
+  /** Wide terminals show the selected record beside the list instead of below it. */
+  sideBySide: boolean;
+  /** Tall terminals have blank rows between the parts of the screen. */
+  spacious: boolean;
+  listWidth: number;
+  detailWidth: number;
+  listRows: number;
+  detailRows: number;
+};
+
+/** Short terminals keep one line about the selected record; Enter opens the rest. Details use the rows a short list leaves free. */
+export function importScreenLayout(terminalRows: number, width: number, optionRows: number, records: number): ImportScreenLayout {
+  const sideBySide = width >= WIDE_TERMINAL;
+  const spacious = terminalRows >= TALL_TERMINAL;
+  // Blank rows after the title, after the filters, before the footer, and above details that are below the list.
+  const body = usableRows(terminalRows) - FRAME_ROWS - optionRows - (spacious ? sideBySide ? 3 : 4 : 0);
+  const free = body - LIST_FRAME_ROWS;
+  if (sideBySide) {
+    const listWidth = Math.max(44, Math.min(60, Math.floor(width * 0.32)));
+    return { sideBySide, spacious, listWidth, detailWidth: width - listWidth - 4, listRows: Math.max(1, free), detailRows: Math.max(1, body) };
+  }
+  const short = terminalRows < SHORT_TERMINAL;
+  const listRows = Math.max(1, Math.min(free - (short ? 1 : Math.max(4, Math.min(16, Math.floor(free * 0.5)))), Math.max(1, records)));
+  return { sideBySide, spacious, listWidth: width, detailWidth: width - 2, listRows, detailRows: short ? 1 : free - listRows };
 }
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -30,49 +58,108 @@ export function importRowStatus(row: ImportPreviewRow): ImportLine {
   return clearsAnything(row) ? { text: `Changed, clears${flag}`, color: DANGER_COLOR } : { text: `Changed${flag}`, color: YELLOW_TIER_COLOR };
 }
 
-function changeLine(change: ImportFieldChange, isNew: boolean, width: number): ImportLine {
-  const label = `${change.label}: `;
-  const removed = change.kind === "tag" && change.after && change.cleared.length ? ` (removes ${change.cleared.join(", ")})` : "";
-  const color = change.cleared.length ? DANGER_COLOR : undefined;
-  if (isNew) return { text: label + change.after };
-  const before = change.before || "(empty)"; const after = change.after || "cleared";
-  const room = width - displayWidth(label) - displayWidth(removed) - 3;
-  if (displayWidth(before) + displayWidth(after) <= room) return { text: `${label}${before} → ${after}${removed}`, color };
-  // Share the width, so a long old value cannot push the new one off the line.
-  const beforeWidth = Math.max(Math.floor(room / 2), room - displayWidth(after));
-  const shownBefore = truncate(before, Math.max(4, beforeWidth));
-  return { text: `${label}${shownBefore} → ${truncate(after, Math.max(4, room - displayWidth(shownBefore)))}${removed}`, color };
+/** Row colors: a background for records that write something, and the bar of the selected row. */
+export function importRowColors(row: ImportPreviewRow): { background?: string; bar: string } {
+  if (row.excluded || row.status === "skipped" || row.status === "unchanged") return { bar: ACCENT_COLOR };
+  if (row.status === "new") return { background: DIFF_ADDED_COLOR, bar: SHOWN_TEXT_COLOR };
+  return clearsAnything(row) ? { background: DIFF_REMOVED_COLOR, bar: DANGER_COLOR } : { background: DIFF_CHANGED_COLOR, bar: YELLOW_TIER_COLOR };
 }
 
-/** Explains one record, with the lines that matter most first. An infinite width never shortens a value. */
-export function importDetailLines(row: ImportPreviewRow, width: number): ImportLine[] {
-  const issues = row.record.issues.map((issue): ImportLine => ({ text: formatImportIssue(issue), color: issue.kind === "invalid" ? "red" : YELLOW_TIER_COLOR }));
-  if (row.status === "skipped") return issues.sort((left, right) => Number(right.color === "red") - Number(left.color === "red"));
-  const lines = (changes: ImportFieldChange[]) => changes.map((change) => changeLine(change, row.status === "new", width));
-  return [
-    ...(row.excluded ? [{ text: "Left out of this import. Press Space to include it.", color: AUXILIARY_TEXT_COLOR }] : []),
-    ...lines(row.changes.filter((change) => change.cleared.length)),
-    ...issues,
-    ...(row.repeatsLine ? [{ text: `Repeats the word on line ${row.repeatsLine}. The later record wins.`, color: YELLOW_TIER_COLOR }] : []),
-    ...lines(row.changes.filter((change) => !change.cleared.length)),
-    ...(row.changes.length ? [] : [{ text: row.status === "new" ? "Adds the word with no other fields." : "Nothing changes.", color: AUXILIARY_TEXT_COLOR }]),
-  ];
-}
+/** Punctuation that may not start a line. */
+const CLOSING_PUNCTUATION = /[、。，．！？；：」』）】〉》]/;
 
-/** Fits lines into the detail area, replacing the overflow with a pointer to the full view. */
-export function fitImportLines(lines: ImportLine[], maxRows: number): ImportLine[] {
-  if (lines.length <= maxRows || maxRows < 2) return lines.slice(0, maxRows);
-  return [...lines.slice(0, maxRows - 1), { text: `${lines.length - maxRows + 1} more. Press Enter to see all.`, color: AUXILIARY_TEXT_COLOR }];
-}
-
-export function wrapImportLine(line: ImportLine, width: number): ImportLine[] {
-  const rows: ImportLine[] = [];
-  for (let rest = line.text; rest;) {
-    const part = sliceToWidth(rest, Math.max(2, width));
-    rows.push({ ...line, text: part });
-    rest = rest.slice(part.length);
+/** Wraps styled text, between words where it can. */
+function wrapSpans(spans: ImportSpan[], width: number): ImportSpan[][] {
+  const chars = spans.flatMap((span) => Array.from(span.text, (char) => ({ char, span, width: displayWidth(char) })));
+  const rows: ImportSpan[][] = [];
+  for (let start = 0; start < chars.length;) {
+    let end = start;
+    for (let used = 0; end < chars.length && (end === start || used + chars[end].width <= width); end++) used += chars[end].width;
+    const breaksWord = (index: number) => [chars[index - 1], chars[index]].every(({ char, width: size }) => size < 2 && char !== " ");
+    if (end < chars.length && breaksWord(end)) {
+      let wordStart = end;
+      while (wordStart > start && breaksWord(wordStart)) wordStart--;
+      if (wordStart > start + (end - start) / 2) end = wordStart;
+    }
+    if (end < chars.length && end - start > 1 && CLOSING_PUNCTUATION.test(chars[end].char)) end--;
+    const row: ImportSpan[] = [];
+    let previous: ImportSpan | undefined;
+    for (const { char, span } of chars.slice(start, end)) {
+      if (span === previous) row[row.length - 1].text += char;
+      else row.push({ ...span, text: char });
+      previous = span;
+    }
+    rows.push(row);
+    start = end;
+    while (chars[start]?.char === " ") start++;
   }
   return rows;
+}
+
+export function importTextRows(lines: ImportLine[], width: number): ImportDetailRow[] {
+  return lines.flatMap((line) => wrapSpans([line], Math.max(2, width)).map((spans) => ({ spans })));
+}
+
+/** A field as removed and added lines, like a code diff. */
+function fieldRows(change: ImportFieldChange, labelWidth: number, width: number): ImportDetailRow[] {
+  const { before, after } = diffWords(change.before, change.after);
+  const sides = [
+    { sign: "-", value: change.before, spans: before, background: DIFF_REMOVED_COLOR, highlight: DIFF_REMOVED_WORD_COLOR },
+    { sign: "+", value: change.after, spans: after, background: DIFF_ADDED_COLOR, highlight: DIFF_ADDED_WORD_COLOR },
+  ].filter((side) => side.value);
+  const textWidth = Math.max(2, width - labelWidth - 4);
+  return sides.flatMap(({ sign, spans, background, highlight }) => wrapSpans(spans.map((span) => ({ text: span.text, color: DIFF_TEXT_COLOR, background: span.changed ? highlight : background })), textWidth)
+    .map((text, index) => ({ sign: index ? " " : sign, text, background })))
+    .map(({ sign, text, background }, index): ImportDetailRow => ({ spans: [
+      { text: padLine(index ? "" : `  ${truncate(change.label, labelWidth - 4)}`, labelWidth), color: AUXILIARY_TEXT_COLOR },
+      { text: ` ${sign} `, color: DIFF_TEXT_COLOR, background },
+      ...text,
+      { text: " ".repeat(Math.max(0, textWidth + 1 - text.reduce((sum, span) => sum + displayWidth(span.text), 0))), background },
+    ] }));
+}
+
+const tagNames = (value: string) => value.split(", ").filter(Boolean);
+const counts = (values: number, tags: number) => [values ? plural(values, "value") : "", tags ? plural(tags, "tag") : ""].filter(Boolean).join(" and ");
+const clearedCounts = (changes: ImportFieldChange[]) => counts(
+  changes.filter((change) => change.kind === "value" && change.cleared.length).length,
+  changes.reduce((sum, change) => sum + (change.kind === "tag" ? change.cleared.length : 0), 0),
+);
+
+function keptHeading(changes: ImportFieldChange[], isNew: boolean): string {
+  const values = changes.filter((change) => change.kind === "value");
+  const replaced = values.filter((change) => change.before).length;
+  const added = counts(values.length - replaced, changes.reduce((sum, change) => sum + (change.kind === "tag" ? tagNames(change.after).length - tagNames(change.before).length : 0), 0));
+  if (isNew) return `Adds a new word with ${added}`;
+  return [replaced ? `Replaces ${plural(replaced, "value")}` : "", added ? `${replaced ? "adds" : "Adds"} ${added}` : ""].filter(Boolean).join(", ");
+}
+
+/** Explains one record, with the rows that matter most first. */
+export function importDetailRows(row: ImportPreviewRow, width: number): ImportDetailRow[] {
+  const issues = row.record.issues.map((issue): ImportLine => ({ text: formatImportIssue(issue), color: issue.kind === "invalid" ? "red" : YELLOW_TIER_COLOR }));
+  if (row.status === "skipped") return importTextRows(issues.sort((left, right) => Number(right.color === "red") - Number(left.color === "red")), width);
+  const isNew = row.status === "new";
+  const labelWidth = Math.min(Math.max(0, ...row.changes.map((change) => displayWidth(change.label))) + 4, Math.max(8, Math.floor(width * 0.35)));
+  const group = (heading: ImportLine, changes: ImportFieldChange[]) => changes.length
+    ? [[...importTextRows([heading], width), ...fieldRows(changes[0], labelWidth, width)], ...changes.slice(1).map((change) => fieldRows(change, labelWidth, width))] : [];
+  const cleared = row.changes.filter((change) => change.cleared.length);
+  const kept = row.changes.filter((change) => !change.cleared.length);
+  const notes = [...issues, ...(row.repeatsLine ? [{ text: `Repeats the word on line ${row.repeatsLine}. The later record wins.`, color: YELLOW_TIER_COLOR }] : [])];
+  const blocks = [
+    row.excluded ? importTextRows([{ text: "Left out of this import. Press Space to include it.", color: AUXILIARY_TEXT_COLOR }], width) : [],
+    ...group({ text: `Clears ${clearedCounts(cleared)}`, color: DANGER_COLOR }, cleared),
+    importTextRows(notes, width),
+    ...group({ text: keptHeading(kept, isNew) }, kept),
+    row.changes.length ? [] : importTextRows([{ text: isNew ? "Adds the word with no other fields." : "Nothing changes.", color: AUXILIARY_TEXT_COLOR }], width),
+  ].filter((block) => block.length);
+  return blocks.flatMap((block, index) => index ? [{ spans: [], gap: true }, ...block] : block);
+}
+
+/** Fits rows into the detail area: gaps go first, then the overflow becomes a pointer to the full view. */
+export function fitImportRows(rows: ImportDetailRow[], maxRows: number): ImportDetailRow[] {
+  if (rows.length <= maxRows) return rows;
+  const dense = rows.filter((row) => !row.gap);
+  if (dense.length <= maxRows || maxRows < 2) return dense.slice(0, maxRows);
+  return [...dense.slice(0, maxRows - 1), { spans: [{ text: `${dense.length - maxRows + 1} more lines. Press Enter to see all.`, color: AUXILIARY_TEXT_COLOR }] }];
 }
 
 /** What Ctrl+S will do. */
@@ -80,10 +167,7 @@ export function importSummaryLines(mode: ImportPreviewMode, short = false): Impo
   if (mode.rows.length === 0) return [{ text: "This file has no records.", color: AUXILIARY_TEXT_COLOR }];
   const included = includedImportRows(mode);
   const count = (status: ImportPreviewRow["status"]) => included.filter((row) => row.status === status).length;
-  const cleared = included.flatMap((row) => row.changes);
-  const values = cleared.filter((change) => change.kind === "value" && change.cleared.length).length;
-  const tags = cleared.reduce((sum, change) => sum + (change.kind === "tag" ? change.cleared.length : 0), 0);
-  const clears = [values ? plural(values, "value") : "", tags ? plural(tags, "tag") : ""].filter(Boolean).join(" and ");
+  const clears = clearedCounts(included.flatMap((row) => row.changes));
   const skipped = mode.rows.filter((row) => row.status === "skipped").length;
   const ignored = (kind: string) => included.flatMap((row) => row.record.issues).filter((issue) => issue.kind === kind).length;
   const fields = ignored("ignored-field"); const unknownTags = ignored("ignored-tag");

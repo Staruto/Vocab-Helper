@@ -17,15 +17,15 @@ export type Tui = {
   resize(rows: number, expected: RegExp): Promise<string>;
 };
 
-/** Runs the real app on a temporary database at 80 columns. */
-export async function withTui(rows: number, seed: (repository: VocabularyRepository, directory: string) => void, run: (tui: Tui) => Promise<void>): Promise<void> {
+/** Runs the real app on a temporary database. */
+export async function withTui(rows: number, seed: (repository: VocabularyRepository, directory: string) => void, run: (tui: Tui) => Promise<void>, columns = 80): Promise<void> {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-tui-"));
   const path = join(directory, "vocab.db");
   const repository = new VocabularyRepository(path);
   try { seed(repository, directory); } finally { repository.close(); }
   const source = `
     process.stdin.isTTY = true; process.stdin.setRawMode = () => {};
-    process.stdout.isTTY = true; process.stdout.columns = 80; process.stdout.rows = ${rows};
+    process.stdout.isTTY = true; process.stdout.columns = ${columns}; process.stdout.rows = ${rows};
     process.on("message", (rows) => { process.stdout.rows = rows; process.stdout.emit("resize"); });
     await import(${JSON.stringify(new URL("../../src/index.tsx", import.meta.url).href)});
   `;
