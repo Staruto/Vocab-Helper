@@ -30,13 +30,14 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   function dispatch(action: import("../../state/detail-editor.js").DetailEditorAction): void {
     if (editorRef.current) replaceEditor(updateDetailEditor(editorRef.current, action, workbook, tagTypes));
   }
-  function toggleBlueTier(entry: EntryRow): void {
+  function toggleStar(entry: EntryRow): void {
     try {
-      const saved = backend.setBlueTier(entry.id, entry.tier !== "blue");
+      const saved = backend.setStarred(entry.id, !entry.starred);
       replaceEditor(createDetailEditor(saved));
-      setBoundaryMessage(`Moved to the ${saved.tier} tier. Next test: ${calendarDay(saved.nextTestDeadline ?? "")}.`);
+      const nextTest = `Next test: ${calendarDay(saved.nextTestDeadline ?? "")}.`;
+      setBoundaryMessage(saved.starred ? `Starred. ${nextTest} A mistake removes the star.` : `Star removed. ${nextTest}`);
     } catch (caught) {
-      setBoundaryMessage(caught instanceof Error ? caught.message : "Could not change the tier.");
+      setBoundaryMessage(caught instanceof Error ? caught.message : "Could not change the star.");
     }
   }
   useEffect(() => { stopAudio(); }, [entryId, editing, tts]);
@@ -66,7 +67,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       const target = ttsTargetForKey(workbook, current.original, input);
       if (target) { playAudio(workbook.vocabularyLanguageCode, target.text); return; }
     }
-    if (!key.ctrl && !key.meta && input.toLowerCase() === "m" && current.original) { toggleBlueTier(current.original); return; }
+    if (key.ctrl && input === "t" && current.original) { toggleStar(current.original); return; }
     if (key.escape) { onCancel(); return; }
     if (key.leftArrow || key.rightArrow) {
       const direction = key.leftArrow ? "previous" : "next";
@@ -113,12 +114,12 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   const navigationHalfWidth = Math.max(1, Math.floor(width / 2) - 2);
   const previousLabel = previousEntry ? `← ${truncate(previousEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))}` : detailNavigationLabel(null, "previous");
   const nextLabel = nextEntry ? `${truncate(nextEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))} →` : detailNavigationLabel(null, "next");
-  const tierHint = entry.tier === "green" ? "M blue tier" : entry.tier === "blue" ? "M green tier" : null;
+  const starHint = entry.tier === "green" ? `Ctrl+T ${entry.starred ? "unstar" : "star"}` : null;
   return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary maxRows={usableRows(height) - 2 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}
     {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
-    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), tierHint, "Ctrl+E edit | Esc back"].filter(Boolean).join(" | "), width)}</Text>
+    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), starHint, "Ctrl+E edit | Esc back"].filter(Boolean).join(" | "), width)}</Text>
     <Box width={width} justifyContent="space-between"><Text>{previousLabel}</Text><Text>{nextLabel}</Text></Box>
   </Box>;
 }

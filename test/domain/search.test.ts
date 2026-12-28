@@ -12,8 +12,8 @@ const tags: TagType[] = [
   { id: 2, workbookId: 1, name: "Private", position: 2, visible: false, tags: [{ id: 20, tagTypeId: 2, name: "Archived" }] },
 ];
 const entries = [
-  { id: 1, workbookId: 1, vocabulary: "Travel", meaning: "to journey", meanings: ["to journey"], kanaText: null, attributes: { note: "Common phrase", internal: "secret" }, tags: [{ id: 10, tagTypeId: 1, name: "Verb" }], createdAt: "", updatedAt: "", testCount: 0, errorCount: 0, tier: "gray", lastTested: null, nextTestDeadline: null },
-  { id: 2, workbookId: 1, vocabulary: "Home", meaning: "residence", meanings: ["residence"], kanaText: null, attributes: { note: "", internal: "hidden-value" }, tags: [{ id: 20, tagTypeId: 2, name: "Archived" }], createdAt: "", updatedAt: "", testCount: 0, errorCount: 0, tier: "green", lastTested: null, nextTestDeadline: null },
+  { id: 1, workbookId: 1, vocabulary: "Travel", meaning: "to journey", meanings: ["to journey"], kanaText: null, attributes: { note: "Common phrase", internal: "secret" }, tags: [{ id: 10, tagTypeId: 1, name: "Verb" }], createdAt: "", updatedAt: "", testCount: 0, errorCount: 0, tier: "gray", starred: false, lastTested: null, nextTestDeadline: null },
+  { id: 2, workbookId: 1, vocabulary: "Home", meaning: "residence", meanings: ["residence"], kanaText: null, attributes: { note: "", internal: "hidden-value" }, tags: [{ id: 20, tagTypeId: 2, name: "Archived" }], createdAt: "", updatedAt: "", testCount: 0, errorCount: 0, tier: "green", starred: false, lastTested: null, nextTestDeadline: null },
 ] satisfies EntryRow[];
 
 test("search matches visible values and tags case-insensitively", () => {

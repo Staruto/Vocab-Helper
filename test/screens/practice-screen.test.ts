@@ -99,7 +99,7 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
       if (retry) {
         await key("wrong", /Answer:.*wrong/);
         await key("\r", /Incorrect!/);
-        await key("\r", /Enter \/ Esc returns to practice/);
+        await key("\r", /Enter \/ Esc back/);
         await key("\r", /Retry round 1/);
       }
       for (const retryKey of ["\t", "\b", "\x7f"]) {
@@ -112,7 +112,7 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
       }
       await key("word", /Answer:.*word/);
       await key("\r", /Tab view details/);
-      await key("\t", /Enter \/ Esc returns to practice/);
+      await key("\t", /Enter \/ Esc back/);
       assert.match(stripVTControlCharacters(output), /^\s*word\s*$/m);
       assert.match(stripVTControlCharacters(output), /P vocabulary/);
       await key("p", /Choose a voice first\./);

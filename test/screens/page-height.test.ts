@@ -60,8 +60,8 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       for (let question = 1; question <= 2; question++) { // Order is random, and only word1 is long.
         await key("wrong", /wrong/);
         await key(ENTER, /Incorrect!/);
-        text = await key(ENTER, /Enter \/ Esc returns/);
-        if (/word1/.test(text)) { assert.match(text, /↑↓ scroll/); assert.match(await key(DOWN, /more above/), /Enter \/ Esc returns/); }
+        text = await key(ENTER, /Enter \/ Esc back/);
+        if (/word1/.test(text)) { assert.match(text, /↑↓ scroll/); assert.match(await key(DOWN, /more above/), /Enter \/ Esc back/); }
         await key(ENTER, question === 1 ? /Question 2\/2/ : /Retry round 1/);
       }
     }));

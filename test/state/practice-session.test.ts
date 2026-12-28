@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { EntryRow } from "../../src/data/db.js";
-import { createPracticeSessionState, updatePracticeSession } from "../../src/state/practice-session.js";
+import { createPracticeSessionState, practiceStar, updatePracticeSession } from "../../src/state/practice-session.js";
 
 const context = { completedDay: "2026-11-07" };
 const entry = (id: number): EntryRow => ({
   id, workbookId: 1, vocabulary: `word${id}`, meaning: `meaning${id}`, meanings: [`meaning${id}`],
   attributes: {}, tags: [], kanaText: null, createdAt: "", updatedAt: "", testCount: 0,
-  errorCount: 2, tier: "yellow", lastTested: null, nextTestDeadline: null,
+  errorCount: 2, tier: "yellow", starred: false, lastTested: null, nextTestDeadline: null,
 });
 
 function apply(state: ReturnType<typeof createPracticeSessionState>, intent: Parameters<typeof updatePracticeSession>[1]) {
@@ -211,4 +211,35 @@ test("Practice Session terminates every bounded Initial/Retry mistake combinatio
       assert.equal(state.score, 3 - initialMistakes.length);
     }
   }
+});
+
+test("a star can be toggled only after a correct first answer that clears the errors", () => {
+  const start = (errorCount: number, starred = false) => apply(createPracticeSessionState(), { type: "started", candidates: [{ ...entry(1), errorCount, starred }, entry(2)] }).state;
+  const toggle = (state: ReturnType<typeof createPracticeSessionState>) => apply(state, { type: "starToggled" }).state;
+
+  const unanswered = start(0);
+  assert.equal(toggle(unanswered), unanswered);
+  for (const errorCount of [0, 1]) {
+    let state = answer(start(errorCount), "word1");
+    assert.equal(practiceStar(state), false);
+    state = toggle(state);
+    assert.equal(practiceStar(state), true);
+    assert.deepEqual(state.results, [{ entryId: 1, answers: [true], starred: true }]);
+    state = toggle(apply(state, { type: "detailRequested" }).state);
+    assert.equal(state.phase, "detail");
+    assert.equal(practiceStar(state), false);
+  }
+  assert.equal(practiceStar(answer(start(0, true), "word1")), true);
+
+  const tooManyErrors = answer(start(2), "word1");
+  assert.equal(toggle(tooManyErrors), tooManyErrors);
+  const wrong = answer(start(0), "wrong");
+  assert.equal(toggle(wrong), wrong);
+  assert.equal(practiceStar(answer(apply(wrong, { type: "answerRetried" }).state, "word1")), false);
+
+  let retry = advance(wrong);
+  retry = advance(answer(retry, "word2"));
+  assert.equal(retry.phase, "retry");
+  retry = answer(retry, "word1");
+  assert.equal(toggle(retry), retry);
 });

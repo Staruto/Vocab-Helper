@@ -15,12 +15,12 @@ export function addCalendarDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-export const BLUE_TIER_DAYS = 60;
+export const STARRED_REVIEW_DAYS = 60;
 
-export function reviewDeadline(lastTested: string, errorCount: number, blue = false): string {
+export function reviewDeadline(lastTested: string, errorCount: number, starred = false): string {
   const day = calendarDay(lastTested);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(lastTested)) || addCalendarDays(day, 0) !== day) {
     throw new Error("Invalid last-tested date.");
   }
-  return addCalendarDays(day, blue && errorCount === 0 ? BLUE_TIER_DAYS : [15, 7, 4, 1][errorCount]);
+  return addCalendarDays(day, starred && errorCount === 0 ? STARRED_REVIEW_DAYS : [15, 7, 4, 1][errorCount]);
 }

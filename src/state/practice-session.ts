@@ -28,6 +28,7 @@ export type PracticeSessionIntent =
   | { type: "answerRetried" }
   | { type: "detailRequested" }
   | { type: "detailContinued" }
+  | { type: "starToggled" }
   | { type: "retryAdvanced" }
   | { type: "saveRetried" }
   | { type: "saveSucceeded"; entries: EntryRow[] }
@@ -65,6 +66,14 @@ export function createPracticeSessionState(): PracticeSessionState {
     completedDay: null,
     error: null,
   };
+}
+
+/** Whether the current entry is starred, or null while it cannot be. Only a correct first answer that clears its errors qualifies. */
+export function practiceStar(state: Omit<PracticeSessionState, "phase"> & { phase: string }): boolean | null {
+  const entry = state.currentEntry;
+  const round = state.phase === "detail" ? state.detailSourcePhase : state.phase;
+  if (!entry || round !== "initial" || state.feedback !== "Correct!" || entry.errorCount > 1) return null;
+  return state.results.find((result) => result.entryId === entry.id)?.starred ?? entry.starred;
 }
 
 function requestSave(state: PracticeSessionState, completedDay: string): PracticeSessionTransition {
@@ -128,6 +137,13 @@ export function updatePracticeSession(
   if (intent.type === "detailRequested") {
     if ((state.phase !== "initial" && state.phase !== "retry") || state.feedback === null || !state.currentEntry) return { state, effects: [] };
     return { state: { ...state, phase: "detail", detailSourcePhase: state.phase }, effects: [] };
+  }
+
+  if (intent.type === "starToggled") {
+    const starred = practiceStar(state);
+    if (starred === null) return { state, effects: [] };
+    // Staged with the answers, so cancelling the session discards it too.
+    return { state: { ...state, results: state.results.map((result) => result.entryId === state.currentEntry!.id ? { ...result, starred: !starred } : result) }, effects: [] };
   }
 
   if (intent.type === "saveRetried") {

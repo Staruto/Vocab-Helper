@@ -8,12 +8,12 @@ import { VERB_PAIR_PRESET } from "../../domain/language-presets.js";
 
 export type DetailField = { key: string; value: string; similarWords?: SimilarWord[]; spans?: StyledTextSpan[] };
 
-export function buildReviewFields(savedEntry: Pick<EntryRow, "testCount" | "errorCount" | "tier" | "lastTested" | "nextTestDeadline"> | null): DetailField[] {
-  const entry = savedEntry ?? { testCount: 0, errorCount: 0, tier: "gray", lastTested: null, nextTestDeadline: null };
+export function buildReviewFields(savedEntry: Pick<EntryRow, "testCount" | "errorCount" | "tier" | "starred" | "lastTested" | "nextTestDeadline"> | null): DetailField[] {
+  const entry = savedEntry ?? { testCount: 0, errorCount: 0, tier: "gray", starred: false, lastTested: null, nextTestDeadline: null };
   return [
     { key: "Tests", value: String(entry.testCount) },
     { key: "Errors", value: String(entry.errorCount) },
-    { key: "Tier", value: `${entry.tier[0].toUpperCase()}${entry.tier.slice(1)}` },
+    { key: "Tier", value: `${entry.tier[0].toUpperCase()}${entry.tier.slice(1)}${entry.starred ? " ★" : ""}` },
     { key: "Last tested", value: entry.lastTested ? calendarDay(entry.lastTested) : "Never" },
     { key: "Next deadline", value: entry.nextTestDeadline ? calendarDay(entry.nextTestDeadline) : "—" },
   ];

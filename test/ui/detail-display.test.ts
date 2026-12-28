@@ -12,7 +12,7 @@ const workbook = {
 const entry = {
   id: 2, workbookId: 1, vocabulary: "travel", meaning: "to travel", meanings: ["to travel"], kanaText: null,
   attributes: { note: "" }, tags: [{ id: 10, tagTypeId: 1, name: "verb" }], createdAt: "2026-01-01", updatedAt: "2026-01-01",
-  testCount: 0, errorCount: 0, tier: "gray", lastTested: null, nextTestDeadline: null,
+  testCount: 0, errorCount: 0, tier: "gray", starred: false, lastTested: null, nextTestDeadline: null,
 } satisfies EntryRow;
 
 test("Review shows date-only deadlines and missing learning dates", () => {

@@ -86,6 +86,7 @@ export type Intent =
   | { type: "practiceAnswerSubmitted"; answer: string }
   | { type: "practiceAnswerRetried" }
   | { type: "practiceRetryAdvanced" }
+  | { type: "practiceStarToggled" }
   | { type: "practiceDetailRequested" }
   | { type: "practiceDetailContinued" }
   | { type: "practiceSaveRetried" }
@@ -301,6 +302,9 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   }
   if (intent.type === "practiceAnswerRetried") {
     return applyPracticeSession(state, { type: "answerRetried" });
+  }
+  if (intent.type === "practiceStarToggled") {
+    return applyPracticeSession(state, { type: "starToggled" });
   }
   if (intent.type === "practiceDetailRequested") {
     return applyPracticeSession(state, { type: "detailRequested" });

@@ -61,9 +61,10 @@ export type EntryRow = {
   id: number; workbookId: number; vocabulary: string; meaning: string; meanings: string[];
   kanaText: string | null; attributes: Record<string, string>; tags: Tag[];
   createdAt: string; updatedAt: string; testCount: number; errorCount: number;
-  tier: "gray" | "blue" | "green" | "yellow" | "red"; lastTested: string | null; nextTestDeadline: string | null;
+  tier: "gray" | "green" | "yellow" | "red"; starred: boolean; lastTested: string | null; nextTestDeadline: string | null;
 };
-export type PracticeSessionResult = { entryId: number; answers: boolean[] };
+/** Without `starred`, the entry keeps its star. A mistake always removes it. */
+export type PracticeSessionResult = { entryId: number; answers: boolean[]; starred?: boolean };
 export type DailyPracticeRow = { day: string; practiceCount: number; goalSnapshot: number | null };
 
 export type ImportEntryInput = { vocabulary: string; meanings: string[]; attributes: Record<string, string>; tagIds: number[] };
@@ -93,9 +94,9 @@ function trimRequired(value: string, label: string): string {
   return cleaned;
 }
 function trimOptional(value: string | null | undefined): string | null { return value?.trim() || null; }
-function tierFor(testCount: number, errorCount: number, blue: boolean): EntryRow["tier"] {
+function tierFor(testCount: number, errorCount: number): EntryRow["tier"] {
   if (testCount <= 0) return "gray";
-  if (errorCount <= 0) return blue ? "blue" : "green";
+  if (errorCount <= 0) return "green";
   return errorCount <= 2 ? "yellow" : "red";
 }
 function transaction<T>(db: DatabaseSync, work: () => T): T {
@@ -334,7 +335,7 @@ export class VocabularyRepository {
   }
 
   getEntry(entryId: number): EntryRow | null {
-    const row = this.db.prepare("SELECT e.*, s.test_count, s.error_count, s.last_tested, s.next_test_deadline, s.is_blue FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.id = ?").get(entryId) as Record<string, unknown> | undefined;
+    const row = this.db.prepare("SELECT e.*, s.test_count, s.error_count, s.last_tested, s.next_test_deadline, s.is_starred FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.id = ?").get(entryId) as Record<string, unknown> | undefined;
     if (!row) return null;
     const workbookId = Number(row.workbook_id);
     const fields = this.db.prepare(`SELECT f.field_key, f.role, f.position, f.preset_key, v.value FROM workbook_fields f
@@ -350,7 +351,7 @@ export class VocabularyRepository {
       id: Number(row.id), workbookId, vocabulary: String(row.vocabulary), meaning: meanings[0] ?? "", meanings,
       kanaText: String(fields.find((field) => field.preset_key === "kana")?.value ?? "") || null, attributes,
       tags: tags.map((tag) => ({ id: Number(tag.id), tagTypeId: Number(tag.tag_type_id), name: String(tag.name) })),
-      createdAt: String(row.created_at), updatedAt: String(row.updated_at), testCount, errorCount, tier: tierFor(testCount, errorCount, Number(row.is_blue) === 1),
+      createdAt: String(row.created_at), updatedAt: String(row.updated_at), testCount, errorCount, tier: tierFor(testCount, errorCount), starred: Number(row.is_starred) === 1,
       lastTested: row.last_tested == null ? null : String(row.last_tested), nextTestDeadline: row.next_test_deadline == null ? null : String(row.next_test_deadline),
     };
   }
@@ -573,11 +574,11 @@ export class VocabularyRepository {
         for (const [index, correct] of result.answers.entries()) {
           errors = correct ? Math.max(0, errors - (index === 0 ? 1 : 0)) : Math.min(3, errors + 1);
         }
-        const blue = entry.tier === "blue" && errors === 0; // Any mistake leaves the blue tier.
-        const deadline = reviewDeadline(completedDay, errors, blue);
+        const starred = (result.starred ?? entry.starred) && errors === 0;
+        const deadline = reviewDeadline(completedDay, errors, starred);
         this.db.prepare(`UPDATE entry_stats SET test_count = test_count + ?, error_count = ?, last_tested = ?, next_test_deadline = ?,
-          is_blue = ?, correct_streak = CASE WHEN ? THEN correct_streak + 1 ELSE 0 END WHERE entry_id = ?`)
-          .run(result.answers.length, errors, completedDay, deadline, blue ? 1 : 0, result.answers[0] ? 1 : 0, entry.id);
+          is_starred = ?, correct_streak = CASE WHEN ? THEN correct_streak + 1 ELSE 0 END WHERE entry_id = ?`)
+          .run(result.answers.length, errors, completedDay, deadline, starred ? 1 : 0, result.answers[0] ? 1 : 0, entry.id);
       }
       if (results.length > 0) {
         const goal = this.requireWorkbook(workbookId).dailyGoal;
@@ -588,15 +589,15 @@ export class VocabularyRepository {
       return results.map((result) => this.requireEntry(result.entryId));
     });
   }
-  /** Moves a tested, error-free entry between the green and blue tiers and reschedules it from its last test. */
-  setBlueTier(entryId: number, blue: boolean): EntryRow {
+  /** Adds or removes the star of a tested, error-free entry and reschedules it from its last test. */
+  setStarred(entryId: number, starred: boolean): EntryRow {
     const entry = this.requireEntry(entryId);
-    if (!entry.lastTested || (entry.tier !== "green" && entry.tier !== "blue")) {
-      throw new ValidationError("Only tested words with no errors can join the blue tier.");
+    if (!entry.lastTested || entry.tier !== "green") {
+      throw new ValidationError("Only tested words with no errors can be starred.");
     }
-    if ((entry.tier === "blue") === blue) return entry;
-    this.db.prepare("UPDATE entry_stats SET is_blue = ?, next_test_deadline = ? WHERE entry_id = ?")
-      .run(blue ? 1 : 0, reviewDeadline(entry.lastTested, 0, blue), entryId);
+    if (entry.starred === starred) return entry;
+    this.db.prepare("UPDATE entry_stats SET is_starred = ?, next_test_deadline = ? WHERE entry_id = ?")
+      .run(starred ? 1 : 0, reviewDeadline(entry.lastTested, 0, starred), entryId);
     return this.requireEntry(entryId);
   }
   increasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, true); }
@@ -606,7 +607,7 @@ export class VocabularyRepository {
     const rows = this.db.prepare(`SELECT e.id FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.workbook_id = ?
       ORDER BY CASE WHEN s.last_tested IS NULL THEN 0
         WHEN (CASE WHEN length(s.next_test_deadline) = 10 THEN s.next_test_deadline
-          ELSE date(s.next_test_deadline, 'localtime') END) <= ? THEN 1 WHEN s.is_blue = 0 THEN 2 ELSE 3 END,
+          ELSE date(s.next_test_deadline, 'localtime') END) <= ? THEN 1 WHEN s.is_starred = 0 THEN 2 ELSE 3 END,
       s.error_count DESC, RANDOM() LIMIT ?`).all(workbookId, localCalendarDay(), Math.max(0, Math.floor(count))) as Array<{ id: number }>;
     return rows.map((row) => this.getEntry(Number(row.id))!);
   }
@@ -615,7 +616,7 @@ export class VocabularyRepository {
     const entry = this.requireEntry(entryId);
     if (entry.testCount === 0) throw new ValidationError("Untested entries cannot have their priority adjusted.");
     const next = increase ? (entry.errorCount === 0 ? 1 : 3) : (entry.errorCount >= 3 ? 2 : 0);
-    if (increase && entry.tier === "blue") this.setBlueTier(entryId, false);
+    if (increase && entry.starred) this.setStarred(entryId, false);
     this.db.prepare("UPDATE entry_stats SET error_count = ? WHERE entry_id = ?").run(next, entryId);
     return this.requireEntry(entryId);
   }
@@ -834,7 +835,7 @@ export class VocabularyRepository {
     }
   }
   private resetEntryStats(entryId: number): void {
-    this.db.prepare("UPDATE entry_stats SET test_count = 0, error_count = 0, last_tested = NULL, next_test_deadline = NULL, is_blue = 0, correct_streak = 0 WHERE entry_id = ?").run(entryId);
+    this.db.prepare("UPDATE entry_stats SET test_count = 0, error_count = 0, last_tested = NULL, next_test_deadline = NULL, is_starred = 0, correct_streak = 0 WHERE entry_id = ?").run(entryId);
   }
   private normalizeEntryMeanings(workbook: WorkbookRow, input: string[]): string[] {
     const values = workbook.meaningAttributes.map((_, index) => trimOptional(input[index]) ?? "");
