@@ -4,8 +4,8 @@ import { WorkbookRow } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import { CaretInputLine } from "../components/text-input.js";
 import { createInitialState } from "../../state/orchestration.js";
-import { practiceStar } from "../../state/practice-session.js";
-import { STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
+import { practiceReviewSoon, practiceStar } from "../../state/practice-session.js";
+import { REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
 import { type TtsProvider } from "../../tts/tts.js";
 import { ttsHint, ttsTargetForKey } from "../../tts/tts-target.js";
@@ -16,6 +16,7 @@ import { useTtsPlayback } from "../use-tts-playback.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 import { usableRows } from "../viewport.js";
 import { EntryDetails } from "../components/entry-details.js";
+import { hintLines, type KeyHint } from "../components/setting-rows.js";
 
 const QUESTION_FIXED_ROWS = 9;
 
@@ -61,6 +62,7 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone 
     if (latest?.practice.phase === "saving") return;
     if (key.ctrl && input === "c") return leave(onQuit);
     if (key.ctrl && input === "t") { dispatch({ type: "practiceStarToggled" }); return; }
+    if (key.ctrl && input === "r") { dispatch({ type: "practiceReviewSoonToggled" }); return; }
     if (latest?.practice.phase === "detail") {
       if (!key.ctrl && input.toLowerCase() === "s") { stopAudio(); return; }
       if (!key.ctrl && latest.practice.currentEntry && workbook.vocabularyLanguageCode && tts.supports(workbook.vocabularyLanguageCode)) {
@@ -93,14 +95,21 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone 
   const starred = practiceStar(practice);
   const starHint = starred === null ? null : `Ctrl+T ${starred ? "unstar" : "star"}`;
   const starMessage = starred ? `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.` : starred === false && current?.starred ? "Star removed." : "";
+  const reviewSoon = practiceReviewSoon(practice);
+  const markHints: KeyHint[] = [
+    ...(starHint ? [starHint] : []),
+    ...(reviewSoon === null ? [] : [reviewSoon ? "Ctrl+R unmark" : ["Ctrl+R review soon", "Ctrl+R soon"] as const]),
+  ];
+  const markMessage = reviewSoon ? `△ Marked. Next test in ${REVIEW_SOON_DAYS} days, before other words.` : starMessage;
+  const playHint = ttsHint(workbook, (code) => tts.supports(code));
   if (practice.phase === "detail" && current) return <Box flexDirection="column">
-    <EntryDetails workbook={workbook} entry={current} tagTypes={tagTypes} width={width} maxRows={usableRows(height) - 1 - (starMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
-    {starMessage ? <Text color="green">{padLine(starMessage, width)}</Text> : null}
+    <EntryDetails workbook={workbook} entry={current} tagTypes={tagTypes} width={width} maxRows={usableRows(height) - 1 - (markMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
+    {markMessage ? <Text color="green">{padLine(markMessage, width)}</Text> : null}
     {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
-    <Text color={AUXILIARY_TEXT_COLOR}>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), starHint, "Enter / Esc back"].filter(Boolean).join(" | "), width)}</Text>
+    <Text color={AUXILIARY_TEXT_COLOR}>{centerLine(hintLines([...(playHint ? [[playHint, "P/1-5 play | S stop"] as const] : []), ...markHints, "Enter / Esc back"], width)[0], width)}</Text>
   </Box>;
   const roundLabel = practice.phase === "retry" ? `Retry round ${practice.retryNumber} - Question ${practice.index + 1}/${practice.retryRound.length}` : `Question ${practice.index + 1}/${practice.candidates.length}`;
   const visibleTagGroups = current ? visibleAssignedTagGroups(current, tagTypes).slice(0, Math.max(0, usableRows(height) - QUESTION_FIXED_ROWS)) : [];
-  const practiceHint = practice.feedback === "Incorrect!" ? "Tab / Backspace retry | Enter view details | Esc cancels" : practice.feedback === "Correct!" ? [starHint, "Tab view details | Enter continues | Esc cancels"].filter(Boolean).join(" | ") : "Tab cycle meanings | Enter submits | Esc cancels";
-  return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine(roundLabel, width)}</Text><Text>{padLine("", width)}</Text><Text>{padLine(`${workbook.meaningAttributes[practice.meaningIndex]?.label ?? "Primary Meaning"}: ${current?.meanings[practice.meaningIndex] || "-"}`, width)}</Text>{visibleTagGroups.map((group) => <PracticeTagLine key={group.typeId} typeName={group.typeName} tagNames={group.tagNames} width={width} />)}<Text>{padLine("", width)}</Text><CaretInputLine key={`${practice.phase}-${practice.index}-${practice.retryNumber}`} prefix="Answer: " value={orchestration.commandBuffer} onChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })} width={width} focus={practice.feedback === null} inputKey={`${practice.phase}-${practice.index}-${practice.retryNumber}`} /><Text>{padLine("", width)}</Text><Text color={practice.error || practice.feedback === "Incorrect!" ? "red" : "green"}>{padLine(practice.error ?? [practice.feedback, starMessage].filter(Boolean).join(" "), width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{rightLine(practiceHint, width)}</Text></Box>;
+  const practiceHint = practice.feedback === "Incorrect!" ? "Tab / Backspace retry | Enter view details | Esc cancels" : practice.feedback === "Correct!" ? hintLines([...markHints, ["Tab view details", "Tab details"], "Enter continues", "Esc cancels"], width)[0] : "Tab cycle meanings | Enter submits | Esc cancels";
+  return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine(roundLabel, width)}</Text><Text>{padLine("", width)}</Text><Text>{padLine(`${workbook.meaningAttributes[practice.meaningIndex]?.label ?? "Primary Meaning"}: ${current?.meanings[practice.meaningIndex] || "-"}`, width)}</Text>{visibleTagGroups.map((group) => <PracticeTagLine key={group.typeId} typeName={group.typeName} tagNames={group.tagNames} width={width} />)}<Text>{padLine("", width)}</Text><CaretInputLine key={`${practice.phase}-${practice.index}-${practice.retryNumber}`} prefix="Answer: " value={orchestration.commandBuffer} onChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })} width={width} focus={practice.feedback === null} inputKey={`${practice.phase}-${practice.index}-${practice.retryNumber}`} /><Text>{padLine("", width)}</Text><Text color={practice.error || practice.feedback === "Incorrect!" ? "red" : "green"}>{padLine(practice.error ?? [practice.feedback, markMessage].filter(Boolean).join(" "), width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{rightLine(practiceHint, width)}</Text></Box>;
 }

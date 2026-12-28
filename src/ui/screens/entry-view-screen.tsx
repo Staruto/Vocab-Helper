@@ -13,6 +13,7 @@ import { backend } from "../services.js";
 import { padLine, centerLine, truncate } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR } from "../theme.js";
 import { EntryDetails } from "../components/entry-details.js";
+import { hintLines, type KeyHint } from "../components/setting-rows.js";
 
 export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCreated, onNavigate, onCancel, onQuit }: { workbook: WorkbookRow; entryId: number | null; editing?: boolean; tts: TtsProvider; onCreated: (entryId: number) => void; onNavigate: (entryId: number) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
   const { width, height } = useTerminalSize();
@@ -38,6 +39,16 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       setBoundaryMessage(saved.starred ? `Starred. ${nextTest} A mistake removes the star.` : `Star removed. ${nextTest}`);
     } catch (caught) {
       setBoundaryMessage(caught instanceof Error ? caught.message : "Could not change the star.");
+    }
+  }
+  function toggleReviewSoon(entry: EntryRow): void {
+    try {
+      const saved = backend.setReviewSoon(entry.id, !entry.reviewSoon);
+      replaceEditor(createDetailEditor(saved));
+      const nextTest = `Next test: ${calendarDay(saved.nextTestDeadline ?? "")}`;
+      setBoundaryMessage(saved.reviewSoon ? `Marked to review soon. ${nextTest}, before other words.` : `Mark removed. ${nextTest}.`);
+    } catch (caught) {
+      setBoundaryMessage(caught instanceof Error ? caught.message : "Could not change the mark.");
     }
   }
   useEffect(() => { stopAudio(); }, [entryId, editing, tts]);
@@ -68,6 +79,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       if (target) { playAudio(workbook.vocabularyLanguageCode, target.text); return; }
     }
     if (key.ctrl && input === "t" && current.original) { toggleStar(current.original); return; }
+    if (key.ctrl && input === "r" && current.original) { toggleReviewSoon(current.original); return; }
     if (key.escape) { onCancel(); return; }
     if (key.leftArrow || key.rightArrow) {
       const direction = key.leftArrow ? "previous" : "next";
@@ -115,11 +127,18 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   const previousLabel = previousEntry ? `← ${truncate(previousEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))}` : detailNavigationLabel(null, "previous");
   const nextLabel = nextEntry ? `${truncate(nextEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))} →` : detailNavigationLabel(null, "next");
   const starHint = entry.tier === "green" ? `Ctrl+T ${entry.starred ? "unstar" : "star"}` : null;
+  const playHint = ttsHint(workbook, (code) => tts.supports(code));
+  const hints: KeyHint[] = [
+    ...(playHint ? [[playHint, "P/1-5 play | S stop"] as const] : []),
+    ...(starHint ? [starHint] : []),
+    ...(entry.lastTested && !entry.starred ? [entry.reviewSoon ? "Ctrl+R unmark" : ["Ctrl+R review soon", "Ctrl+R soon"] as const] : []),
+    "Ctrl+E edit", "Esc back",
+  ];
   return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary maxRows={usableRows(height) - 2 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}
     {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
-    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine([ttsHint(workbook, (code) => tts.supports(code)), starHint, "Ctrl+E edit | Esc back"].filter(Boolean).join(" | "), width)}</Text>
+    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine(hintLines(hints, width)[0], width)}</Text>
     <Box width={width} justifyContent="space-between"><Text>{previousLabel}</Text><Text>{nextLabel}</Text></Box>
   </Box>;
 }

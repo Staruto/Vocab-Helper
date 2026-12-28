@@ -29,6 +29,7 @@ export type PracticeSessionIntent =
   | { type: "detailRequested" }
   | { type: "detailContinued" }
   | { type: "starToggled" }
+  | { type: "reviewSoonToggled" }
   | { type: "retryAdvanced" }
   | { type: "saveRetried" }
   | { type: "saveSucceeded"; entries: EntryRow[] }
@@ -68,12 +69,23 @@ export function createPracticeSessionState(): PracticeSessionState {
   };
 }
 
+function firstAnswerCorrect(state: Omit<PracticeSessionState, "phase"> & { phase: string }): boolean {
+  const round = state.phase === "detail" ? state.detailSourcePhase : state.phase;
+  return round === "initial" && state.feedback === "Correct!";
+}
+
 /** Whether the current entry is starred, or null while it cannot be. Only a correct first answer that clears its errors qualifies. */
 export function practiceStar(state: Omit<PracticeSessionState, "phase"> & { phase: string }): boolean | null {
   const entry = state.currentEntry;
-  const round = state.phase === "detail" ? state.detailSourcePhase : state.phase;
-  if (!entry || round !== "initial" || state.feedback !== "Correct!" || entry.errorCount > 1) return null;
+  if (!entry || !firstAnswerCorrect(state) || entry.errorCount > 1) return null;
   return state.results.find((result) => result.entryId === entry.id)?.starred ?? entry.starred;
+}
+
+/** Whether the current entry is marked for review soon, or null while it cannot be. A correct first answer qualifies unless the entry is starred. */
+export function practiceReviewSoon(state: Omit<PracticeSessionState, "phase"> & { phase: string }): boolean | null {
+  const entry = state.currentEntry;
+  if (!entry || !firstAnswerCorrect(state) || practiceStar(state)) return null;
+  return state.results.find((result) => result.entryId === entry.id)?.reviewSoon ?? false;
 }
 
 function requestSave(state: PracticeSessionState, completedDay: string): PracticeSessionTransition {
@@ -143,7 +155,13 @@ export function updatePracticeSession(
     const starred = practiceStar(state);
     if (starred === null) return { state, effects: [] };
     // Staged with the answers, so cancelling the session discards it too.
-    return { state: { ...state, results: state.results.map((result) => result.entryId === state.currentEntry!.id ? { ...result, starred: !starred } : result) }, effects: [] };
+    return { state: { ...state, results: state.results.map((result) => result.entryId === state.currentEntry!.id ? { ...result, starred: !starred, reviewSoon: false } : result) }, effects: [] };
+  }
+
+  if (intent.type === "reviewSoonToggled") {
+    const reviewSoon = practiceReviewSoon(state);
+    if (reviewSoon === null) return { state, effects: [] };
+    return { state: { ...state, results: state.results.map((result) => result.entryId === state.currentEntry!.id ? { ...result, reviewSoon: !reviewSoon } : result) }, effects: [] };
   }
 
   if (intent.type === "saveRetried") {
