@@ -19,6 +19,11 @@ export function AppearanceSettings({ panel, draft, saved, onChange }: { panel: S
       onChange: (listStars) => onChange({ ...draft, listStars }),
     },
     {
+      kind: "toggle", label: "Review marks in the list", value: draft.listReviewMarks, changed: draft.listReviewMarks !== saved.listReviewMarks,
+      detail: "Show △ after words marked to review soon. Word details always show it.",
+      onChange: (listReviewMarks) => onChange({ ...draft, listReviewMarks }),
+    },
+    {
       kind: "toggle", label: "Workbook homepage progress", value: draft.homepageProgress, changed: draft.homepageProgress !== saved.homepageProgress,
       detail: "Show today's count and progress bar above the search bar.",
       onChange: (homepageProgress) => onChange({ ...draft, homepageProgress }),

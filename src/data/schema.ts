@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "../domain/calendar.js";
 import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 20;
+export const CURRENT_SCHEMA_VERSION = 21;
 
 export type SchemaMigration = {
   version: number;
@@ -411,6 +411,14 @@ SCHEMA_MIGRATIONS.push({
   apply(db) {
     db.exec(`ALTER TABLE entry_stats ADD COLUMN review_soon INTEGER NOT NULL DEFAULT 0
       CHECK (review_soon IN (0, 1));`);
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 21,
+  apply(db) {
+    db.exec(`ALTER TABLE app_settings ADD COLUMN list_review_marks_enabled INTEGER NOT NULL DEFAULT 1
+      CHECK (list_review_marks_enabled IN (0, 1));`);
   },
 });
 
