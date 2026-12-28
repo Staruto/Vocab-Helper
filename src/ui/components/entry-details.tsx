@@ -105,7 +105,7 @@ export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary 
     tagGroups.forEach((group) => fieldLines(`tags-${group.typeId}`, { key: group.typeName, value: group.tagNames.map((name) => `[${name}]`).join(" ") || "—" }, editRows.find((row) => row.kind === "tags" && row.typeId === group.typeId), TAG_BADGE_COLOR));
   }
   heading("review", "Review");
-  statusFields.forEach((field, index) => fieldLines(`review-${index}`, field, undefined, field.key === "Tier" ? tierColor(entry?.tier ?? "gray") : "white"));
+  statusFields.forEach((field, index) => fieldLines(`review-${index}`, field, undefined, field.key === "Tier" ? tierColor(entry ?? { tier: "gray", starred: false }) : "white"));
   blank("end-space");
   if (!editor) return <Box flexDirection="column"><ScrollRows rows={lines} maxRows={maxRows} width={width} /></Box>;
   const viewport = Math.max(1, maxRows - 1);

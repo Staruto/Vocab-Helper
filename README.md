@@ -176,7 +176,7 @@ Last tested is the local calendar day of completion. The next deadline is that d
 
 ### Starred words
 
-Star the words you are almost certain to get right. A starred word waits 60 days instead of 15, and shows `★` after the word in the list and after its tier in the details. Only green words (tested, with Error Count 0) can be starred.
+Star the words you are almost certain to get right. A starred word waits 60 days instead of 15, and shows `★` after the word in the list and after its tier in the details, in a lighter green than other green words. Only green words (tested, with Error Count 0) can be starred.
 
 - In entry details, Ctrl+T adds or removes the star. The next deadline is counted again from Last tested, so removing a star can make the word due at once.
 - During practice, Ctrl+T works after a correct first answer, on the question or in its details, if that answer leaves the word with Error Count 0. The star is saved with the session's results, so cancelling the session discards it.

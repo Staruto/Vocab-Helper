@@ -456,7 +456,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
         const selected = mode.kind === "command" && inputFocus === "table" && entry.id === selectedEntryId;
         const colored = tierColorsEnabled && (!selected || tierSelectionEnabled);
         // ANSI inverse swaps these colors, so a selected row's text color becomes its bar.
-        return <Text key={entry.id} wrap="truncate" inverse={selected} color={colored ? tierColor(entry.tier) : undefined} backgroundColor={selected && colored ? FOCUS_BAR_TEXT_COLOR : undefined}>
+        return <Text key={entry.id} wrap="truncate" inverse={selected} color={colored ? tierColor(entry) : undefined} backgroundColor={selected && colored ? FOCUS_BAR_TEXT_COLOR : undefined}>
           |{tableLayout.columns.map((column, index) => <React.Fragment key={column.key}>{column.key === "vocab" ? <VocabularyTableCell entry={entry} width={tableLayout.widths[index]} tagTypes={tagTypes} selected={selected} /> : padLine(entryAttributeValue(entry, column), tableLayout.widths[index])}|</React.Fragment>)}
         </Text>
       })}
