@@ -1,7 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { addCalendarDays, localCalendarDay, reviewDeadline } from "../domain/calendar.js";
+import { addCalendarDays, localCalendarDay, REVIEW_SOON_DAYS, reviewDeadline } from "../domain/calendar.js";
 import { runSchemaMigrations } from "./schema.js";
 import { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
@@ -61,10 +61,10 @@ export type EntryRow = {
   id: number; workbookId: number; vocabulary: string; meaning: string; meanings: string[];
   kanaText: string | null; attributes: Record<string, string>; tags: Tag[];
   createdAt: string; updatedAt: string; testCount: number; errorCount: number;
-  tier: "gray" | "green" | "yellow" | "red"; starred: boolean; lastTested: string | null; nextTestDeadline: string | null;
+  tier: "gray" | "green" | "yellow" | "red"; starred: boolean; reviewSoon: boolean; lastTested: string | null; nextTestDeadline: string | null;
 };
-/** Without `starred`, the entry keeps its star. A mistake always removes it. */
-export type PracticeSessionResult = { entryId: number; answers: boolean[]; starred?: boolean };
+/** Without `starred`, the entry keeps its star; a mistake always removes it. Without `reviewSoon`, the review-soon mark is cleared. */
+export type PracticeSessionResult = { entryId: number; answers: boolean[]; starred?: boolean; reviewSoon?: boolean };
 export type DailyPracticeRow = { day: string; practiceCount: number; goalSnapshot: number | null };
 
 export type ImportEntryInput = { vocabulary: string; meanings: string[]; attributes: Record<string, string>; tagIds: number[] };
@@ -344,7 +344,7 @@ export class VocabularyRepository {
   }
 
   getEntry(entryId: number): EntryRow | null {
-    const row = this.db.prepare("SELECT e.*, s.test_count, s.error_count, s.last_tested, s.next_test_deadline, s.is_starred FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.id = ?").get(entryId) as Record<string, unknown> | undefined;
+    const row = this.db.prepare("SELECT e.*, s.test_count, s.error_count, s.last_tested, s.next_test_deadline, s.is_starred, s.review_soon FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.id = ?").get(entryId) as Record<string, unknown> | undefined;
     if (!row) return null;
     const workbookId = Number(row.workbook_id);
     const fields = this.db.prepare(`SELECT f.field_key, f.role, f.position, f.preset_key, v.value FROM workbook_fields f
@@ -360,7 +360,7 @@ export class VocabularyRepository {
       id: Number(row.id), workbookId, vocabulary: String(row.vocabulary), meaning: meanings[0] ?? "", meanings,
       kanaText: String(fields.find((field) => field.preset_key === "kana")?.value ?? "") || null, attributes,
       tags: tags.map((tag) => ({ id: Number(tag.id), tagTypeId: Number(tag.tag_type_id), name: String(tag.name) })),
-      createdAt: String(row.created_at), updatedAt: String(row.updated_at), testCount, errorCount, tier: tierFor(testCount, errorCount), starred: Number(row.is_starred) === 1,
+      createdAt: String(row.created_at), updatedAt: String(row.updated_at), testCount, errorCount, tier: tierFor(testCount, errorCount), starred: Number(row.is_starred) === 1, reviewSoon: Number(row.review_soon) === 1,
       lastTested: row.last_tested == null ? null : String(row.last_tested), nextTestDeadline: row.next_test_deadline == null ? null : String(row.next_test_deadline),
     };
   }
@@ -584,10 +584,11 @@ export class VocabularyRepository {
           errors = correct ? Math.max(0, errors - (index === 0 ? 1 : 0)) : Math.min(3, errors + 1);
         }
         const starred = (result.starred ?? entry.starred) && errors === 0;
-        const deadline = reviewDeadline(completedDay, errors, starred);
+        const reviewSoon = result.reviewSoon === true && !starred;
+        const deadline = reviewSoon ? addCalendarDays(completedDay, REVIEW_SOON_DAYS) : reviewDeadline(completedDay, errors, starred);
         this.db.prepare(`UPDATE entry_stats SET test_count = test_count + ?, error_count = ?, last_tested = ?, next_test_deadline = ?,
-          is_starred = ?, correct_streak = CASE WHEN ? THEN correct_streak + 1 ELSE 0 END WHERE entry_id = ?`)
-          .run(result.answers.length, errors, completedDay, deadline, starred ? 1 : 0, result.answers[0] ? 1 : 0, entry.id);
+          is_starred = ?, review_soon = ?, correct_streak = CASE WHEN ? THEN correct_streak + 1 ELSE 0 END WHERE entry_id = ?`)
+          .run(result.answers.length, errors, completedDay, deadline, starred ? 1 : 0, reviewSoon ? 1 : 0, result.answers[0] ? 1 : 0, entry.id);
       }
       if (results.length > 0) {
         const goal = this.requireWorkbook(workbookId).dailyGoal;
@@ -598,26 +599,39 @@ export class VocabularyRepository {
       return results.map((result) => this.requireEntry(result.entryId));
     });
   }
-  /** Adds or removes the star of a tested, error-free entry and reschedules it from its last test. */
+  /** Adds or removes the star of a tested, error-free entry and reschedules it from its last test. A new star replaces the review-soon mark. */
   setStarred(entryId: number, starred: boolean): EntryRow {
     const entry = this.requireEntry(entryId);
     if (!entry.lastTested || entry.tier !== "green") {
       throw new ValidationError("Only tested words with no errors can be starred.");
     }
     if (entry.starred === starred) return entry;
-    this.db.prepare("UPDATE entry_stats SET is_starred = ?, next_test_deadline = ? WHERE entry_id = ?")
+    this.db.prepare("UPDATE entry_stats SET is_starred = ?, review_soon = 0, next_test_deadline = ? WHERE entry_id = ?")
       .run(starred ? 1 : 0, reviewDeadline(entry.lastTested, 0, starred), entryId);
+    return this.requireEntry(entryId);
+  }
+  /** Marks a tested entry to be tested first from REVIEW_SOON_DAYS on, or removes the mark and restores the normal deadline. */
+  setReviewSoon(entryId: number, reviewSoon: boolean): EntryRow {
+    const entry = this.requireEntry(entryId);
+    if (!entry.lastTested) throw new ValidationError("Only tested words can be marked. New words already come first.");
+    if (entry.starred) throw new ValidationError("Remove the star before marking this word.");
+    if (entry.reviewSoon === reviewSoon) return entry;
+    const deadline = reviewSoon ? addCalendarDays(localCalendarDay(), REVIEW_SOON_DAYS) : reviewDeadline(entry.lastTested, entry.errorCount);
+    this.db.prepare("UPDATE entry_stats SET review_soon = ?, next_test_deadline = ? WHERE entry_id = ?").run(reviewSoon ? 1 : 0, deadline, entryId);
     return this.requireEntry(entryId);
   }
   increasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, true); }
   decreasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, false); }
+  /** Marked entries whose day has come, then new, due, future, future starred, and marked entries that must still wait. */
   selectPracticeCandidates(workbookId: number, count: number): EntryRow[] {
     this.requireWorkbook(workbookId);
+    const today = localCalendarDay();
     const rows = this.db.prepare(`SELECT e.id FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.workbook_id = ?
-      ORDER BY CASE WHEN s.last_tested IS NULL THEN 0
+      ORDER BY CASE WHEN s.review_soon = 1 THEN CASE WHEN s.next_test_deadline <= ? THEN 0 ELSE 5 END
+        WHEN s.last_tested IS NULL THEN 1
         WHEN (CASE WHEN length(s.next_test_deadline) = 10 THEN s.next_test_deadline
-          ELSE date(s.next_test_deadline, 'localtime') END) <= ? THEN 1 WHEN s.is_starred = 0 THEN 2 ELSE 3 END,
-      s.error_count DESC, RANDOM() LIMIT ?`).all(workbookId, localCalendarDay(), Math.max(0, Math.floor(count))) as Array<{ id: number }>;
+          ELSE date(s.next_test_deadline, 'localtime') END) <= ? THEN 2 WHEN s.is_starred = 0 THEN 3 ELSE 4 END,
+      CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM() LIMIT ?`).all(workbookId, today, today, Math.max(0, Math.floor(count))) as Array<{ id: number }>;
     return rows.map((row) => this.getEntry(Number(row.id))!);
   }
 
@@ -844,7 +858,7 @@ export class VocabularyRepository {
     }
   }
   private resetEntryStats(entryId: number): void {
-    this.db.prepare("UPDATE entry_stats SET test_count = 0, error_count = 0, last_tested = NULL, next_test_deadline = NULL, is_starred = 0, correct_streak = 0 WHERE entry_id = ?").run(entryId);
+    this.db.prepare("UPDATE entry_stats SET test_count = 0, error_count = 0, last_tested = NULL, next_test_deadline = NULL, is_starred = 0, review_soon = 0, correct_streak = 0 WHERE entry_id = ?").run(entryId);
   }
   private normalizeEntryMeanings(workbook: WorkbookRow, input: string[]): string[] {
     const values = workbook.meaningAttributes.map((_, index) => trimOptional(input[index]) ?? "");

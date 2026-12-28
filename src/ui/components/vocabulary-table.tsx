@@ -7,8 +7,8 @@ import { padLine, displayWidth, truncate } from "../text-layout.js";
 import { TAG_BADGE_COLOR } from "../theme.js";
 
 function buildEntryLabel(entry: EntryRow, width: number, showStar: boolean): string {
-  const star = entry.starred && showStar ? " ★" : "";
-  return `${truncate(`#${entry.id} ${entry.vocabulary}`, Math.max(1, width - displayWidth(star)))}${star}`;
+  const mark = entry.reviewSoon ? " △" : entry.starred && showStar ? " ★" : "";
+  return `${truncate(`#${entry.id} ${entry.vocabulary}`, Math.max(1, width - displayWidth(mark)))}${mark}`;
 }
 
 export function getPageCount(totalEntries: number, pageSize: number): number {

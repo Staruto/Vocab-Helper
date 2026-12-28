@@ -16,6 +16,8 @@ export function addCalendarDays(day: string, days: number): string {
 }
 
 export const STARRED_REVIEW_DAYS = 60;
+/** Long enough that a marked word is no longer in short-term memory. */
+export const REVIEW_SOON_DAYS = 2;
 
 export function reviewDeadline(lastTested: string, errorCount: number, starred = false): string {
   const day = calendarDay(lastTested);

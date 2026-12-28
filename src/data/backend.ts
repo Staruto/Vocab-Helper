@@ -83,6 +83,7 @@ export class VocabularyBackend {
   getEntryStats(entryId: number) { return this.repository.getEntryStats(entryId); }
   completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] { return this.repository.completePracticeSession(workbookId, results, completedDay); }
   selectPracticeCandidates(workbookId: number, count: number): EntryRow[] { return this.repository.selectPracticeCandidates(workbookId, count); }
+  setReviewSoon(entryId: number, reviewSoon: boolean): EntryRow { return this.repository.setReviewSoon(entryId, reviewSoon); }
   setStarred(entryId: number, starred: boolean): EntryRow { return this.repository.setStarred(entryId, starred); }
   increasePriority(entryId: number): EntryRow { return this.repository.increasePriority(entryId); }
   decreasePriority(entryId: number): EntryRow { return this.repository.decreasePriority(entryId); }

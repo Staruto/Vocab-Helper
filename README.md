@@ -172,7 +172,7 @@ Run `/test` to begin a practice session. For workbooks with multiple meanings, p
 
 Learning results are saved together when you advance past the final correct answer, after all retries finish. Test Count includes every answer; correct initial answers lower Error Count, wrong answers raise it (up to 3), and correct retries leave it unchanged. Esc or Ctrl+C before completion discards the unfinished session. If saving fails, Enter retries saving and Esc discards the results.
 
-Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15. New entries come first, followed by entries due today or earlier, then future entries to fill the session, with future starred entries last; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. Entry details show Last tested and Next deadline in Review.
+Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15. Words marked to review soon come first once their day arrives, then new entries, followed by entries due today or earlier, then future entries to fill the session, with future starred entries and then marked words still waiting last; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. Entry details show Last tested and Next deadline in Review.
 
 ### Starred words
 
@@ -182,6 +182,17 @@ Star the words you are almost certain to get right. A starred word waits 60 days
 - During practice, Ctrl+T works after a correct first answer, on the question or in its details, if that answer leaves the word with Error Count 0. The star is saved with the session's results, so cancelling the session discards it.
 
 Any wrong answer in a completed session removes the star. It does not return on its own when Error Count reaches 0 again, but you can add it back. An answer you undo with Tab or Backspace does not count. Resetting test data also removes the star; edits and imports that preserve test data keep it.
+
+### Review soon
+
+Mark a word when you got it right by luck, or notice in the list that you no longer remember it. The mark sets its next deadline to 2 days later, so the test does not just check short-term memory. A marked word keeps its tier color and shows `△` after the word in the list and after its tier in the details. Any tested word without a star can be marked; new words already come early.
+
+- In entry details, Ctrl+R adds or removes the mark. Removing it restores the normal deadline, counted from Last tested. Starring a marked word replaces the mark.
+- During practice, Ctrl+R works after a correct first answer, on the question or in its details. The mark is saved with the session's results, so cancelling the session discards it.
+
+From its deadline on, a marked word comes before all others in `/test`, including new entries. If more marked words are ready than the session holds, the oldest marks go first. Until then it is picked only when everything else has been used, even if it was already due.
+
+Completing a session with the word removes the mark, whether you were right or wrong, and the usual intervals apply again. Resetting test data also removes the mark; edits and imports that preserve test data keep it.
 
 ## Practice profile
 
@@ -197,7 +208,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
-- Version 3.12.0 upgrades the database to schema 19, which stores stars, whether the list shows them, and a count of consecutive sessions answered correctly on the first try. The count starts at 0 for every entry and is not displayed yet. Databases upgraded to schema 19 require VocabHelper 3.12.0 or newer.
+- Version 3.12.0 upgrades the database to schema 20, which stores stars, whether the list shows them, review-soon marks, and a count of consecutive sessions answered correctly on the first try. The count starts at 0 for every entry and is not displayed yet. Databases upgraded to schema 20 require VocabHelper 3.12.0 or newer.
 - Version 3.11.0 upgrades the database to schema 16, which stores the default import source and test data choice for each workbook. Existing workbooks start with File and Keep, as before. Databases upgraded to schema 16 require VocabHelper 3.11.0 or newer.
 - Version 3.10.0 upgrades the database to schema 13, which stores the app-wide TTS engine and playback toggle separately. It preserves saved engines and carries forward a legacy Disabled choice as playback off with Windows Japanese SAPI remembered. Databases upgraded to schema 13 require VocabHelper 3.10.0 or newer.
 - Version 3.9.0 upgrades the database to schema 11, making the primary meaning optional.
