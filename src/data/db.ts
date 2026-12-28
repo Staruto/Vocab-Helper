@@ -5,6 +5,7 @@ import { addCalendarDays, localCalendarDay, reviewDeadline } from "../domain/cal
 import { runSchemaMigrations } from "./schema.js";
 import { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
+import { countChangedEntries, entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
 export { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
 export type { LanguagePresetDefinition } from "../domain/language-presets.js";
@@ -63,7 +64,6 @@ export type DailyPracticeRow = { day: string; practiceCount: number; goalSnapsho
 export type ImportEntryInput = { vocabulary: string; meanings: string[]; attributes: Record<string, string>; tagIds: number[] };
 export type EntryUpdateOptions = { preserveTestData?: boolean };
 export type ImportResult = { added: number; updated: number; unchanged: number; entries: EntryRow[] };
-type EntryContent = Pick<EntryRow, "vocabulary" | "meanings" | "attributes"> & { tags: Array<{ id: number }> };
 export class WorkbookDataLossError extends Error {
   constructor(readonly impact: WorkbookUpdateImpact) {
     super("This change removes populated workbook fields and requires confirmation.");
@@ -350,7 +350,7 @@ export class VocabularyRepository {
     const workbook = this.requireWorkbook(workbookId);
     const values = this.normalizeEntryMeanings(workbook, meanings?.length ? meanings : [meaning]);
     this.validateEntryAssociations(workbookId, attributes, tagIds);
-    attributes = this.preserveInactiveAttributes(workbook, attributes);
+    attributes = preserveInactiveAttributes(workbook, attributes);
     const now = new Date().toISOString();
     const id = transaction(this.db, () => {
       const result = this.db.prepare("INSERT INTO entries (workbook_id, vocabulary, created_at, updated_at) VALUES (?, ?, ?, ?)").run(workbookId, trimRequired(vocabulary, "Vocabulary"), now, now);
@@ -371,63 +371,47 @@ export class VocabularyRepository {
   }
   previewImportUpdates(workbookId: number, entries: ImportEntryInput[]): number {
     const workbook = this.requireWorkbook(workbookId);
-    const normalized = this.normalizeImportEntries(workbook, entries);
-    const existing = new Map<string, EntryContent & { id: number }>();
-    for (const entry of this.listEntries(workbookId)) {
-      const first = existing.get(entry.vocabulary);
-      if (!first || entry.id < first.id) existing.set(entry.vocabulary, entry);
-    }
-    const changed = new Set<number>();
-    for (const input of normalized) {
-      const current = existing.get(input.vocabulary);
-      // New words have no previous test data, including repeated records in this file.
-      if (!current) continue;
-      const attributes = this.preserveInactiveAttributes(workbook, input.attributes, current);
-      if (!this.entryContentMatches(current, { ...input, attributes })) changed.add(current.id);
-      existing.set(input.vocabulary, { ...current, ...input, attributes,
-        tags: input.tagIds.map((id) => ({ id })) });
-    }
-    return changed.size;
+    return countChangedEntries(planImport(workbook, this.listEntries(workbookId), this.normalizeImportEntries(workbook, entries)));
   }
   importEntries(workbookId: number, entries: ImportEntryInput[], options: EntryUpdateOptions = {}): ImportResult {
     const workbook = this.requireWorkbook(workbookId);
     const normalized = this.normalizeImportEntries(workbook, entries);
     return transaction(this.db, () => {
-      const ids = new Map<string, number>();
-      for (const row of this.db.prepare("SELECT vocabulary, MIN(id) AS id FROM entries WHERE workbook_id = ? GROUP BY vocabulary").all(workbookId) as Array<{ vocabulary: string; id: number }>) ids.set(String(row.vocabulary), Number(row.id));
-      let added = 0, updated = 0, unchanged = 0;
-      const touched: number[] = [];
-      for (const entry of normalized) {
-        const existingId = ids.get(entry.vocabulary);
-        const current = existingId === undefined ? undefined : this.getEntry(existingId)!;
-        entry.attributes = this.preserveInactiveAttributes(workbook, entry.attributes, current);
-        if (existingId === undefined) {
+      const existing = this.listEntries(workbookId);
+      const updatedTimes = new Map(existing.map((entry) => [entry.id, Date.parse(entry.updatedAt)]));
+      const counts = { new: 0, changed: 0, unchanged: 0 };
+      const touched = new Set<number>();
+      for (const { status, target, after } of planImport(workbook, existing, normalized)) {
+        counts[status]++;
+        if (target.id === null) {
           const now = new Date().toISOString();
-          const result = this.db.prepare("INSERT INTO entries (workbook_id, vocabulary, created_at, updated_at) VALUES (?, ?, ?, ?)").run(workbookId, entry.vocabulary, now, now);
-          const id = Number(result.lastInsertRowid); ids.set(entry.vocabulary, id);
-          this.saveEntryValues(id, workbookId, entry.meanings, entry.attributes); this.saveEntryTags(id, workbookId, entry.tagIds); this.db.prepare("INSERT INTO entry_stats (entry_id) VALUES (?)").run(id);
-          added++; touched.push(id); continue;
+          const id = Number(this.db.prepare("INSERT INTO entries (workbook_id, vocabulary, created_at, updated_at) VALUES (?, ?, ?, ?)").run(workbookId, after.vocabulary, now, now).lastInsertRowid);
+          target.id = id; // Later records for the same word share this target.
+          updatedTimes.set(id, Date.parse(now));
+          this.saveEntryValues(id, workbookId, after.meanings, after.attributes); this.saveEntryTags(id, workbookId, after.tagIds);
+          this.db.prepare("INSERT INTO entry_stats (entry_id) VALUES (?)").run(id);
+        } else if (status === "changed") {
+          const id = target.id;
+          this.db.prepare("DELETE FROM entry_field_values WHERE entry_id = ?").run(id);
+          this.saveEntryValues(id, workbookId, after.meanings, after.attributes); this.saveEntryTags(id, workbookId, after.tagIds);
+          const previousTime = updatedTimes.get(id) ?? NaN;
+          const updatedTime = Math.max(Date.now(), Number.isNaN(previousTime) ? 0 : previousTime + 1);
+          updatedTimes.set(id, updatedTime);
+          this.db.prepare("UPDATE entries SET updated_at = ? WHERE id = ?").run(new Date(updatedTime).toISOString(), id);
+          if (!options.preserveTestData) this.resetEntryStats(id);
         }
-        if (this.entryContentMatches(current!, entry)) { unchanged++; touched.push(existingId); continue; }
-        this.db.prepare("DELETE FROM entry_field_values WHERE entry_id = ?").run(existingId);
-        this.saveEntryValues(existingId, workbookId, entry.meanings, entry.attributes); this.saveEntryTags(existingId, workbookId, entry.tagIds);
-        const currentTime = Date.parse(current!.updatedAt);
-        const candidateTime = Date.now();
-        const updatedAt = new Date(Math.max(candidateTime, Number.isNaN(currentTime) ? candidateTime : currentTime + 1)).toISOString();
-        this.db.prepare("UPDATE entries SET updated_at = ? WHERE id = ?").run(updatedAt, existingId);
-        if (!options.preserveTestData) this.resetEntryStats(existingId);
-        updated++; touched.push(existingId);
+        touched.add(target.id);
       }
-      return { added, updated, unchanged, entries: [...new Set(touched)].map((id) => this.getEntry(id)!) };
+      return { added: counts.new, updated: counts.changed, unchanged: counts.unchanged, entries: [...touched].map((id) => this.getEntry(id)!) };
     });
   }
   updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes: Record<string, string> = {}, tagIds: number[] = [], options: EntryUpdateOptions = {}): EntryRow {
     const existing = this.requireEntry(entryId); const workbook = this.requireWorkbook(existing.workbookId);
     const values = this.normalizeEntryMeanings(workbook, meanings?.length ? meanings : [meaning]);
     this.validateEntryAssociations(existing.workbookId, attributes, tagIds);
-    attributes = this.preserveInactiveAttributes(workbook, attributes, existing);
+    attributes = preserveInactiveAttributes(workbook, attributes, existing);
     const normalizedVocabulary = trimRequired(vocabulary, "Vocabulary");
-    if (this.entryContentMatches(existing, { vocabulary: normalizedVocabulary, meanings: values, attributes, tagIds })) return existing;
+    if (entryContentMatches(existing, { vocabulary: normalizedVocabulary, meanings: values, attributes, tagIds })) return existing;
     transaction(this.db, () => {
       this.db.prepare("UPDATE entries SET vocabulary = ?, updated_at = ? WHERE id = ?").run(normalizedVocabulary, new Date().toISOString(), entryId);
       this.db.prepare("DELETE FROM entry_field_values WHERE entry_id = ?").run(entryId);
@@ -712,11 +696,6 @@ export class VocabularyRepository {
       && !originals.some((original) => original.key === field.key && original.label.trim().toLocaleLowerCase() === labels[index]));
     if (introducesDuplicate) throw new ValidationError(`${section} attribute labels must be unique.`);
   }
-  private preserveInactiveAttributes(workbook: WorkbookRow, attributes: Record<string, string>, current?: Pick<EntryRow, "attributes">): Record<string, string> {
-    return Object.fromEntries(workbook.metadataAttributes.filter((field) => field.role === "optional").map((field) => [field.key,
-      isActiveAttribute(field) ? attributes[field.key] ?? "" : current?.attributes[field.key] ?? "",
-    ]));
-  }
   private normalizeAttributesDraft(workbookId: number, draft: WorkbookAttributesDraft): WorkbookAttributesDraft {
     const vocabularyLabel = trimRequired(draft.vocabularyLabel, "Vocabulary label");
     this.assertPresetMembership(workbookId, draft.fields);
@@ -838,15 +817,6 @@ export class VocabularyRepository {
       const typeId = Number(addType.run(workbookId, type.name, index + 1, type.visible ? 1 : 0).lastInsertRowid);
       for (const tag of type.tags) addTag.run(typeId, workbookId, tag.name);
     }
-  }
-  private entryContentMatches(current: EntryContent, input: ImportEntryInput): boolean {
-    const tagIds = new Set(input.tagIds);
-    return current.vocabulary === input.vocabulary
-      && current.meanings.length === input.meanings.length
-      && current.meanings.every((value, index) => value === input.meanings[index])
-      && Object.keys(current.attributes).every((key) => current.attributes[key] === (input.attributes[key] ?? ""))
-      && current.tags.length === tagIds.size
-      && current.tags.every((tag) => tagIds.has(tag.id));
   }
   private resetEntryStats(entryId: number): void {
     this.db.prepare("UPDATE entry_stats SET test_count = 0, error_count = 0, last_tested = NULL, next_test_deadline = NULL WHERE entry_id = ?").run(entryId);
