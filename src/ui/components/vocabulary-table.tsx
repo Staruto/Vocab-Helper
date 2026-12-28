@@ -6,8 +6,8 @@ import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display
 import { padLine, displayWidth, truncate } from "../text-layout.js";
 import { TAG_BADGE_COLOR } from "../theme.js";
 
-function buildEntryLabel(entry: EntryRow, width: number): string {
-  const star = entry.starred ? " ★" : "";
+function buildEntryLabel(entry: EntryRow, width: number, showStar: boolean): string {
+  const star = entry.starred && showStar ? " ★" : "";
   return `${truncate(`#${entry.id} ${entry.vocabulary}`, Math.max(1, width - displayWidth(star)))}${star}`;
 }
 
@@ -36,14 +36,14 @@ export function buildTableLayout(entries: EntryRow[], pageIndex: number, width: 
   return { border, header, columns, widths, entries: pageEntries };
 }
 
-export function VocabularyTableCell({ entry, width, tagTypes, selected = false }: { entry: EntryRow; width: number; tagTypes: TagType[]; selected?: boolean }): JSX.Element {
+export function VocabularyTableCell({ entry, width, tagTypes, selected = false, showStar }: { entry: EntryRow; width: number; tagTypes: TagType[]; selected?: boolean; showStar: boolean }): JSX.Element {
   const tagNames = visibleAssignedTagGroups(entry, tagTypes).flatMap((group) => group.tagNames);
   const minimumVocabularyWidth = Math.min(width, 8);
   const badges = fitTagBadges(tagNames, Math.max(0, width - minimumVocabularyWidth - 1), displayWidth);
-  if (badges.length === 0) return <>{padLine(buildEntryLabel(entry, width), width)}</>;
+  if (badges.length === 0) return <>{padLine(buildEntryLabel(entry, width, showStar), width)}</>;
   const badgeWidth = badges.reduce((total, badge) => total + displayWidth(badge), 0) + badges.length - 1;
   const vocabularyWidth = Math.max(1, width - badgeWidth - 1);
-  const vocabulary = buildEntryLabel(entry, vocabularyWidth);
+  const vocabulary = buildEntryLabel(entry, vocabularyWidth, showStar);
   const gap = Math.max(1, width - displayWidth(vocabulary) - badgeWidth);
   return <><Text>{vocabulary}{" ".repeat(gap)}</Text>{badges.map((badge, index) => <React.Fragment key={`${index}-${badge}`}>{index > 0 ? " " : ""}<Text color={selected ? undefined : TAG_BADGE_COLOR}>{badge}</Text></React.Fragment>)}</>;
 }

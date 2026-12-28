@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "../domain/calendar.js";
 import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
 
 export type SchemaMigration = {
   version: number;
@@ -395,6 +395,14 @@ SCHEMA_MIGRATIONS.push({
   version: 18,
   apply(db) {
     db.exec("ALTER TABLE entry_stats RENAME COLUMN is_blue TO is_starred");
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 19,
+  apply(db) {
+    db.exec(`ALTER TABLE app_settings ADD COLUMN list_stars_enabled INTEGER NOT NULL DEFAULT 1
+      CHECK (list_stars_enabled IN (0, 1));`);
   },
 });
 

@@ -474,6 +474,7 @@ test("narrow settings retain the selected tab and discard every draft", { timeou
     await a.press(up, /←\/→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
     await a.press(down, /> Tier colors/); await a.press(" ", /> Tier colors \* +‹ Off ›/);
     await a.press(down, /> Tier-colored selection +‹ Off ›[^]*Has no effect while Tier colors is\s+off/);
+    await a.press(down, /> Stars in the list +‹ On ›/);
     rendered = await a.press(down, /> Workbook homepage progress +‹ On ›/);
     assert.match(plain(await a.press(down)), /> Workbook homepage progress/);
     await a.leave(/Unsaved settings changes/);

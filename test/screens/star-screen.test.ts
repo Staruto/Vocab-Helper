@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ENTER, ESC, RIGHT, withTui } from "../support/tui.js";
+import { DOWN, ENTER, ESC, LEFT, RIGHT, withTui } from "../support/tui.js";
 
 const CTRL_T = "\x14";
 
@@ -47,5 +47,30 @@ test("Ctrl+T stars a word during practice, and only a finished session saves it"
     await key(CTRL_T, /★ Starred\./);
     await key(ENTER, /Final initial-round score: 1\/1/);
     assert.match(await key(ENTER, /Page 1\/1/), /#1 word ★/);
+  });
+});
+
+test("the Appearance setting hides stars in the list but not in entry details", { timeout: 30_000 }, async () => {
+  await withTui(40, (repository) => {
+    const workbook = repository.createWorkbook("Stars");
+    const entry = repository.addEntry(workbook.id, "word", "meaning");
+    repository.completePracticeSession(workbook.id, [{ entryId: entry.id, answers: [true], starred: true }], "2026-10-01");
+  }, async ({ key }) => {
+    assert.match(await key(ENTER, /Page 1\/1/), /#1 word ★/);
+    await key("/setting", /\/setting/);
+    await key(ENTER, /Daily goal/);
+    await key(LEFT, /Text-to-speech/);
+    await key(LEFT, /Tier colors/);
+    await key(DOWN, /> Tier colors/);
+    await key(DOWN, /> Tier-colored selection/);
+    await key(DOWN, /> Stars in the list +‹ On ›/);
+    await key(" ", /> Stars in the list \* +‹ Off ›/);
+    await key("\x13", /Saved\./);
+    await key(ESC, /←\/→ tabs/);
+    const list = await key(ESC, /Page 1\/1/);
+    assert.match(list, /#1 word/);
+    assert.doesNotMatch(list, /★/);
+    await key("/view 1", /\/view 1/);
+    await key(ENTER, /Tier:\s+Green ★/);
   });
 });

@@ -33,7 +33,7 @@ export type MeaningPromotionImpact = { emptyEntryCount: number };
 export type WorkbookAttributesDraft = { vocabularyLabel: string; fields: MetadataAttribute[] };
 export type WorkbookTagsDraft = { types: TagTypeDraft[] };
 export type TtsSettings = { enabled: boolean; providerId: string };
-export type AppearanceSettings = { tierColors: boolean; tierSelection: boolean; homepageProgress: boolean };
+export type AppearanceSettings = { tierColors: boolean; tierSelection: boolean; listStars: boolean; homepageProgress: boolean };
 export type ImportSource = "file" | "paste";
 /** How /import starts. Each import can still choose differently. */
 export type ImportDefaults = { source: ImportSource; preserveTestData: boolean };
@@ -269,6 +269,14 @@ export class VocabularyRepository {
     this.db.prepare("UPDATE app_settings SET tier_selection_enabled = ? WHERE singleton_id = 1").run(enabled ? 1 : 0);
     return enabled;
   }
+  /** Whether the vocabulary list shows ★ after starred words. Entry details always show it. */
+  getListStarsEnabled(): boolean {
+    return Number((this.db.prepare("SELECT list_stars_enabled FROM app_settings WHERE singleton_id = 1").get() as { list_stars_enabled: number }).list_stars_enabled) === 1;
+  }
+  setListStarsEnabled(enabled: boolean): boolean {
+    this.db.prepare("UPDATE app_settings SET list_stars_enabled = ? WHERE singleton_id = 1").run(enabled ? 1 : 0);
+    return enabled;
+  }
   getTtsSettings(): TtsSettings {
     const row = this.db.prepare("SELECT tts_enabled, tts_provider_id FROM app_settings WHERE singleton_id = 1")
       .get() as { tts_enabled: number; tts_provider_id: string };
@@ -317,6 +325,7 @@ export class VocabularyRepository {
       if (changes.appearance) {
         this.setTierColorsEnabled(changes.appearance.tierColors);
         this.setTierSelectionEnabled(changes.appearance.tierSelection);
+        this.setListStarsEnabled(changes.appearance.listStars);
         this.setWorkbookProgressEnabled(changes.appearance.homepageProgress);
       }
       if (tts) {

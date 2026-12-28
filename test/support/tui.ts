@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { VocabularyRepository } from "../../src/data/db.js";
 
-export const UP = "\x1b[A"; export const DOWN = "\x1b[B"; export const RIGHT = "\x1b[C"; export const ESC = "\x1b"; export const ENTER = "\r";
+export const UP = "\x1b[A"; export const DOWN = "\x1b[B"; export const RIGHT = "\x1b[C"; export const LEFT = "\x1b[D"; export const ESC = "\x1b"; export const ENTER = "\r";
 
 export type Tui = {
   directory: string;

@@ -87,7 +87,7 @@ Open `/setting` to see **General  Attributes  Tags  Import  Appearance  TTS** ac
 - **Attributes** lists the vocabulary, meanings, language preset, and optional fields, with each one's list column and status.
 - **Tags** lists each tag type with its tags. `/tag` opens this section directly.
 - **Import** holds how `/import` starts: the source (File or Paste), the default import file, and whether changed words keep or reset their test data.
-- **Appearance** holds the app-wide display options: tier colors, tier-colored selection (off by default, and only in effect with tier colors on), and homepage progress.
+- **Appearance** holds the app-wide display options: tier colors, tier-colored selection (off by default, and only in effect with tier colors on), stars in the list (on by default), and homepage progress.
 
 The same keys work in every section: **Enter** edits or renames, **Space** or Left/Right switches a value or shows and hides a list column, **A** adds, and **D** or Del deletes after you confirm with **Y**. You can also add from the **+ Add** rows. In Attributes, **P** makes a meaning the primary one and **I** activates or deactivates a language preset attribute. While editing text, Enter keeps the edit, Ctrl+U clears it, and Esc cancels it.
 
@@ -176,7 +176,7 @@ Last tested is the local calendar day of completion. The next deadline is that d
 
 ### Starred words
 
-Star the words you are almost certain to get right. A starred word waits 60 days instead of 15, and shows `★` after the word in the list and after its tier in the details, in a lighter green than other green words. Only green words (tested, with Error Count 0) can be starred.
+Star the words you are almost certain to get right. A starred word waits 60 days instead of 15, and shows `★` after the word in the list and after its tier in the details, in a lighter green than other green words. To hide the `★` in the list, turn off `/setting` → **Appearance** → **Stars in the list**; the lighter green and the star in the details stay. Only green words (tested, with Error Count 0) can be starred.
 
 - In entry details, Ctrl+T adds or removes the star. The next deadline is counted again from Last tested, so removing a star can make the word due at once.
 - During practice, Ctrl+T works after a correct first answer, on the question or in its details, if that answer leaves the word with Error Count 0. The star is saved with the session's results, so cancelling the session discards it.
@@ -197,7 +197,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
-- Version 3.12.0 upgrades the database to schema 18, which stores stars and a count of consecutive sessions answered correctly on the first try. The count starts at 0 for every entry and is not displayed yet. Databases upgraded to schema 18 require VocabHelper 3.12.0 or newer.
+- Version 3.12.0 upgrades the database to schema 19, which stores stars, whether the list shows them, and a count of consecutive sessions answered correctly on the first try. The count starts at 0 for every entry and is not displayed yet. Databases upgraded to schema 19 require VocabHelper 3.12.0 or newer.
 - Version 3.11.0 upgrades the database to schema 16, which stores the default import source and test data choice for each workbook. Existing workbooks start with File and Keep, as before. Databases upgraded to schema 16 require VocabHelper 3.11.0 or newer.
 - Version 3.10.0 upgrades the database to schema 13, which stores the app-wide TTS engine and playback toggle separately. It preserves saved engines and carries forward a legacy Disabled choice as playback off with Windows Japanese SAPI remembered. Databases upgraded to schema 13 require VocabHelper 3.10.0 or newer.
 - Version 3.9.0 upgrades the database to schema 11, making the primary meaning optional.
