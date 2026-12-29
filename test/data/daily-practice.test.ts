@@ -28,13 +28,15 @@ test("schema 5 upgrades without reconstructing daily history and remains idempot
       INSERT INTO entries (workbook_id, vocabulary, created_at, updated_at) VALUES (1, 'word', '2026-01-01', '2026-01-01');
       INSERT INTO entry_stats (entry_id, test_count, error_count, last_tested, next_test_deadline)
       VALUES (1, 12, 2, '2026-10-25', '2026-10-29');`);
-    const before = db.prepare("SELECT * FROM entry_stats").all();
+    // Later schemas add columns, so compare the ones that schema 5 had.
+    const readStats = () => db.prepare("SELECT entry_id, test_count, error_count, last_tested, next_test_deadline FROM entry_stats").all();
+    const before = readStats();
     const repository = new VocabularyRepository(temp.path);
     try {
       repository.initialize();
       assert.equal(repository.getWorkbook(1)?.dailyGoal, null);
       assert.equal(repository.getWorkbook(1)?.todayPracticeCount, 0);
-      assert.deepEqual(db.prepare("SELECT * FROM entry_stats").all(), before);
+      assert.deepEqual(readStats(), before);
       assert.equal(db.prepare("SELECT COUNT(*) AS n FROM workbook_daily_practice").get()?.n, 0);
       assertDatabaseIntegrity(db);
     } finally { repository.close(); }
