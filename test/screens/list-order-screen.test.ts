@@ -74,9 +74,9 @@ test("list picker uses the palette, remembers choices, and direct commands prese
     assert.equal(savedOrder(), "add_desc");
     await command("/list", /> Added: newest first/);
     await key("\x1b", /↑ search box/);
-    await command("/search match", /2 of 3 words match/);
+    await command("/search match", /2 of 3 match/);
     rendered = await command("/list add asc", /List order saved: oldest first/);
-    assert.match(rendered, /2 of 3 words match/);
+    assert.match(rendered, /2 of 3 match/);
     assert.doesNotMatch(rendered, /unrelated/);
     assert.doesNotMatch(rendered, /Up\/Down select/);
     assert.ok(rendered.indexOf("matchAlpha") < rendered.indexOf("matchBeta"));
@@ -85,7 +85,7 @@ test("list picker uses the palette, remembers choices, and direct commands prese
     assert.equal(savedOrder(), "error_desc");
     await command("/list wrong", /Usage: \/list/);
     assert.equal(savedOrder(), "error_desc");
-    rendered = await key("\x1b", /2 of 3 words match/); // Clears the rejected command and keeps the search.
+    rendered = await key("\x1b", /2 of 3 match/); // Clears the rejected command and keeps the search.
     assert.doesNotMatch(rendered, /\/list wrong/);
     await key("\x1b", /3 words · most errors first/);
     await key("\x1b", /Selected: List keyboard test/);

@@ -58,7 +58,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
   try {
     await frame(/Selected: Height test/);
     let text = assertFits(await key("\r"), 24);
-    assert.match(text, /^Height test   25 words · oldest first/m);
+    assert.match(text, /^ {34}Height test +Today 0 words\n[^]*25 words · oldest first · ← Page 1\/3 →$/m);
     assert.match(text, /│ ID +│ Word /);
     assert.match(text, /#1 +│ word1 /);
     assert.match(text, /Page 1\/3/);
@@ -77,14 +77,14 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     text = assertFits(await key("/del", /Delete the selected word/), 24);
     assert.match(text, /↑↓ choose · Enter run · Esc clear/);
     text = assertFits(await key("\x1b"), 24);
-    assert.match(text, /^Height test   25 words · oldest first/m);
+    assert.match(text, /^ {34}Height test +Today 0 words\n[^]*25 words · oldest first · ← Page 1\/3 →$/m);
     assert.doesNotMatch(text, /\/del/);
 
     text = assertFits(await key("/delete 13", /> \/delete 13/), 24);
     assert.match(text, /Enter run · Esc clear/);
     assert.doesNotMatch(text, /Esc menu/);
     text = assertFits(await key("\x1b"), 24);
-    assert.match(text, /^Height test   25 words · oldest first/m);
+    assert.match(text, /^ {34}Height test +Today 0 words\n[^]*25 words · oldest first · ← Page 1\/3 →$/m);
     assert.match(text, /Esc menu/);
     assert.doesNotMatch(text, /\/delete/);
 

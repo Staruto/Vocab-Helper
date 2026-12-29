@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Box, Text, useInput } from "ink";
 import { WorkbookRow } from "../../data/db.js";
+import { ProgressText } from "../components/progress-text.js";
 import { buildWorkbookMenuLines } from "../display/workbook-display.js";
 import { padLine, centerLine, sliceToWidth, displayWidth, rightLine } from "../text-layout.js";
 import { TITLE } from "../title.js";
@@ -103,7 +104,7 @@ export function WorkbookMenuScreen({
         const afterProgress = sliceToWidth(row.afterProgress, Math.max(0, width - displayWidth(beforeProgress) - displayWidth(progress)));
         return (
           <Text key={`${firstRow + index}-${row.line}`} color={color}>
-            {beforeProgress}<Text color={row.progressColor}>{progress}</Text>{afterProgress}
+            {beforeProgress}<ProgressText text={progress} color={row.progressColor} />{afterProgress}
           </Text>
         );
       })}
