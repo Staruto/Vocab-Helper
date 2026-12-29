@@ -38,7 +38,7 @@ export function buildHelpLines(): string[] {
     ...COMMANDS.map((command) => `  ${`/${command.name}`.padEnd(10)}${command.hint}`),
     "/edit <id> opens detail editing; Ctrl+E edits while viewing.",
     "↑/↓ navigates rows, search, and command; Enter opens the selected entry.",
-    "/ on a selected row starts a command.",
+    "On a selected row, / starts a command, Ctrl+T toggles ★, and Ctrl+R toggles △.",
     "←/→ changes pages.",
     "Esc clears a command or search, cancels a form, or opens the menu.",
   ];

@@ -14,6 +14,8 @@ import { runTransitionEffects } from "../../state/ink-orchestration.js";
 import { backend, orchestrationCapabilities } from "../services.js";
 import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, type ParameterizedCommand, normalizeCommand, buildHelpLines } from "../commands.js";
 import { getPageCount, clampPageIndex, buildTableLayout, VocabularyTableCell } from "../components/vocabulary-table.js";
+import { hintLines } from "../components/setting-rows.js";
+import { markHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { TITLE } from "../title.js";
 import { ImportScreen } from "./import-screen.js";
 import { ImportTextScreen } from "./import-text-screen.js";
@@ -76,6 +78,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const [searchDraft, setSearchDraft] = useState(initialListContext?.searchDraft ?? "");
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const [helpOffset, setHelpOffset] = useState(0);
+  const [markMessage, setMarkMessage] = useState<{ entryId: number; text: string } | null>(null);
   const [tierColorsEnabled, setTierColorsEnabled] = useState(() => backend.getTierColorsEnabled());
   const [listStarsEnabled] = useState(() => backend.getListStarsEnabled());
   const [listReviewMarksEnabled] = useState(() => backend.getListReviewMarksEnabled());
@@ -117,6 +120,15 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
 
   function setStatusLines(lines: string[]): void {
     syncOrchestration({ ...orchestrationRef.current, statusLines: lines });
+  }
+
+  function changeSelectedMark(toggle: typeof toggleStar): void {
+    const current = orchestrationRef.current;
+    const selected = current.entries.find((entry) => entry.id === current.selectedEntryId);
+    if (!selected) return;
+    const change = toggle(selected);
+    syncOrchestration({ ...current, entries: current.entries.map((entry) => entry.id === selected.id ? change.entry : entry) });
+    setMarkMessage({ entryId: selected.id, text: change.message });
   }
 
   function openEntry(entryId: number, editing = false, consumeCommand = false): void {
@@ -354,6 +366,12 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       return;
     }
 
+    if (mode.kind === "command" && inputFocus === "table" && key.ctrl && (input === "t" || input === "r")) {
+      changeSelectedMark(input === "t" ? toggleStar : toggleReviewSoon);
+      return;
+    }
+    setMarkMessage(null);
+
     if (mode.kind === "command" && (key.upArrow || key.downArrow) && !commandPaletteActive) {
       dispatchIntent({ type: "listFocusMoved", delta: key.upArrow ? -1 : 1 });
       return;
@@ -432,7 +450,13 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const footerRightWidth = Math.max(0, width - searchBoxWidth - footerLeftWidth);
   const footerHint = buildFooterHint(mode, inputFocus, commandPaletteActive, hasCommandText, Boolean(activeSearchQuery), footerRightWidth);
   // The idle hint describes Esc on an empty command line, so replace it while text is present.
-  const shownStatusLines = hasCommandText && statusLines[0] === idleStatus(activeSearchQuery) ? buildStatusLines("Enter to run, Esc to clear.") : statusLines;
+  const idle = statusLines[0] === idleStatus(activeSearchQuery);
+  const selectedEntry = mode.kind === "command" && inputFocus === "table" ? visibleEntries.find((entry) => entry.id === selectedEntryId) : undefined;
+  const selectedHint = selectedEntry ? hintLines([...markHints(selectedEntry), idleStatus(activeSearchQuery)], width)[0] : "";
+  const selectedMessage = markMessage && markMessage.entryId === selectedEntry?.id ? [markMessage.text] : idle ? [] : statusLines.filter(Boolean);
+  const shownStatusLines = hasCommandText && idle ? buildStatusLines("Enter to run, Esc to clear.")
+    : selectedEntry ? buildStatusLines([...selectedMessage, selectedHint].join("\n"))
+    : statusLines;
 
   if (mode.kind === "help") {
     return <Box flexDirection="column">

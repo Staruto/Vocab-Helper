@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { EntryRow, WorkbookRow } from "../../data/db.js";
-import { calendarDay } from "../../domain/calendar.js";
+import { WorkbookRow } from "../../data/db.js";
 import { adjacentEntryId, detailNavigationLabel } from "../display/detail-display.js";
 import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
 import { type TtsProvider } from "../../tts/tts.js";
@@ -10,6 +9,7 @@ import { useTtsPlayback } from "../use-tts-playback.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 import { firstVisibleIndex, moreIndicator, usableRows } from "../viewport.js";
 import { backend } from "../services.js";
+import { markHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { padLine, centerLine, truncate } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR } from "../theme.js";
 import { EntryDetails } from "../components/entry-details.js";
@@ -31,25 +31,9 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   function dispatch(action: import("../../state/detail-editor.js").DetailEditorAction): void {
     if (editorRef.current) replaceEditor(updateDetailEditor(editorRef.current, action, workbook, tagTypes));
   }
-  function toggleStar(entry: EntryRow): void {
-    try {
-      const saved = backend.setStarred(entry.id, !entry.starred);
-      replaceEditor(createDetailEditor(saved));
-      const nextTest = `Next test: ${calendarDay(saved.nextTestDeadline ?? "")}.`;
-      setBoundaryMessage(saved.starred ? `Starred. ${nextTest} A mistake removes the star.` : `Star removed. ${nextTest}`);
-    } catch (caught) {
-      setBoundaryMessage(caught instanceof Error ? caught.message : "Could not change the star.");
-    }
-  }
-  function toggleReviewSoon(entry: EntryRow): void {
-    try {
-      const saved = backend.setReviewSoon(entry.id, !entry.reviewSoon);
-      replaceEditor(createDetailEditor(saved));
-      const nextTest = `Next test: ${calendarDay(saved.nextTestDeadline ?? "")}`;
-      setBoundaryMessage(saved.reviewSoon ? `Marked to review soon. ${nextTest}, before other words.` : `Mark removed. ${nextTest}.`);
-    } catch (caught) {
-      setBoundaryMessage(caught instanceof Error ? caught.message : "Could not change the mark.");
-    }
+  function applyMark(change: ReturnType<typeof toggleStar>): void {
+    replaceEditor(createDetailEditor(change.entry));
+    setBoundaryMessage(change.message);
   }
   useEffect(() => { stopAudio(); }, [entryId, editing, tts]);
   useInput((input, key) => {
@@ -78,8 +62,8 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       const target = ttsTargetForKey(workbook, current.original, input);
       if (target) { playAudio(workbook.vocabularyLanguageCode, target.text); return; }
     }
-    if (key.ctrl && input === "t" && current.original) { toggleStar(current.original); return; }
-    if (key.ctrl && input === "r" && current.original) { toggleReviewSoon(current.original); return; }
+    if (key.ctrl && input === "t" && current.original) { applyMark(toggleStar(current.original)); return; }
+    if (key.ctrl && input === "r" && current.original) { applyMark(toggleReviewSoon(current.original)); return; }
     if (key.escape) { onCancel(); return; }
     if (key.leftArrow || key.rightArrow) {
       const direction = key.leftArrow ? "previous" : "next";
@@ -126,12 +110,10 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   const navigationHalfWidth = Math.max(1, Math.floor(width / 2) - 2);
   const previousLabel = previousEntry ? `← ${truncate(previousEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))}` : detailNavigationLabel(null, "previous");
   const nextLabel = nextEntry ? `${truncate(nextEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))} →` : detailNavigationLabel(null, "next");
-  const starHint = entry.tier === "green" ? `Ctrl+T ${entry.starred ? "unstar" : "star"}` : null;
   const playHint = ttsHint(workbook, (code) => tts.supports(code));
   const hints: KeyHint[] = [
     ...(playHint ? [[playHint, "P/1-5 play | S stop"] as const] : []),
-    ...(starHint ? [starHint] : []),
-    ...(entry.lastTested && !entry.starred ? [entry.reviewSoon ? "Ctrl+R unmark" : ["Ctrl+R review soon", "Ctrl+R soon"] as const] : []),
+    ...markHints(entry),
     "Ctrl+E edit", "Esc back",
   ];
   return <Box flexDirection="column">
