@@ -4,7 +4,7 @@ import { entryAttributeValue, isActiveAttribute } from "../../domain/attributes.
 import { EntryRow, MetadataAttribute, TagType } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import { displayWidth, sliceToWidth } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, TABLE_LINE_COLOR, tierColor } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, LIST_TAG_COLOR, TABLE_LINE_COLOR, tierColor } from "../theme.js";
 
 const TAG_SEPARATOR = ", ";
 const MIN_WORD_WIDTH = 8;
@@ -103,7 +103,7 @@ export function VocabularyTableRow({ entry, layout, tagTypes, query, selected, t
       <MatchedText text={word} query={query} selected={selected} color={tierColors ? tierColor(entry) : undefined} />
       <Text color={selected || !tierColors ? undefined : tierColor(entry)}>{mark}</Text>
       {pad(displayWidth(word + mark), tags ? tagStart : width)}
-      {tags ? <><MatchedText text={tags} query={query} selected={selected} color={AUXILIARY_TEXT_COLOR} />{pad(tagStart + displayWidth(tags), width)}</> : null}
+      {tags ? <><MatchedText text={tags} query={query} selected={selected} color={LIST_TAG_COLOR} />{pad(tagStart + displayWidth(tags), width)}</> : null}
     </>;
   };
   // ANSI inverse swaps these colors, so a selected row's text color becomes its bar.

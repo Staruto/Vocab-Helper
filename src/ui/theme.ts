@@ -9,6 +9,7 @@ export const FOCUS_BAR_TEXT_COLOR = "#0c0c0c"; // text on a colored bar
 export const SHOWN_TEXT_COLOR = "#3fc13f";
 export const DANGER_COLOR = "#ff8a80";
 export const TAG_BADGE_COLOR = "#5fd7d7";
+export const LIST_TAG_COLOR = "#5a9e9e"; // the same hue, quieter than the word beside it
 export const STARRED_COLOR = "#7ee787"; // lighter than the green tier
 export const YELLOW_TIER_COLOR = "#e5c65f";
 export const DIFF_TEXT_COLOR = "#ffffff";
