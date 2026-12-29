@@ -11,7 +11,7 @@ import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 import { displayWidth, padLine, truncate, centerLine } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR, YELLOW_TIER_COLOR, TAG_BADGE_COLOR, tierColor } from "../theme.js";
 
-function wrapDetailText(value: string, width: number): string[] {
+export function wrapDetailText(value: string, width: number): string[] {
   if (width <= 0) return [""];
   const chunks: string[] = [];
   let current = "";

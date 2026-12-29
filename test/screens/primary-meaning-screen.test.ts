@@ -130,7 +130,7 @@ test("promoting a meaning keeps list columns and search paired with their values
   try {
     await frame(/Selected: Optional meaning test/);
     let rendered = await key("\r", /Page 1\/1/);
-    assert.match(rendered, /\|\s*cat\s*\|/);
+    assert.match(rendered, /│ cat +│/);
     await command("/setting", /General +Attributes +Tags/);
     await key("\x1b[C", /Fields that every word/);
     await key("\x1b[B", /> +(?:Vocabulary|Word)/);
@@ -143,11 +143,11 @@ test("promoting a meaning keeps list columns and search paired with their values
     await key("\x1b", /Unsaved settings changes/);
     rendered = await key("\r", /Page 1\/1/);
     assert.match(rendered, /Japanese/);
-    assert.match(rendered, /\|\s*neko-jp\s*\|/);
-    assert.doesNotMatch(rendered, /\|\s*cat\s*\|/);
-    await command("/search neko-jp", /1 matches/);
+    assert.match(rendered, /│ neko-jp +│/);
+    assert.doesNotMatch(rendered, /│ cat +│/);
+    await command("/search neko-jp", /1 of 1 word matches/);
     await key("\x1b", /Page 1\/1/);
-    await command("/search cat", /0 matches/);
+    await command("/search cat", /0 of 1 word match “cat”/);
     await key("\x1b", /Page 1\/1/);
     await command("/setting", /General +Attributes +Tags/);
     await key("\x1b[C", /Fields that every word/);
@@ -160,9 +160,9 @@ test("promoting a meaning keeps list columns and search paired with their values
     await key("\x1b", /Unsaved settings changes/);
     rendered = await key("\r", /Page 1\/1/);
     assert.match(rendered, /English/);
-    assert.match(rendered, /\|\s*cat\s*\|/);
-    assert.doesNotMatch(rendered, /\|\s*neko-jp\s*\|/);
-    await command("/search cat", /1 matches/);
+    assert.match(rendered, /│ cat +│/);
+    assert.doesNotMatch(rendered, /│ neko-jp +│/);
+    await command("/search cat", /1 of 1 word matches/);
     await key("\x1b", /Page 1\/1/);
     await command("/test 1", /Japanese: neko-jp/);
     assert.equal(stderr, "");

@@ -20,7 +20,7 @@ test("Ctrl+T stars a green entry and removes the star in entry details", { timeo
     assert.match(starred, /Ctrl\+T unstar/);
     assert.doesNotMatch(await key(RIGHT, /Tier:\s+Gray/), /Ctrl\+T/);
     assert.match(await key(CTRL_T, /Only tested words with no errors/), /Tier:\s+Gray/);
-    assert.match(await key(ESC, /Page 1\/1/), /#1 green-word ★/);
+    assert.match(await key(ESC, /Page 1\/1/), /#1 +│ green-word ★/);
     await key("/view 1", /\/view 1/);
     await key(ENTER, /Tier:\s+Green ★/);
     assert.match(await key(CTRL_T, /Star removed\./), /Next deadline:\s+2026-10-16/);
@@ -46,7 +46,7 @@ test("Ctrl+T stars a word during practice, and only a finished session saves it"
     assert.doesNotMatch(await key(CTRL_T, /Ctrl\+T star/), /★/);
     await key(CTRL_T, /★ Starred\./);
     await key(ENTER, /Final initial-round score: 1\/1/);
-    assert.match(await key(ENTER, /Page 1\/1/), /#1 word ★/);
+    assert.match(await key(ENTER, /Page 1\/1/), /#1 +│ word ★/);
   });
 });
 
@@ -56,7 +56,7 @@ test("the Appearance setting hides stars in the list but not in entry details", 
     const entry = repository.addEntry(workbook.id, "word", "meaning");
     repository.completePracticeSession(workbook.id, [{ entryId: entry.id, answers: [true], starred: true }], "2026-10-01");
   }, async ({ key }) => {
-    assert.match(await key(ENTER, /Page 1\/1/), /#1 word ★/);
+    assert.match(await key(ENTER, /Page 1\/1/), /#1 +│ word ★/);
     await key("/setting", /\/setting/);
     await key(ENTER, /Daily goal/);
     await key(LEFT, /Text-to-speech/);
@@ -68,7 +68,7 @@ test("the Appearance setting hides stars in the list but not in entry details", 
     await key("\x13", /Saved\./);
     await key(ESC, /←\/→ tabs/);
     const list = await key(ESC, /Page 1\/1/);
-    assert.match(list, /#1 word/);
+    assert.match(list, /#1 +│ word/);
     assert.doesNotMatch(list, /★/);
     await key("/view 1", /\/view 1/);
     await key(ENTER, /Tier:\s+Green ★/);

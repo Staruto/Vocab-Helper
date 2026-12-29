@@ -164,12 +164,12 @@ test("goal editor accepts decimal digits or blank and rejects invalid input", ()
 
 test("workbook progress labels retain counts and share goal colors and bars", () => {
   const cases = [
-    { count: 0, goal: 15, label: "Today 0 / 15 words", bar: "□□□□□□□□□□", color: "#777777" },
-    { count: 8, goal: 15, label: "Today 8 / 15 words", bar: "■■■■■□□□□□", color: "#e5c65f" },
-    { count: 15, goal: 15, label: "Today 15 / 15 words", bar: "■■■■■■■■■■", color: "green" },
-    { count: 20, goal: 15, label: "Today 20 / 15 words", bar: "■■■■■■■■■■", color: "green" },
-    { count: 0, goal: null, label: "Today 0 words · No goal", bar: "          ", color: "#777777" },
-    { count: 8, goal: null, label: "Today 8 words · No goal", bar: "          ", color: "green" },
+    { count: 0, goal: 15, label: "Today 0 / 15", bar: "□□□□□□□□□□", color: "#777777" },
+    { count: 8, goal: 15, label: "Today 8 / 15", bar: "■■■■■□□□□□", color: "#e5c65f" },
+    { count: 15, goal: 15, label: "Today 15 / 15", bar: "■■■■■■■■■■", color: "green" },
+    { count: 20, goal: 15, label: "Today 20 / 15", bar: "■■■■■■■■■■", color: "green" },
+    { count: 0, goal: null, label: "Today 0 words", bar: "          ", color: "#777777" },
+    { count: 8, goal: null, label: "Today 8 words", bar: "          ", color: "green" },
   ];
   for (const { count, goal, label, bar, color } of cases) {
     assert.deepEqual(buildWorkbookProgress({ todayPracticeCount: count, dailyGoal: goal }), {

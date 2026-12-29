@@ -30,7 +30,7 @@ export function buildWorkbookProgress(workbook: Pick<WorkbookRow, "todayPractice
   return {
     bar: goal === null ? " ".repeat(10) : "■".repeat(filled) + "□".repeat(10 - filled),
     value: `${count} / ${goal ?? "No goal"}`,
-    label: goal === null ? `Today ${count} words · No goal` : `Today ${count} / ${goal} words`,
+    label: goal === null ? `Today ${count} words` : `Today ${count} / ${goal}`,
     color: count === 0 ? "#777777" : goal !== null && count < goal ? "#e5c65f" : "green",
   };
 }

@@ -45,14 +45,44 @@ test("list navigation and resets use filtered entries and preserve command draft
   assert.equal(state.pageIndex, 0);
 });
 
-test("delete requires yes confirmation", () => {
+test("delete asks first, and selects the next word afterwards", () => {
   let state = update(createInitialState(workbook, [entry(3, "gamma")]), { type: "commandSubmitted", raw: "/delete 3" }).state;
   assert.equal(state.mode.kind, "delete");
-  state = update(state, { type: "deleteConfirmationSubmitted", value: "no" }).state;
+  assert.deepEqual(state.message, { text: "Delete #3 gamma and its test history?", tone: "question" });
+  state = update(state, { type: "modeCancelled" }).state;
   assert.equal(state.mode.kind, "command");
-  state = update(createInitialState(workbook, [entry(3, "gamma")]), { type: "commandSubmitted", raw: "/delete 3" }).state;
-  const transition = update(state, { type: "deleteConfirmationSubmitted", value: "yes" });
-  assert.equal(transition.effects[0]?.type, "deleteEntry");
+  assert.equal(state.message, null);
+  assert.deepEqual(update(state, { type: "deleteConfirmed" }).effects, []);
+  const words = [entry(1, "alpha"), entry(2, "beta"), entry(3, "gamma")];
+  for (const [id, next] of [[2, 3], [3, 2]]) {
+    state = { ...createInitialState(workbook, words), selectedEntryId: id };
+    const transition = send(state, { type: "selectedCommandStarted", buffer: "/delete" }, { type: "commandSubmitted", raw: `/delete ${id}` });
+    const deleted = update(transition, { type: "deleteConfirmed" });
+    assert.equal(deleted.effects[0]?.type, "deleteEntry");
+    assert.equal(deleted.state.selectedEntryId, next);
+    assert.equal(deleted.state.inputFocus, "table");
+  }
+});
+
+test("a command started from a word returns to that word when it is cleared or cancelled", () => {
+  const words = [entry(1, "alpha"), entry(2, "beta"), entry(3, "gamma")];
+  const typing = update({ ...createInitialState(workbook, words), inputFocus: "table", selectedEntryId: 2 }, { type: "selectedCommandStarted", buffer: "/" }).state;
+  assert.equal(typing.inputFocus, "command");
+  assert.equal(typing.commandForSelected, true);
+  for (const state of [
+    update(typing, { type: "commandChanged", buffer: "" }).state,
+    send(typing, { type: "commandSubmitted", raw: "/list" }, { type: "modeCancelled" }),
+  ]) {
+    assert.equal(state.inputFocus, "table");
+    assert.equal(state.selectedEntryId, 2);
+    assert.equal(state.commandForSelected, false);
+    assert.equal(state.commandBuffer, "");
+  }
+  const moved = update(typing, { type: "listFocusMoved", delta: 1 }).state;
+  assert.equal(moved.selectedEntryId, 3);
+  assert.equal(moved.commandForSelected, false);
+  const typed = update(createInitialState(workbook, words), { type: "commandChanged", buffer: "/li" }).state;
+  assert.equal(update(typed, { type: "commandChanged", buffer: "" }).state.inputFocus, "command");
 });
 
 const importFile = (...words: string[]) => parseLabeledTextImport(words.map((word) => `Vocabulary: ${word}`).join("\n\n"), workbook, []);

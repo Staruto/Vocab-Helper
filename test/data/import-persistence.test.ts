@@ -41,8 +41,9 @@ for (const preserve of [true, false]) {
     await controller.dispatch({ type: "importConfirmed" });
     const state = controller.getState();
     assert.equal(state.mode.kind, "command");
-    assert.equal(state.statusLines[0], "Added 1, updated 2, unchanged 1, skipped 1.");
-    assert.match(state.statusLines[1], /opens this file first/);
+    const lines = state.message!.text.split("\n");
+    assert.equal(lines[0], "Added 1, updated 2, unchanged 1, skipped 1.");
+    assert.match(lines[1], /opens this file first/);
     assert.equal(state.entries.length, 4);
     assert.equal(state.workbook.importFilePath, path);
     assert.equal(repository.getWorkbook(workbookId)!.importFilePath, path);
@@ -68,7 +69,7 @@ test("records left out are not written, and cancelling writes nothing", () => wi
   await controller.dispatch({ type: "importPathLoadRequested", path });
   await controller.dispatch({ type: "importRecordToggled" });
   await controller.dispatch({ type: "importConfirmed" });
-  assert.equal(controller.getState().statusLines[0], "Added 1, updated 0, unchanged 0, left out 1.");
+  assert.equal(controller.getState().message?.text, "Added 1, updated 0, unchanged 0, left out 1.");
   assert.deepEqual(repository.getEntry(kept.id), kept);
   assert.equal(repository.getWorkbook(workbookId)!.importFilePath, null);
 }));
@@ -85,6 +86,6 @@ test("a reload compares against current entries, and a failed path save still re
   assert.deepEqual(statuses(), ["unchanged", "new"]);
   await controller.dispatch({ type: "importRememberToggled" });
   await controller.dispatch({ type: "importConfirmed" });
-  assert.deepEqual(controller.getState().statusLines.slice(0, 2), ["Added 1, updated 0, unchanged 1.", "Could not remember the file: Disk full"]);
+  assert.deepEqual(controller.getState().message!.text.split("\n"), ["Added 1, updated 0, unchanged 1.", "Could not remember the file: Disk full"]);
   assert.deepEqual(repository.getEntry(entry.id), entry);
 }));

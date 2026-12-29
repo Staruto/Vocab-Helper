@@ -102,7 +102,7 @@ test("picker cancels safely, wraps, refreshes current order, and handles save fa
       const invalid = update(state, { type: "commandSubmitted", raw });
       assert.deepEqual(invalid.effects, []);
       assert.equal(invalid.state.workbook.listOrder, state.workbook.listOrder);
-      assert.match(invalid.state.statusLines[0], /Usage: \/list/);
+      assert.match(invalid.state.message!.text, /Usage: \/list/);
     }
   } finally { repository.close(); }
 });

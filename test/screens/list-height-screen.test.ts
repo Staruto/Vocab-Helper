@@ -58,36 +58,34 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
   try {
     await frame(/Selected: Height test/);
     let text = assertFits(await key("\r"), 24);
-    assert.match(text, /- Height test/);
-    assert.match(text, /\|Word /);
-    assert.match(text, /#1 word1 /);
-    assert.match(text, /Page 1\/4/);
+    assert.match(text, /^Height test   25 words · oldest first/m);
+    assert.match(text, /│ ID +│ Word /);
+    assert.match(text, /#1 +│ word1 /);
+    assert.match(text, /Page 1\/3/);
     assert.match(text, /Esc menu/);
-    assert.match(text, /Esc for menu\./);
-    assert.doesNotMatch(text, /Esc to exit/);
+    assert.equal(text.match(/Esc/g)?.length, 1);
 
     await key("\x1b[A");
     let rendered = "";
-    for (let index = 0; index < 8; index++) rendered = await key("\x1b[A");
+    for (let index = 0; index < 10; index++) rendered = await key("\x1b[A");
     text = assertFits(rendered, 24);
     const selected = rendered.split("\n").filter((line) => /\x1b\[7m/.test(line) && /#\d+ /.test(line));
     assert.equal(selected.length, 1);
-    assert.match(stripVTControlCharacters(selected[0]), /#1 word1 /);
+    assert.match(stripVTControlCharacters(selected[0]), /#1 +│ word1 /);
 
-    for (let index = 0; index < 9; index++) await key("\x1b[B");
-    text = assertFits(await key("/del", /Delete an entry by id/), 24);
-    assert.match(text, /Esc close/);
+    for (let index = 0; index < 11; index++) await key("\x1b[B");
+    text = assertFits(await key("/del", /Delete the selected word/), 24);
+    assert.match(text, /↑↓ choose · Enter run · Esc clear/);
     text = assertFits(await key("\x1b"), 24);
-    assert.match(text, /- Height test/);
+    assert.match(text, /^Height test   25 words · oldest first/m);
     assert.doesNotMatch(text, /\/del/);
 
     text = assertFits(await key("/delete 13", /> \/delete 13/), 24);
-    assert.match(text, /Enter run \| Esc clear/);
-    assert.match(text, /Enter to run, Esc to clear\./);
-    assert.doesNotMatch(text, /Esc menu|Esc for menu/);
+    assert.match(text, /Enter run · Esc clear/);
+    assert.doesNotMatch(text, /Esc menu/);
     text = assertFits(await key("\x1b"), 24);
-    assert.match(text, /- Height test/);
-    assert.match(text, /Esc for menu\./);
+    assert.match(text, /^Height test   25 words · oldest first/m);
+    assert.match(text, /Esc menu/);
     assert.doesNotMatch(text, /\/delete/);
 
     assertFits(await key("/zzz", /No matching commands/), 24);
@@ -97,18 +95,21 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     rendered = await key("/", /\/list/);
     text = assertFits(rendered, 24);
     assert.match(text, /^> \/ *$/m);
-    assert.doesNotMatch(rendered.split("\n").filter((line) => /#\d+ word/.test(line)).join("\n"), /\x1b\[7m/);
-    assert.match(stripVTControlCharacters(await key("del", /Delete an entry by id/)), /^> \/del *$/m);
+    const held = rendered.split("\n").filter((line) => /\x1b\[7m/.test(line) && /#\d+ /.test(stripVTControlCharacters(line)));
+    assert.equal(held.length, 1); // The word stays selected, and in view, while a command is typed.
+    assert.match(stripVTControlCharacters(held[0]), /#10 +│ word10 /);
+    assert.match(stripVTControlCharacters(await key("del", /Delete the selected word/)), /^> \/del *$/m);
     await key("\x1b");
+    await key("\x1b[B"); await key("\x1b[B"); // Clearing the command went back to the word.
     await key("draft", /> draft/);
     await key("\x1b[A"); await key("\x1b[A");
-    text = assertFits(await key("/del", /Delete an entry by id/), 24); // One chunk replaces the old draft.
+    text = assertFits(await key("/del", /Delete the selected word/), 24); // One chunk replaces the old draft.
     assert.match(text, /^> \/del *$/m);
     await key("\x1b");
 
     assertFits(await key("/list", /Order and refresh/), 24);
     assertFits(await key("\r", /Select a list order/), 24);
-    await key("\x1b", /Cancelled/);
+    await key("\x1b", /Enter details/);
 
     await key("/help", /Show command help/);
     text = assertFits(await key("\r", /Help - Height test/), 24);
@@ -116,16 +117,15 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
       assert.match(text, new RegExp(`/${name} `));
     }
     assert.match(text, /Esc clears a command or search/);
-    await key("\x1b", /Page 1\/4/);
+    await key("\x1b", /Page 1\/3/);
 
-    await key("\x1b[C", /Page 2\/4/); // Selects word16, which must stay on the visible page after resizing.
+    await key("\x1b[C", /Page 2\/3/); // Selects word20, which must stay on the visible page after resizing.
     output = ""; child.send(50);
     text = stripVTControlCharacters(await frame(/Page 1\/2/));
-    assert.match(text, /#16 word16 /);
-    assert.match(text, /#20 word20 /);
+    assert.match(text, /#20 +│ word20 /);
     output = ""; child.send(16);
-    text = stripVTControlCharacters(await frame(/Page 6\/9/));
-    assert.match(text, /#16 word16 /);
+    text = stripVTControlCharacters(await frame(/Page 7\/9/));
+    assert.match(text, /#20 +│ word20 /);
     text = assertFits(await key("/", /\/list/), 16);
     await key("\x1b");
     await key("/help", /Show command help/);
@@ -133,7 +133,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     assert.doesNotMatch(text, /\/exit/);
     for (let index = 0; index < 8; index++) rendered = await key("\x1b[B", /Esc close/); // 20 help lines in 12 rows.
     assert.match(assertFits(rendered, 16), /Esc clears a command or search/);
-    await key("\x1b", /Page 6\/9/);
+    await key("\x1b", /Page 7\/9/);
     await key("\x1b", /Create new workbook/); // The short menu omits its selection summary.
   } finally {
     if (child.exitCode === null && child.signalCode === null) {

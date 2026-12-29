@@ -2,23 +2,22 @@ import { localCalendarDay } from "../domain/calendar.js";
 import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, TagType, WorkbookRow } from "../data/db.js";
 import { cleanImportPath, parseLabeledTextImport, type ImportPreview } from "../domain/import.js";
 import { createEmptyFilePreview, createImportPreview, includedImportRows, updateImportPreview, type ImportPreviewIntent, type ImportPreviewMode, type ImportTextMode } from "./import-preview.js";
-import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, parseListOrder, type ListOrder } from "../domain/list-order.js";
+import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, listOrderSummary, parseListOrder, type ListOrder } from "../domain/list-order.js";
 import { filterEntriesForSearch } from "../domain/search.js";
 import { changeListPage, moveListFocus, restoreListPosition, VOCABULARY_PAGE_SIZE, type VocabularyListFocus } from "./list-navigation.js";
 import { createPracticeSessionState, updatePracticeSession, type PracticeSessionIntent, type PracticeSessionState } from "./practice-session.js";
 
-export type ParameterizedCommand = "edit" | "delete";
-
 export type UiMode =
   | { kind: "command" }
   | { kind: "listOrder"; choice: number; saving?: boolean; error?: string }
-  | { kind: "commandArg"; command: ParameterizedCommand }
-  | { kind: "delete"; entryId: number; label: string }
+  | { kind: "delete"; entryId: number; vocabulary: string }
   | { kind: "help" }
   | { kind: "importPath"; alternate: boolean }
   | { kind: "importLoading"; path: string; alternate: boolean; requestId?: number; previous?: ImportPreviewMode }
   | ImportTextMode
   | ImportPreviewMode;
+
+export type StatusMessage = { text: string; tone: "info" | "question" | "error" };
 
 export type PracticePhase = "loading" | PracticeSessionState["phase"];
 export type PracticeState = Omit<PracticeSessionState, "phase"> & { phase: PracticePhase; requestId: number };
@@ -33,7 +32,10 @@ export type OrchestrationState = {
   selectedEntryId: number | null;
   commandBuffer: string;
   inputFocus: VocabularyListFocus;
-  statusLines: string[];
+  /** The command being typed was started from the selected row, so it can leave out the word's ID. */
+  commandForSelected: boolean;
+  /** The result of the last action. The next key press clears it. */
+  message: StatusMessage | null;
   mode: UiMode;
   importRequestId: number;
   /** Typed or pasted records that have not been imported yet. */
@@ -56,13 +58,16 @@ export type Intent =
   | { type: "listOrderSaved"; workbook: WorkbookRow; entries: EntryRow[] }
   | { type: "listOrderFailed"; error: string }
   | { type: "modeCancelled"; message?: string }
+  | { type: "messageShown"; message: StatusMessage | null }
+  | { type: "selectedCommandStarted"; buffer: string }
+  | { type: "commandChanged"; buffer: string }
   | { type: "inputFocusChanged"; focus: VocabularyListFocus }
   | { type: "listFocusMoved"; delta: -1 | 1 }
   | { type: "commandSubmitted"; raw: string }
   | { type: "searchChanged"; query: string }
   | { type: "pageChanged"; delta: number }
   | { type: "pageSizeChanged"; pageSize: number }
-  | { type: "deleteConfirmationSubmitted"; value: string }
+  | { type: "deleteConfirmed" }
   | { type: "importPathLoadRequested"; path: string; alternate?: boolean }
   | { type: "importReloadRequested" }
   | { type: "importTextOpened" }
@@ -105,12 +110,14 @@ export type Effect =
 
 export type Transition = { state: OrchestrationState; effects: Effect[] };
 
-const status = (message: string, count = 5): string[] => [...message.split("\n").slice(-count), ...Array(Math.max(0, count - message.split("\n").length)).fill("")];
+const info = (text: string): StatusMessage => ({ text, tone: "info" });
+const failure = (text: string): StatusMessage => ({ text, tone: "error" });
 const normalize = (raw: string): string[] => raw.trim().replace(/^\/+/, "").split(/\s+/).filter(Boolean);
-const entryLabel = (entry: EntryRow) => `#${entry.id} ${entry.vocabulary}`;
+/** Ends a command. One that was started from a row goes back to that row. */
+const endCommand = (state: OrchestrationState) => ({ commandBuffer: "", commandForSelected: false, inputFocus: state.commandForSelected ? "table" as const : state.inputFocus });
 
 export function createInitialState(workbook: WorkbookRow, entries: EntryRow[] = [], tagTypes: TagType[] = [], pageSize = VOCABULARY_PAGE_SIZE): OrchestrationState {
-  return { workbook, entries, tagTypes, activeSearchQuery: "", pageIndex: 0, pageSize, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", statusLines: status("Ready."), mode: { kind: "command" }, importRequestId: 0, importDraft: "", practice: { ...createPracticeSessionState(), requestId: 0 } };
+  return { workbook, entries, tagTypes, activeSearchQuery: "", pageIndex: 0, pageSize, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", commandForSelected: false, message: null, mode: { kind: "command" }, importRequestId: 0, importDraft: "", practice: { ...createPracticeSessionState(), requestId: 0 } };
 }
 
 function visibleListEntries(state: OrchestrationState): EntryRow[] {
@@ -163,14 +170,17 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   if (intent.type === "listOrderSaved") {
     const refreshed = { ...state, workbook: intent.workbook, entries: intent.entries };
     const position = restoreListPosition(visibleListEntries(refreshed), { pageIndex: 0, selectedEntryId: null, inputFocus: "command" }, state.pageSize);
-    return { state: { ...refreshed, ...position, mode: { kind: "command" }, commandBuffer: "", statusLines: status(`List order saved: ${LIST_ORDER_OPTIONS.find((option) => option.value === intent.workbook.listOrder)!.label}. Loaded ${intent.entries.length} entries.`) }, effects: [] };
+    return { state: { ...refreshed, ...position, mode: { kind: "command" }, commandBuffer: "", commandForSelected: false, message: info(`List order saved: ${listOrderSummary(intent.workbook.listOrder)}.`) }, effects: [] };
   }
-  if (intent.type === "listOrderFailed") return { state: { ...state, mode: state.mode.kind === "listOrder" ? { ...state.mode, saving: false, error: intent.error } : state.mode, statusLines: status(intent.error) }, effects: [] };
+  if (intent.type === "listOrderFailed") return { state: { ...state, mode: state.mode.kind === "listOrder" ? { ...state.mode, saving: false, error: intent.error } : state.mode, message: failure(intent.error) }, effects: [] };
   if (state.mode.kind === "importPreview" && state.mode.pending === "saving" && intent.type !== "importCommitFailed" && intent.type !== "importCommitted") return { state, effects: [] };
-  if (intent.type === "modeCancelled") return { state: { ...state, importRequestId: state.importRequestId + 1, mode: { kind: "command" }, commandBuffer: "", statusLines: status(intent.message ?? "Cancelled.") }, effects: [] };
-  if (intent.type === "inputFocusChanged") return { state: { ...state, inputFocus: intent.focus }, effects: [] };
+  if (intent.type === "modeCancelled") return { state: { ...state, importRequestId: state.importRequestId + 1, mode: { kind: "command" }, ...endCommand(state), message: intent.message ? info(intent.message) : null }, effects: [] };
+  if (intent.type === "messageShown") return { state: { ...state, message: intent.message }, effects: [] };
+  if (intent.type === "selectedCommandStarted") return { state: { ...state, commandBuffer: intent.buffer, inputFocus: "command", commandForSelected: true }, effects: [] };
+  if (intent.type === "commandChanged") return { state: { ...state, commandBuffer: intent.buffer, ...(intent.buffer || state.mode.kind !== "command" ? {} : endCommand(state)) }, effects: [] };
+  if (intent.type === "inputFocusChanged") return { state: { ...state, inputFocus: intent.focus, commandForSelected: false }, effects: [] };
   if (intent.type === "listFocusMoved") return state.mode.kind === "command"
-    ? { state: { ...state, ...moveListFocus(visibleListEntries(state), state, intent.delta, state.pageSize) }, effects: [] }
+    ? { state: { ...state, commandForSelected: false, ...moveListFocus(visibleListEntries(state), state.commandForSelected ? { ...state, inputFocus: "table" } : state, intent.delta, state.pageSize) }, effects: [] }
     : { state, effects: [] };
   if (intent.type === "practiceCandidatesRequested") {
     const requestId = state.practice.requestId + 1;
@@ -181,47 +191,55 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   }
   if (intent.type === "entriesLoaded") {
     const refreshed = { ...state, entries: intent.entries };
-    return { state: { ...refreshed, ...restoreListPosition(visibleListEntries(refreshed), state, state.pageSize), statusLines: status(intent.message ?? `Loaded ${intent.entries.length} entr${intent.entries.length === 1 ? "y" : "ies"}.`) }, effects: [] };
+    return { state: { ...refreshed, ...restoreListPosition(visibleListEntries(refreshed), state, state.pageSize), message: intent.message ? info(intent.message) : null }, effects: [] };
   }
   if (intent.type === "searchChanged") {
-    const searched = { ...state, commandBuffer: "", activeSearchQuery: intent.query.trim() };
-    return { state: { ...searched, ...restoreListPosition(visibleListEntries(searched), { ...state, pageIndex: 0, selectedEntryId: null }, state.pageSize), statusLines: status(intent.query.trim() ? "Search updated." : "Search cleared.") }, effects: [] };
+    const searched = { ...state, commandForSelected: false, activeSearchQuery: intent.query.trim() };
+    return { state: { ...searched, ...restoreListPosition(visibleListEntries(searched), { ...state, pageIndex: 0, selectedEntryId: null }, state.pageSize), message: null }, effects: [] };
   }
   if (intent.type === "pageChanged") return { state: { ...state, ...changeListPage(visibleListEntries(state), state, intent.delta, state.pageSize) }, effects: [] };
   if (intent.type === "commandSubmitted") {
     const [command, ...args] = normalize(intent.raw); const lower = command?.toLowerCase();
     if (lower === "list") {
       const order = parseListOrder(args);
-      if (args.length > 0 && !order) return { state: { ...state, statusLines: status(LIST_ORDER_USAGE) }, effects: [] };
+      if (args.length > 0 && !order) return { state: { ...state, message: failure(LIST_ORDER_USAGE) }, effects: [] };
       const choice = LIST_ORDER_OPTIONS.findIndex((option) => option.value === (order ?? state.workbook.listOrder));
       const selection = { ...state, commandBuffer: "", inputFocus: "command" as const, mode: { kind: "listOrder" as const, choice } };
       return order ? update(selection, { type: "listOrderConfirmed" }) : { state: selection, effects: [] };
     }
-    if (lower === "help") return { state: { ...state, mode: { kind: "help" }, commandBuffer: "" }, effects: [] };
+    if (lower === "help") return { state: { ...state, mode: { kind: "help" } }, effects: [] };
     if (lower === "search") return update(state, { type: "searchChanged", query: args.join(" " ) });
     if (lower === "import") {
       const saved = state.workbook.importFilePath;
       return update(state, args[0]?.toLowerCase() === "paste" || state.workbook.importDefaults.source === "paste" || !saved ? { type: "importTextOpened" } : { type: "importPathLoadRequested", path: saved, alternate: false });
     }
-    if (lower === "edit") return { state: { ...state, mode: { kind: "commandArg", command: "edit" }, commandBuffer: "/edit ", statusLines: status("Enter id for /edit.") }, effects: [] };
     if (lower === "delete") {
-      const id = Number(args[0]);
-      if (!args[0] || !Number.isInteger(id)) return { state: { ...state, mode: { kind: "commandArg", command: "delete" }, commandBuffer: "/delete ", statusLines: status("Enter id for /delete.") }, effects: [] };
-      const entry = state.entries.find((item) => item.id === id);
-      if (!entry) return { state: { ...state, statusLines: status(`Entry #${id} was not found.`) }, effects: [] };
-      return { state: { ...state, mode: { kind: "delete", entryId: id, label: entryLabel(entry) }, commandBuffer: "", statusLines: status(`Type yes to delete ${entryLabel(entry)}.`) }, effects: [] };
+      const entry = state.entries.find((item) => item.id === Number(args[0]));
+      if (!entry) return { state: { ...state, message: failure(`Entry #${args[0] ?? ""} was not found.`) }, effects: [] };
+      return { state: { ...state, mode: { kind: "delete", entryId: entry.id, vocabulary: entry.vocabulary }, commandBuffer: "", message: { text: `Delete #${entry.id} ${entry.vocabulary} and its test history?`, tone: "question" } }, effects: [] };
     }
-    return { state: { ...state, statusLines: status(command ? `Unknown command: ${command}` : "") }, effects: [] };
+    return { state: { ...state, message: command ? failure(`Unknown command: /${command}`) : null }, effects: [] };
   }
-  if (intent.type === "deleteConfirmationSubmitted") { if (state.mode.kind !== "delete") return { state, effects: [] }; if (intent.value.trim().toLowerCase() !== "yes") return { state: { ...state, mode: { kind: "command" }, commandBuffer: "", statusLines: status("Delete cancelled.") }, effects: [] }; return { state: { ...state, mode: { kind: "command" }, commandBuffer: "", statusLines: status("Deleting entry...") }, effects: [{ type: "deleteEntry", entryId: state.mode.entryId }, { type: "loadEntries", workbookId: state.workbook.id }] }; }
+  if (intent.type === "deleteConfirmed") {
+    if (state.mode.kind !== "delete") return { state, effects: [] };
+    const { entryId, vocabulary } = state.mode;
+    const visible = visibleListEntries(state);
+    const index = visible.findIndex((entry) => entry.id === entryId);
+    // Deleting the selected word selects the one after it, or the one before it at the end of the list.
+    const selectedEntryId = entryId === state.selectedEntryId ? (visible[index + 1] ?? visible[index - 1])?.id ?? null : state.selectedEntryId;
+    return {
+      state: { ...state, selectedEntryId, mode: { kind: "command" }, ...endCommand(state), message: null },
+      effects: [{ type: "deleteEntry", entryId }, { type: "loadEntries", workbookId: state.workbook.id, message: `${vocabulary} deleted.` }],
+    };
+  }
   if (intent.type === "importPathLoadRequested") {
     const path = cleanImportPath(intent.path);
     const preview = state.mode.kind === "importPreview" ? state.mode : null;
-    if (!path) return { state: { ...state, mode: preview ? { ...preview, error: "A file path is required." } : state.mode, statusLines: status("A file path is required.") }, effects: [] };
+    if (!path) return { state: { ...state, mode: preview ? { ...preview, error: "A file path is required." } : state.mode, message: failure("A file path is required.") }, effects: [] };
     const requestId = state.importRequestId + 1;
     // An open preview stays on screen while a file loads, and survives a failed load.
     const mode: UiMode = preview ? { ...preview, pending: "loading", error: undefined } : { kind: "importLoading", path, alternate: Boolean(intent.alternate), requestId, previous: state.mode.kind === "importText" ? state.mode.previous : undefined };
-    return { state: { ...state, importRequestId: requestId, mode, statusLines: status("Reading and validating import file...") }, effects: [{ type: "loadImportPreview", workbookId: state.workbook.id, path, requestId }] };
+    return { state: { ...state, importRequestId: requestId, mode, message: info("Reading and validating import file...") }, effects: [{ type: "loadImportPreview", workbookId: state.workbook.id, path, requestId }] };
   }
   if (intent.type === "importTextOpened") {
     if (state.mode.kind === "importPreview" && state.mode.pending) return { state, effects: [] };
@@ -243,22 +261,22 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     if (state.mode.kind !== "importText") return { state, effects: [] };
     const preview = parseLabeledTextImport(state.importDraft, state.workbook, state.tagTypes);
     if (!preview.records.length) return { state: { ...state, mode: { ...state.mode, error: "Type or paste at least one record first." } }, effects: [] };
-    return { state: { ...state, mode: createImportPreview({ path: "", pasted: true, preview, existing: state.entries }, state, state.mode.previous), statusLines: status("Import preview ready.") }, effects: [] };
+    return { state: { ...state, mode: createImportPreview({ path: "", pasted: true, preview, existing: state.entries }, state, state.mode.previous), message: null }, effects: [] };
   }
   if (intent.type === "importReloadRequested") return state.mode.kind === "importPreview" && !state.mode.pasted && state.mode.path && !state.mode.pending ? update(state, { type: "importPathLoadRequested", path: state.mode.path }) : { state, effects: [] };
   if (intent.type === "importPreviewLoaded") {
     if (intent.requestId !== state.importRequestId) return { state, effects: [] };
     const { path, preview, existing } = intent;
-    return { state: { ...state, mode: createImportPreview({ path, preview, existing }, state, state.mode.kind === "importPreview" ? state.mode : state.mode.kind === "importLoading" ? state.mode.previous : undefined), statusLines: status("Import preview ready.") }, effects: [] };
+    return { state: { ...state, mode: createImportPreview({ path, preview, existing }, state, state.mode.kind === "importPreview" ? state.mode : state.mode.kind === "importLoading" ? state.mode.previous : undefined), message: null }, effects: [] };
   }
   if (intent.type === "importLoadFailed") {
     if (intent.requestId !== state.importRequestId) return { state, effects: [] };
     const message = `Could not load '${intent.path}': ${intent.error}`;
-    if (state.mode.kind === "importPreview") return { state: { ...state, mode: { ...state.mode, pending: undefined, error: message }, statusLines: status(message) }, effects: [] };
-    return { state: { ...state, mode: { kind: "importPath", alternate: true }, commandBuffer: intent.path, statusLines: status(message), importError: intent.error }, effects: [] };
+    if (state.mode.kind === "importPreview") return { state: { ...state, mode: { ...state.mode, pending: undefined, error: message }, message: failure(message) }, effects: [] };
+    return { state: { ...state, mode: { kind: "importPath", alternate: true }, commandBuffer: intent.path, message: failure(message), importError: intent.error }, effects: [] };
   }
   if (intent.type === "importCommitFailed") return state.mode.kind === "importPreview"
-    ? { state: { ...state, mode: { ...state.mode, pending: undefined, error: intent.error }, statusLines: status(intent.error) }, effects: [] } : { state, effects: [] };
+    ? { state: { ...state, mode: { ...state.mode, pending: undefined, error: intent.error }, message: failure(intent.error) }, effects: [] } : { state, effects: [] };
   if (intent.type === "importConfirmed") {
     const mode = state.mode;
     if (mode.kind !== "importPreview" || mode.pending) return { state, effects: [] };
@@ -267,12 +285,12 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     const included = includedImportRows(mode);
     if (!included.length) return fail("There is nothing to import.");
     return {
-      state: { ...state, mode: { ...mode, pending: "saving", error: undefined }, statusLines: status("Importing entries...") },
+      state: { ...state, mode: { ...mode, pending: "saving", error: undefined }, message: null },
       effects: [{ type: "commitImport", workbookId: state.workbook.id, path: mode.path, entries: included.map((row) => row.record.entry!), options: { preserveTestData: mode.preserveTestData }, remember: mode.remember }],
     };
   }
   if (intent.type === "importCommitted") return {
-    state: { ...state, workbook: { ...state.workbook, importFilePath: intent.importFilePath }, mode: { kind: "command" }, commandBuffer: "", statusLines: status(intent.message),
+    state: { ...state, workbook: { ...state.workbook, importFilePath: intent.importFilePath }, mode: { kind: "command" }, ...endCommand(state), message: info(intent.message),
       importDraft: state.mode.kind === "importPreview" && state.mode.pasted ? "" : state.importDraft },
     effects: [{ type: "loadEntries", workbookId: state.workbook.id, message: intent.message }],
   };

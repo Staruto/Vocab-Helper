@@ -5,20 +5,19 @@ type CommandSpec = {
   hint: string;
 };
 
-export type ParameterizedCommand = "edit" | "delete";
 export const COMMAND_SUGGESTION_ROWS = 6;
 const COMMANDS: CommandSpec[] = [
   { name: "list", hint: "Order and refresh entries" },
-  { name: "search", hint: "Search visible vocabulary properties" },
+  { name: "search", hint: "Search words, meanings, and tags" },
   { name: "add", hint: "Add a new entry" },
   { name: "import", hint: "Import from a file or pasted text; add a path or paste" },
-  { name: "edit", hint: "Open entry details in edit mode" },
-  { name: "delete", hint: "Delete an entry by id" },
+  { name: "edit", hint: "Edit the selected word, or one by ID" },
+  { name: "delete", hint: "Delete the selected word, or one by ID" },
   { name: "menu", hint: "Return to the workbook menu" },
   { name: "help", hint: "Show command help" },
   { name: "setting", hint: "Configure workbook fields" },
   { name: "tag", hint: "Manage workbook tags" },
-  { name: "view", hint: "View entry details and status" },
+  { name: "view", hint: "View the selected word, or one by ID" },
   { name: "profile", hint: "Show practice calendar and streaks" },
   { name: "test", hint: "Practice vocabulary (15 questions)" },
   { name: "exit", hint: "Exit the app" },
@@ -36,9 +35,9 @@ export function buildHelpLines(): string[] {
   return [
     "Commands:",
     ...COMMANDS.map((command) => `  ${`/${command.name}`.padEnd(10)}${command.hint}`),
-    "/edit <id> opens detail editing; Ctrl+E edits while viewing.",
-    "↑/↓ navigates rows, search, and command; Enter opens the selected entry.",
-    "On a selected row, / starts a command, Ctrl+T toggles ★, and Ctrl+R toggles △.",
+    "/edit, /view, and /delete use the selected word, or take an ID.",
+    "↑/↓ navigates rows, search, and command; Enter opens the selected word.",
+    "On a selected word, / starts a command, Ctrl+T toggles ★, and Ctrl+R toggles △.",
     "←/→ changes pages.",
     "Esc clears a command or search, cancels a form, or opens the menu.",
   ];

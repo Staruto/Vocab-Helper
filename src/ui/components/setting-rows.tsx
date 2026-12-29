@@ -43,10 +43,10 @@ export function SettingEditRow({ before = "", value, onChange, inputWidth, after
 /** A key hint, optionally with a shorter form for narrow terminals. */
 export type KeyHint = string | readonly [full: string, short: string];
 
-function packHints(hints: string[], width: number): string[] {
+function packHints(hints: string[], width: number, separator: string): string[] {
   const lines: string[] = [];
   for (const hint of hints) {
-    const joined = lines.length ? `${lines[lines.length - 1]} | ${hint}` : hint;
+    const joined = lines.length ? `${lines[lines.length - 1]}${separator}${hint}` : hint;
     if (lines.length && displayWidth(joined) <= width) lines[lines.length - 1] = joined;
     else lines.push(hint);
   }
@@ -54,13 +54,13 @@ function packHints(hints: string[], width: number): string[] {
 }
 
 /** Shortens hints from the left until they fit, then gives up the first one, which is always plain navigation. */
-export function hintLines(hints: readonly KeyHint[], width: number, maxRows = 1): string[] {
+export function hintLines(hints: readonly KeyHint[], width: number, maxRows = 1, separator = " | "): string[] {
   const wording = (shortened: number) => hints.map((hint, index) => typeof hint === "string" ? hint : hint[index < shortened ? 1 : 0]);
   for (let shortened = 0; shortened <= hints.length; shortened++) {
-    const lines = packHints(wording(shortened), width);
+    const lines = packHints(wording(shortened), width, separator);
     if (lines.length <= maxRows) return lines;
   }
-  return packHints(wording(hints.length).slice(1), width).slice(0, maxRows);
+  return packHints(wording(hints.length).slice(1), width, separator).slice(0, maxRows);
 }
 
 export function SettingFooter({ hints, width, rows = 1 }: { hints: readonly KeyHint[]; width: number; rows?: number }): JSX.Element {

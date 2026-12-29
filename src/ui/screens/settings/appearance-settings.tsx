@@ -25,7 +25,7 @@ export function AppearanceSettings({ panel, draft, saved, onChange }: { panel: S
     },
     {
       kind: "toggle", label: "Workbook homepage progress", value: draft.homepageProgress, changed: draft.homepageProgress !== saved.homepageProgress,
-      detail: "Show today's count and progress bar above the search bar.",
+      detail: "Show today's count and progress bar beside the workbook name.",
       onChange: (homepageProgress) => onChange({ ...draft, homepageProgress }),
     },
   ]} />;
