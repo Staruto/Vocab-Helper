@@ -145,9 +145,9 @@ test("promoting a meaning keeps list columns and search paired with their values
     assert.match(rendered, /Japanese/);
     assert.match(rendered, /│ neko-jp +│/);
     assert.doesNotMatch(rendered, /│ cat +│/);
-    await command("/search neko-jp", /1 of 1 word matches/);
+    await command("/search neko-jp", /1 of 1 matches/);
     await key("\x1b", /Page 1\/1/);
-    await command("/search cat", /0 of 1 word match “cat”/);
+    await command("/search cat", /0 of 1 match “cat”/);
     await key("\x1b", /Page 1\/1/);
     await command("/setting", /General +Attributes +Tags/);
     await key("\x1b[C", /Fields that every word/);
@@ -162,7 +162,7 @@ test("promoting a meaning keeps list columns and search paired with their values
     assert.match(rendered, /English/);
     assert.match(rendered, /│ cat +│/);
     assert.doesNotMatch(rendered, /│ neko-jp +│/);
-    await command("/search cat", /1 of 1 word matches/);
+    await command("/search cat", /1 of 1 matches/);
     await key("\x1b", /Page 1\/1/);
     await command("/test 1", /Japanese: neko-jp/);
     assert.equal(stderr, "");

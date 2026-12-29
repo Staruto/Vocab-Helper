@@ -74,12 +74,12 @@ test("inverse row selection opens details and restores the search, the command d
     await frame(/Selected: Selection keyboard test/);
     assertSelection(await key("\r"), null);
     await key(up, /Esc leave search/);
-    let rendered = await key("mat", /25 of 26 words match “mat”/); // Results follow the typing.
+    let rendered = await key("mat", /25 of 26 match “mat”/); // Results follow the typing.
     assertSelection(rendered, null);
     assert.match(rendered, /48;2;180;160;255m/); // Matching letters are highlighted.
-    await key("chh", /0 of 26 words match “matchh”/);
+    await key("chh", /0 of 26 match “matchh”/);
     assert.match(stripVTControlCharacters(await key("h", /matchhh/)), /No word matches “matchhh”\./);
-    await key("\x7f"); await key("\x7f", /25 of 26 words match “match”/);
+    await key("\x7f"); await key("\x7f", /25 of 26 match “match”/);
     await key(left); // A nonempty input owns caret movement, rather than paging.
     await key(right);
     await key(down, /Esc clear search/);
@@ -105,7 +105,7 @@ test("inverse row selection opens details and restores the search, the command d
     await key("\x1b", /Ctrl\+E edit/);
     rendered = await key("\x1b", /Page 2\/2/);
     assertSelection(rendered, 24); // Detail navigation preserves the original list selection.
-    assert.match(stripVTControlCharacters(rendered), /25 of 26 words match “match”/);
+    assert.match(stripVTControlCharacters(rendered), /25 of 26 match “match”/);
     assert.match(stripVTControlCharacters(rendered), /⌕ match /);
     assert.match(stripVTControlCharacters(rendered), /> draft/);
     assert.doesNotMatch(stripVTControlCharacters(rendered), /ignored|unrelated/);

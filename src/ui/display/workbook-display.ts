@@ -28,9 +28,9 @@ export function buildWorkbookProgress(workbook: Pick<WorkbookRow, "todayPractice
   const { todayPracticeCount: count, dailyGoal: goal } = workbook;
   const filled = goal === null ? 0 : Math.floor(Math.min(count / goal, 1) * 10);
   return {
-    bar: goal === null ? " ".repeat(10) : "■".repeat(filled) + "□".repeat(10 - filled),
+    bar: goal === null ? " ".repeat(10) : "━".repeat(filled) + "─".repeat(10 - filled),
     value: `${count} / ${goal ?? "No goal"}`,
-    label: goal === null ? `Today ${count} words` : `Today ${count} / ${goal}`,
+    label: goal === null ? `Today ${count} words` : `Today ${count}/${goal}`,
     color: count === 0 ? "#777777" : goal !== null && count < goal ? "#e5c65f" : "green",
   };
 }

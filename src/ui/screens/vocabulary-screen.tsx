@@ -13,11 +13,12 @@ import { backend, orchestrationCapabilities } from "../services.js";
 import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, normalizeCommand, buildHelpLines } from "../commands.js";
 import { buildTableLayout, clampPageIndex, getPageCount, VocabularyTableBorder, VocabularyTableHeader, VocabularyTableRow } from "../components/vocabulary-table.js";
 import { wrapDetailText } from "../components/entry-details.js";
+import { ProgressText } from "../components/progress-text.js";
 import { hintLines, type KeyHint } from "../components/setting-rows.js";
 import { markHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { ImportScreen } from "./import-screen.js";
 import { ImportTextScreen } from "./import-text-screen.js";
-import { AUXILIARY_TEXT_COLOR, DANGER_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { centerLine, displayWidth, padLine, rightLine, truncate } from "../text-layout.js";
 
 type VocabularyScreenProps = {
@@ -36,6 +37,8 @@ type VocabularyScreenProps = {
 };
 
 const SEARCH_BOX_WIDTH = 48;
+const MIN_SEARCH_BOX_WIDTH = 28;
+const SEARCH_PLACEHOLDERS = ["Search words, meanings, tags", "Search words"];
 const MAX_MESSAGE_ROWS = 4;
 const MESSAGE_COLORS = { info: undefined, question: YELLOW_TIER_COLOR, error: DANGER_COLOR };
 
@@ -53,15 +56,13 @@ function buildKeyHints({ mode, inputFocus, paletteActive, hasCommandText, search
   return [...(selectedEntry ? ["Enter details", ...markHints(selectedEntry)] : ["↑ search box"]), "/ commands", searching ? "Esc clear search" : "Esc menu"];
 }
 
-/** The workbook, what the list shows, and today's progress, dropping the least important parts on narrow terminals. */
-function ScreenHeader({ workbook, detail, showProgress, width }: { workbook: WorkbookRow; detail: string; showProgress: boolean; width: number }): JSX.Element {
+/** The workbook, always in the center like every other title, and today's progress. Narrow terminals drop the bar first, then the count. */
+function ScreenHeader({ workbook, showProgress, width }: { workbook: WorkbookRow; showProgress: boolean; width: number }): JSX.Element {
   const { bar, label, color } = buildWorkbookProgress(workbook);
-  const name = truncate(workbook.name, width);
-  const right = showProgress ? [...(bar.trim() ? [`${label}  ${bar}`] : []), label, ""] : [""];
-  const used = displayWidth(name) + 3 + displayWidth(detail);
-  const progress = right.find((text) => used + (text ? 3 : 0) + displayWidth(text) <= width);
-  const middle = progress === undefined ? "" : `   ${detail}`;
-  return <Text><Text color="cyan" bold>{name}</Text><Text color={AUXILIARY_TEXT_COLOR}>{middle}</Text><Text color={color}>{rightLine(progress ?? "", width - displayWidth(name + middle))}</Text></Text>;
+  const title = centerLine(workbook.name, width).trimEnd();
+  const space = width - displayWidth(title);
+  const progress = showProgress ? [...(bar.trim() ? [`${label} ${bar}`] : []), label].find((text) => displayWidth(text) + 2 <= space) ?? "" : "";
+  return <Text><Text color="cyan" bold>{title}</Text>{" ".repeat(space - displayWidth(progress))}<ProgressText text={progress} color={color} /></Text>;
 }
 
 export function VocabularyScreen({ workbook, initialListContext, importDraft, onBackToMenu, onQuit, onOpenSettings, onOpenTags, onOpenProfile, onAddEntry, onViewEntry, onStartPractice }: VocabularyScreenProps): JSX.Element {
@@ -434,10 +435,18 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   // Blank rows keep the inputs in place while a search or the last page shows fewer words.
   const blankRows = Math.max(0, Math.min(layout.tableRows, entries.length) - (noMatches ? 1 : shownEntries.length));
   const wordCount = `${entries.length} ${entries.length === 1 ? "word" : "words"}`;
-  const headerDetail = activeSearchQuery ? `${visibleEntries.length} of ${wordCount} ${visibleEntries.length === 1 ? "matches" : "match"} “${activeSearchQuery}”` : `${wordCount} · ${listOrderSummary(orchestration.workbook.listOrder)}`;
-  const searchBoxWidth = Math.min(SEARCH_BOX_WIDTH, Math.max(12, width - displayWidth(pageText) - 2));
+  const listSummary = `${wordCount} · ${listOrderSummary(orchestration.workbook.listOrder)}`;
+  const matchCount = `${visibleEntries.length} of ${entries.length} ${visibleEntries.length === 1 ? "matches" : "match"}`;
+  // Sized for the whole list, so the box keeps its width while results and pages change.
+  const lastPage = getPageCount(entries.length, pageSize);
+  const listInfoWidth = displayWidth(`${listSummary} · ← Page ${lastPage}/${lastPage} →`);
+  const searchBoxWidth = Math.min(SEARCH_BOX_WIDTH, Math.max(MIN_SEARCH_BOX_WIDTH, width - listInfoWidth - 2), Math.max(12, width - displayWidth(pageText) - 2));
+  const detailWidth = width - searchBoxWidth - displayWidth(` · ${pageText}`) - 2;
+  const listDetail = (activeSearchQuery ? [`${matchCount} “${activeSearchQuery}”`, matchCount] : [listSummary, wordCount]).find((text) => displayWidth(text) <= detailWidth);
+  const pageInfo = listDetail ? ` · ${pageText}` : pageText;
   const searchFocused = mode.kind === "command" && inputFocus === "search";
   const searchInputWidth = searchBoxWidth - 4;
+  const searchPlaceholder = SEARCH_PLACEHOLDERS.find((text) => displayWidth(text) + 2 <= searchInputWidth) ?? "";
   const promptColor = mode.kind !== "command" || inputFocus === "command" ? SELECTED_TEXT_COLOR : TABLE_LINE_COLOR;
   const keyHints = hintLines(buildKeyHints({
     mode, inputFocus, paletteActive: commandPaletteActive, hasCommandText, searchDraft, searching: Boolean(activeSearchQuery), hasResults: visibleEntries.length > 0,
@@ -459,7 +468,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
 
   return (
     <Box flexDirection="column">
-      <ScreenHeader workbook={workbook} detail={headerDetail} showProgress={workbookProgressEnabled} width={width} />
+      <ScreenHeader workbook={workbook} showProgress={workbookProgressEnabled} width={width} />
       <VocabularyTableBorder layout={tableLayout} position="top" />
       <VocabularyTableHeader layout={tableLayout} />
       <VocabularyTableBorder layout={tableLayout} position="middle" />
@@ -470,9 +479,10 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       {Array.from({ length: blankRows }, (_, index) => <Text key={`blank-${index}`}>{padLine("", width)}</Text>)}
       <Box width={width} alignItems="center">
         <Box width={searchBoxWidth} borderStyle="single" borderColor={searchFocused ? SELECTED_TEXT_COLOR : TABLE_LINE_COLOR} paddingX={1}>
-          <CaretInputLine prefix="⌕ " placeholder="Search words, meanings, tags" value={searchDraft} onChange={changeSearch} width={searchInputWidth} color="white" focus={searchFocused} inputKey="workbook-search" />
+          <CaretInputLine prefix="⌕ " placeholder={searchPlaceholder} value={searchDraft} onChange={changeSearch} width={searchInputWidth} color="white" focus={searchFocused} inputKey="workbook-search" />
         </Box>
-        <Text color={AUXILIARY_TEXT_COLOR}>{rightLine(pageText, width - searchBoxWidth)}</Text>
+        <Text color={activeSearchQuery ? ACCENT_COLOR : AUXILIARY_TEXT_COLOR}>{rightLine(listDetail ?? "", width - searchBoxWidth - displayWidth(pageInfo))}</Text>
+        <Text color={AUXILIARY_TEXT_COLOR}>{pageInfo}</Text>
       </Box>
       {layout.messageReplacesHints ? null : messageRows.length ? messageRows : <Text>{padLine("", width)}</Text>}
       <Text color={promptColor}>{"─".repeat(width)}</Text>
