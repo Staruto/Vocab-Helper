@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Text, useStdin } from "ink";
+import { AUXILIARY_TEXT_COLOR } from "../theme.js";
 
 export type TextEditState = {
   value: string;
@@ -154,6 +155,8 @@ type CaretInputLineProps = {
   value: string;
   onChange: (value: string) => void;
   prefix?: string;
+  /** Dim text shown while the value is empty. The caret sits on its first letter, so focusing moves nothing. */
+  placeholder?: string;
   width: number;
   color?: string;
   backgroundColor?: string;
@@ -164,7 +167,7 @@ type CaretInputLineProps = {
   inputKey?: string;
 };
 
-export function CaretInputLine({ value, onChange, prefix = "", width, color, backgroundColor, prefixColor, caretColor = backgroundColor === "white" ? "black" : "white", focus = true, inputKey = "default" }: CaretInputLineProps): JSX.Element {
+export function CaretInputLine({ value, onChange, prefix = "", placeholder = "", width, color, backgroundColor, prefixColor, caretColor = backgroundColor === "white" ? "black" : "white", focus = true, inputKey = "default" }: CaretInputLineProps): JSX.Element {
   const { internal_eventEmitter: inputEvents } = useStdin();
   const [cursor, setCursor] = useState(() => splitGraphemes(value).length);
   const lastEmittedValue = useRef(value);
@@ -206,6 +209,8 @@ export function CaretInputLine({ value, onChange, prefix = "", width, color, bac
     return () => { inputEvents.removeListener("input", handleInput); };
   }, [focus, inputEvents, onChange]);
 
-  const segments = buildInputSegments(prefix, value, cursor, width);
-  return <Text color={color} backgroundColor={backgroundColor}><Text color={prefixColor}>{segments.prefix}</Text>{segments.before}{focus ? <Text color={backgroundColor === "white" ? "white" : "black"} backgroundColor={caretColor}>{segments.cursorCell}</Text> : segments.cursorCell}{segments.after}{segments.padding}</Text>;
+  const showPlaceholder = !value && placeholder !== "";
+  const segments = showPlaceholder ? buildInputSegments(prefix, placeholder, 0, width) : buildInputSegments(prefix, value, cursor, width);
+  const caretCell = focus ? <Text color={backgroundColor === "white" ? "white" : "black"} backgroundColor={caretColor}>{segments.cursorCell}</Text> : segments.cursorCell;
+  return <Text color={color} backgroundColor={backgroundColor}><Text color={prefixColor}>{segments.prefix}</Text><Text color={showPlaceholder ? AUXILIARY_TEXT_COLOR : undefined}>{segments.before}{caretCell}{segments.after}</Text>{segments.padding}</Text>;
 }

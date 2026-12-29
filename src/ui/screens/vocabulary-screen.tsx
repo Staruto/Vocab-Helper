@@ -438,7 +438,6 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const searchBoxWidth = Math.min(SEARCH_BOX_WIDTH, Math.max(12, width - displayWidth(pageText) - 2));
   const searchFocused = mode.kind === "command" && inputFocus === "search";
   const searchInputWidth = searchBoxWidth - 4;
-  const placeholderStart = searchFocused ? 3 : 2; // The icon, and the caret.
   const promptColor = mode.kind !== "command" || inputFocus === "command" ? SELECTED_TEXT_COLOR : TABLE_LINE_COLOR;
   const keyHints = hintLines(buildKeyHints({
     mode, inputFocus, paletteActive: commandPaletteActive, hasCommandText, searchDraft, searching: Boolean(activeSearchQuery), hasResults: visibleEntries.length > 0,
@@ -471,8 +470,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       {Array.from({ length: blankRows }, (_, index) => <Text key={`blank-${index}`}>{padLine("", width)}</Text>)}
       <Box width={width} alignItems="center">
         <Box width={searchBoxWidth} borderStyle="single" borderColor={searchFocused ? SELECTED_TEXT_COLOR : TABLE_LINE_COLOR} paddingX={1}>
-          <CaretInputLine prefix="⌕ " value={searchDraft} onChange={changeSearch} width={searchDraft ? searchInputWidth : placeholderStart} color="white" focus={searchFocused} inputKey="workbook-search" />
-          {searchDraft ? null : <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Search words, meanings, tags", searchInputWidth - placeholderStart)}</Text>}
+          <CaretInputLine prefix="⌕ " placeholder="Search words, meanings, tags" value={searchDraft} onChange={changeSearch} width={searchInputWidth} color="white" focus={searchFocused} inputKey="workbook-search" />
         </Box>
         <Text color={AUXILIARY_TEXT_COLOR}>{rightLine(pageText, width - searchBoxWidth)}</Text>
       </Box>

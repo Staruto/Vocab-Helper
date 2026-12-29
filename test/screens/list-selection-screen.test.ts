@@ -155,7 +155,7 @@ test("/edit, /view, and /delete act on the selected word, or ask for one", { tim
     assert.doesNotMatch(await key("9", /> \/edit 9/), /Choose a word/); // The next key clears a message.
     await key(ENTER, /Entry #9 was not found\./);
     await key(ESC, /↑ search box/);
-    await key(UP, /Esc leave search/);
+    assert.match(await key(UP, /Esc leave search/), /⌕ Search words/); // The caret covers the first letter and moves nothing.
     await key(ESC, /↑ search box/); // Esc in an empty search box stays in the workbook.
     await key(UP, /Esc leave search/);
     await key(UP, /Enter details/);
