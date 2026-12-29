@@ -53,7 +53,7 @@ Run `npm run check` to build, type-check, and run all tests.
 
 ## Vocabulary list ordering
 
-Workbooks open with command input focused. Up moves from command input to search, then to the last vocabulary row on the current page. Up/Down navigates rows in screen order; Down after the last row returns to search and then command input. Navigation stops at the top and bottom, and empty lists skip row selection. The selected row uses inverse highlighting, in white or in the word's tier color (`/setting` → **Appearance** → **Tier-colored selection**); Enter opens its details, and `/` jumps to command input and starts a new command, replacing any unfinished one. Left/Right changes pages while preserving the selected row's position where possible. In a nonempty text input, Left/Right moves the caret instead.
+Workbooks open with command input focused. Up moves from command input to search, then to the last vocabulary row on the current page. Up/Down navigates rows in screen order; Down after the last row returns to search and then command input. Navigation stops at the top and bottom, and empty lists skip row selection. The selected row uses inverse highlighting, in white or in the word's tier color (`/setting` → **Appearance** → **Tier-colored selection**); Enter opens its details, and `/` jumps to command input and starts a new command, replacing any unfinished one. Ctrl+T stars the selected word and Ctrl+R marks it to review soon (see [Starred words](#starred-words) and [Review soon](#review-soon)); the hints below the command input show which of them apply. Left/Right changes pages while preserving the selected row's position where possible. In a nonempty text input, Left/Right moves the caret instead.
 
 Pages hold up to 20 entries and shrink to fit shorter terminals, so the title, column headers, and selected row stay visible down to 14 rows. Resizing keeps the selected entry on the visible page. Command suggestions and the list-order picker may temporarily cover part of the page. Below 24 rows, the daily progress rows are hidden.
 
@@ -178,7 +178,7 @@ Last tested is the local calendar day of completion. The next deadline is that d
 
 Star the words you are almost certain to get right. A starred word waits 60 days instead of 15, and shows `★` after the word in the list and after its tier in the details, in a lighter green than other green words. To hide the `★` in the list, turn off `/setting` → **Appearance** → **Stars in the list**; the lighter green and the star in the details stay. Only green words (tested, with Error Count 0) can be starred.
 
-- In entry details, Ctrl+T adds or removes the star. The next deadline is counted again from Last tested, so removing a star can make the word due at once.
+- On the selected row of the vocabulary list, or in entry details, Ctrl+T adds or removes the star. The next deadline is counted again from Last tested, so removing a star can make the word due at once.
 - During practice, Ctrl+T works after a correct first answer, on the question or in its details, if that answer leaves the word with Error Count 0. The star is saved with the session's results, so cancelling the session discards it.
 
 Any wrong answer in a completed session removes the star. It does not return on its own when Error Count reaches 0 again, but you can add it back. An answer you undo with Tab or Backspace does not count. Resetting test data also removes the star; edits and imports that preserve test data keep it.
@@ -187,7 +187,7 @@ Any wrong answer in a completed session removes the star. It does not return on 
 
 Mark a word when you got it right by luck, or notice in the list that you no longer remember it. The mark sets its next deadline to 2 days later, so the test does not just check short-term memory. A marked word keeps its tier color and shows `△` after the word in the list and after its tier in the details. To hide the `△` in the list, turn off `/setting` → **Appearance** → **Review marks in the list**; the details still show it. Any tested word without a star can be marked; new words already come early.
 
-- In entry details, Ctrl+R adds or removes the mark. Removing it restores the normal deadline, counted from Last tested. Starring a marked word replaces the mark.
+- On the selected row of the vocabulary list, or in entry details, Ctrl+R adds or removes the mark. Removing it restores the normal deadline, counted from Last tested. Starring a marked word replaces the mark.
 - During practice, Ctrl+R works after a correct first answer, on the question or in its details. The mark is saved with the session's results, so cancelling the session discards it.
 
 From its deadline on, a marked word comes before all others in `/test`, including new entries. If more marked words are ready than the session holds, the oldest marks go first. Until then it is picked only when everything else has been used, even if it was already due.
