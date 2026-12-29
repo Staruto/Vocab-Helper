@@ -23,7 +23,7 @@ test("Ctrl+R marks a tested word in entry details and removes the mark", { timeo
     assert.match(marked, /Ctrl\+R unmark/);
     assert.doesNotMatch(await key(RIGHT, /Tier:\s+Gray/), /Ctrl\+R/);
     await key(CTRL_R, /Only tested words can be marked/);
-    assert.match(await key(ESC, /Page 1\/1/), /#1 tested-word △/);
+    assert.match(await key(ESC, /Page 1\/1/), /#1 +│ tested-word △/);
     await key("/view 1", /\/view 1/);
     await key(ENTER, /Tier:\s+Green △/);
     assert.match(await key(CTRL_R, /Mark removed\./), /Next deadline:\s+2026-10-16/);
@@ -51,7 +51,7 @@ test("Ctrl+R marks a word during practice, and only a finished session saves it"
     assert.doesNotMatch(await key(CTRL_R, /Ctrl\+R review soon/), /△/);
     await key(CTRL_R, /△ Marked\./);
     await key(ENTER, /Final initial-round score: 1\/1/);
-    assert.match(await key(ENTER, /Page 1\/1/), /#1 word △/);
+    assert.match(await key(ENTER, /Page 1\/1/), /#1 +│ word △/);
   });
 });
 
@@ -64,7 +64,7 @@ test("the Appearance setting hides review marks in the list but not stars or ent
       { entryId: marked.id, answers: [true], reviewSoon: true }, { entryId: starred.id, answers: [true], starred: true },
     ], "2026-10-01");
   }, async ({ key }) => {
-    assert.match(await key(ENTER, /Page 1\/1/), /#1 marked △/);
+    assert.match(await key(ENTER, /Page 1\/1/), /#1 +│ marked △/);
     await key("/setting", /\/setting/);
     await key(ENTER, /Daily goal/);
     await key(LEFT, /Text-to-speech/);
@@ -78,7 +78,7 @@ test("the Appearance setting hides review marks in the list but not stars or ent
     await key(ESC, /←\/→ tabs/);
     const list = await key(ESC, /Page 1\/1/);
     assert.doesNotMatch(list, /△/);
-    assert.match(list, /#2 starred ★/);
+    assert.match(list, /#2 +│ starred ★/);
     await key("/view 1", /\/view 1/);
     await key(ENTER, /Tier:\s+Green △/);
   });

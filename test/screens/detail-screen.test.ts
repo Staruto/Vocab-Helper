@@ -88,7 +88,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await frame(/Selected: Detail keyboard test/);
     await key("\r", /Page 1\/1/);
     await key("/edit", /\/edit/);
-    await key("\r", /Enter id for \/edit/);
+    await key("\r", /or type its ID here/);
     await key(String(entry.id), /\/edit 1/);
     let rendered = await key("\r", /↑↓ rows/);
     assert.match(stripVTControlCharacters(rendered), /\nVocabulary\s*\n>\s+Word:/);

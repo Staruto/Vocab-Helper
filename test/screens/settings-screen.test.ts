@@ -431,7 +431,7 @@ test("an inactive preset shows no list column until it is activated", { timeout:
 test("tier-colored selection highlights each row in its own color once saved", { timeout: 30_000 }, async () => {
   const a = await app(80);
   const bar = (rendered: string) => {
-    const row = rendered.split("\n").find((line) => line.includes("\x1b[7m") && /^\|#\d+ /.test(plain(line)));
+    const row = rendered.split("\n").find((line) => line.includes("\x1b[7m") && /^│ #\d+ /.test(plain(line)));
     assert.ok(row, `No selected row: ${plain(rendered)}`);
     return row;
   };
@@ -455,7 +455,7 @@ test("tier-colored selection highlights each row in its own color once saved", {
     assert.match(plain(yellow), /mixed/);
     assert.match(yellow, /38;2;229;198;95m/); assert.match(yellow, /48;2;12;12;12m/);
     const gray = bar(await a.press(up));
-    assert.match(plain(gray), /atom.*\[Tag 00\]/);
+    assert.match(plain(gray), /atom.* Tag 00 │/);
     assert.match(gray, /38;2;119;119;119m/); assert.doesNotMatch(gray, /38;2;95;215;215m/);
     a.read((r) => r.setTierColorsEnabled(false)); // Without tier colors the text is white, so the bar is too.
     await a.restart();

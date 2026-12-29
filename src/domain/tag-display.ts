@@ -11,12 +11,12 @@ export function visibleAssignedTagGroups(entry: Pick<EntryRow, "tags">, tagTypes
   });
 }
 
-export function fitTagBadges(tagNames: string[], maxWidth: number, measure: (text: string) => number): string[] {
+export function fitTagBadges(tagNames: string[], maxWidth: number, measure: (text: string) => number, format = (name: string) => `[${name}]`, gap = 1): string[] {
   const badges: string[] = [];
   let used = 0;
   for (const name of tagNames) {
-    const badge = `[${name}]`;
-    const nextWidth = measure(badge) + (badges.length ? 1 : 0);
+    const badge = format(name);
+    const nextWidth = measure(badge) + (badges.length ? gap : 0);
     if (used + nextWidth > maxWidth) continue;
     badges.push(badge);
     used += nextWidth;

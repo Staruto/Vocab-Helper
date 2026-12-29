@@ -8,8 +8,9 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { VocabularyRepository } from "../../src/data/db.js";
+import { ENTER, ESC, UP, withTui } from "../support/tui.js";
 
-test("inverse row selection opens details and restores filtered browsing and input drafts", { timeout: 30_000 }, async () => {
+test("inverse row selection opens details and restores the search, the command draft, and the selected word", { timeout: 30_000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-selection-screen-"));
   const path = join(directory, "vocab.db");
   const repository = new VocabularyRepository(path);
@@ -56,30 +57,41 @@ test("inverse row selection opens details and restores filtered browsing and inp
     await key(raw); return key("\r", expected);
   }
   function assertSelection(rendered: string, id: number | null): void {
-    const rows = rendered.split("\n").filter((line) => /^\|#\d+ /.test(stripVTControlCharacters(line)));
+    const rows = rendered.split("\n").filter((line) => /^│ #\d+ /.test(stripVTControlCharacters(line)));
     const selected = rows.filter((line) => /\x1b\[7m/.test(line));
     assert.equal(selected.length, id === null ? 0 : 1, `Unexpected selection: ${stripVTControlCharacters(rendered)}`);
     if (id === null) return;
-    assert.match(stripVTControlCharacters(selected[0]), new RegExp(`^\\|#${id} match${id}\\s`));
-    assert.match(stripVTControlCharacters(selected[0]), /\[noun\].*\|.*\|$/);
-    assert.doesNotMatch(selected[0], /38;2;(119;119;119|95;215;215)m/);
+    assert.match(stripVTControlCharacters(selected[0]), new RegExp(`^│ #${id} +│ match${id}\\s`));
+    assert.match(stripVTControlCharacters(selected[0]), / noun +│.*│$/);
+    assert.doesNotMatch(selected[0], /38;2;(119;119;119|138;138;138|90;90;90)m/);
     const unselected = rows.find((line) => !/\x1b\[7m/.test(line));
     assert.ok(unselected);
     assert.match(unselected, /38;2;119;119;119m/);
-    assert.match(unselected, /38;2;95;215;215m/);
+    assert.match(unselected, /38;2;138;138;138m/);
   }
   const up = "\x1b[A"; const down = "\x1b[B"; const left = "\x1b[D"; const right = "\x1b[C";
   try {
     await frame(/Selected: Selection keyboard test/);
     assertSelection(await key("\r"), null);
-    await command("/search match", /25 matches/);
-    await key("draft");
-    assertSelection(await key(up), null);
-    await key("!"); // Leave an unapplied search draft while retaining the active filter.
+    await key(up, /Esc leave search/);
+    let rendered = await key("mat", /25 of 26 words match “mat”/); // Results follow the typing.
+    assertSelection(rendered, null);
+    assert.match(rendered, /48;2;180;160;255m/); // Matching letters are highlighted.
+    await key("chh", /0 of 26 words match “matchh”/);
+    assert.match(stripVTControlCharacters(await key("h", /matchhh/)), /No word matches “matchhh”\./);
+    await key("\x7f"); await key("\x7f", /25 of 26 words match “match”/);
     await key(left); // A nonempty input owns caret movement, rather than paging.
-    let rendered = await key(up);
+    await key(right);
+    await key(down, /Esc clear search/);
+    await key("draft", /> draft/);
+    await key(up, /Enter first result/);
+    assertSelection(await key("\r", /Enter details/), 1); // Enter goes to the first result.
+    assertSelection(await key(down), 2);
+    await key(up);
+    for (let index = 0; index < 20; index++) await key(down);
+    rendered = await key(up, /Enter details/);
     assertSelection(rendered, 20);
-    assert.match(stripVTControlCharacters(rendered), /Search: match!/);
+    assert.match(stripVTControlCharacters(rendered), /⌕ match /);
     assert.match(stripVTControlCharacters(rendered), /> draft/);
     child.stdin.write("ignored"); await delay(80); // Row focus must not edit either draft.
     rendered = await key(right, /Page 2\/2/);
@@ -93,14 +105,14 @@ test("inverse row selection opens details and restores filtered browsing and inp
     await key("\x1b", /Ctrl\+E edit/);
     rendered = await key("\x1b", /Page 2\/2/);
     assertSelection(rendered, 24); // Detail navigation preserves the original list selection.
-    assert.match(stripVTControlCharacters(rendered), /25 matches/);
-    assert.match(stripVTControlCharacters(rendered), /Search: match!/);
+    assert.match(stripVTControlCharacters(rendered), /25 of 26 words match “match”/);
+    assert.match(stripVTControlCharacters(rendered), /⌕ match /);
     assert.match(stripVTControlCharacters(rendered), /> draft/);
     assert.doesNotMatch(stripVTControlCharacters(rendered), /ignored|unrelated/);
     assertSelection(await key(down), 25);
     rendered = await key(down);
     assertSelection(rendered, null);
-    const searchLine = rendered.split("\n").find((line) => stripVTControlCharacters(line).includes("Search:"))!;
+    const searchLine = rendered.split("\n").find((line) => stripVTControlCharacters(line).includes("⌕"))!;
     assert.match(searchLine, /\x1b\[47m/);
     await key(down);
     rendered = await key("!");
@@ -109,7 +121,7 @@ test("inverse row selection opens details and restores filtered browsing and inp
     await command("/view 1", /Ctrl\+E edit/);
     rendered = await key("\x1b", /Page 2\/2/);
     assertSelection(rendered, null);
-    assert.match(stripVTControlCharacters(rendered), /Search: match!/);
+    assert.match(stripVTControlCharacters(rendered), /⌕ match /);
     await command("/edit 1", /↑↓ rows/);
     await key("\x1b", /Ctrl\+E edit/);
     await key("\x1b", /Page 2\/2/);
@@ -121,7 +133,7 @@ test("inverse row selection opens details and restores filtered browsing and inp
     assertSelection(await key(up), 20);
     for (let index = 0; index < 19; index++) rendered = await key(up);
     assertSelection(rendered, 1);
-    await key("\x1b"); // Clear search, then leave and reopen to verify a fresh command focus.
+    await key("\x1b", /26 words · oldest first/); // Clear search, then leave and reopen to verify a fresh command focus.
     await key("\x1b", /Selected: Selection keyboard test/);
     assertSelection(await key("\r"), null);
   } finally {
@@ -130,4 +142,40 @@ test("inverse row selection opens details and restores filtered browsing and inp
     }
     unlinkSync(path); rmdirSync(directory);
   }
+});
+
+test("/edit, /view, and /delete act on the selected word, or ask for one", { timeout: 30_000 }, async () => {
+  await withTui(30, (repository) => {
+    const workbook = repository.createWorkbook("Commands");
+    for (const word of ["alpha", "beta", "gamma"]) repository.addEntry(workbook.id, word, "meaning");
+  }, async ({ key }) => {
+    await key(ENTER, /3 words · oldest first/);
+    await key("/edit", /> \/edit/);
+    assert.match(await key(ENTER, /Choose a word in the list first, or type its ID here\./), /> \/edit /);
+    assert.doesNotMatch(await key("9", /> \/edit 9/), /Choose a word/); // The next key clears a message.
+    await key(ENTER, /Entry #9 was not found\./);
+    await key(ESC, /↑ search box/);
+    await key(UP, /Esc leave search/);
+    await key(ESC, /↑ search box/); // Esc in an empty search box stays in the workbook.
+    await key(UP, /Esc leave search/);
+    await key(UP, /Enter details/);
+    await key(UP, /Enter details/);
+    await key("/view", /> \/view/);
+    await key(ENTER, /Vocabulary:\s+beta/);
+    await key(ESC, /Enter details/);
+    await key("/edit", /> \/edit/);
+    await key(ENTER, /Enter edit tags/);
+    await key(ESC, /Ctrl\+E edit/);
+    await key(ESC, /Enter details/);
+    await key("/delete", /> \/delete/);
+    assert.match(await key(ENTER, /Delete #2 beta and its test history\?/), /Y delete · Esc keep/);
+    const kept = await key(ESC, /Enter details/);
+    assert.match(kept, /│ beta/);
+    assert.doesNotMatch(kept, /Delete #2/);
+    await key("/delete", /> \/delete/);
+    await key(ENTER, /Y delete/);
+    assert.doesNotMatch(await key("y", /beta deleted\./), /│ beta/);
+    await key("/view", /> \/view/);
+    await key(ENTER, /Vocabulary:\s+gamma/); // The word after the deleted one is selected.
+  });
 });

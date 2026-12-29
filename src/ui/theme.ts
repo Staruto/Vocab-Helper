@@ -2,6 +2,7 @@ import { EntryRow } from "../data/db.js";
 
 export const AUXILIARY_TEXT_COLOR = "#8a8a8a"; // light gray
 export const GRAY_TIER_COLOR = "#777777"; // medium gray
+export const TABLE_LINE_COLOR = "#5a5a5a";
 export const SELECTED_TEXT_COLOR = "#c5a8ff";
 export const ACCENT_COLOR = "#b4a0ff"; // focus bars, rules, and add rows
 export const FOCUS_BAR_TEXT_COLOR = "#0c0c0c"; // text on a colored bar

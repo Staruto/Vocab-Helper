@@ -9,6 +9,14 @@ export function calendarDay(value: string): string {
   return Number.isNaN(date.getTime()) ? value.slice(0, 10) : localCalendarDay(date);
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A calendar day in words, with the year only when it is not the current one. */
+export function shortDay(day: string, today = localCalendarDay()): string {
+  const [year, month, date] = day.split("-");
+  return `${MONTHS[Number(month) - 1]} ${Number(date)}${year === today.slice(0, 4) ? "" : `, ${year}`}`;
+}
+
 export function addCalendarDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
