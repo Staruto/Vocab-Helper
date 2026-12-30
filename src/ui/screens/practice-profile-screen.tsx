@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { WorkbookRow } from "../../data/db.js";
 import { localCalendarDay } from "../../domain/calendar.js";
+import { HintBar } from "../components/hint-bar.js";
 import { PracticeCalendar } from "../components/practice-calendar.js";
 import { buildPracticeProfile } from "../display/profile-display.js";
 import { backend } from "../services.js";
@@ -40,6 +41,6 @@ export function PracticeProfileScreen({ workbook, onCancel, onQuit }: { workbook
     {blank}
     {notes.map((note, index) => <Text key={note} wrap={compact ? "truncate" : "wrap"} color={index === 2 ? AUXILIARY_TEXT_COLOR : undefined}>{note}</Text>)}
     {blank}
-    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine("Esc return", width)}</Text>
+    <HintBar hints={["Esc back"]} width={width} />
   </Box>;
 }

@@ -36,13 +36,13 @@ test("Ctrl+T stars a word during practice, and only a finished session saves it"
       await key("/test 1", /\/test 1/);
       await key(ENTER, /Question 1\/1/);
       await key("word", /Answer:.*word/);
-      assert.match(await key(ENTER, /Correct!/), /Ctrl\+T star \| Ctrl\+R soon \| Tab view details/);
+      assert.match(await key(ENTER, /Correct!/), /Ctrl\+T star · Ctrl\+R soon · Tab view details/);
       assert.match(await key(CTRL_T, /Correct! ★ Starred\. Next test in 60 days/), /Ctrl\+T unstar/);
     };
     await answerAndStar();
     assert.doesNotMatch(await key(ESC, /Page 1\/1/), /★/);
     await answerAndStar();
-    assert.match(await key("\t", /Enter \/ Esc back/), /★ Starred\./);
+    assert.match(await key("\t", /Enter\/Esc back/), /★ Starred\./);
     assert.doesNotMatch(await key(CTRL_T, /Ctrl\+T star/), /★/);
     await key(CTRL_T, /★ Starred\./);
     await key(ENTER, /Final initial-round score: 1\/1/);
@@ -66,7 +66,7 @@ test("the Appearance setting hides stars in the list but not in entry details", 
     await key(DOWN, /> Stars in the list +‹ On ›/);
     await key(" ", /> Stars in the list \* +‹ Off ›/);
     await key("\x13", /Saved\./);
-    await key(ESC, /←\/→ tabs/);
+    await key(ESC, /←→ tabs/);
     const list = await key(ESC, /Page 1\/1/);
     assert.match(list, /#1 +│ word/);
     assert.doesNotMatch(list, /★/);

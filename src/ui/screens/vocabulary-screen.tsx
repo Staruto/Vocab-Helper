@@ -14,8 +14,8 @@ import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, normal
 import { buildTableLayout, clampPageIndex, getPageCount, VocabularyTableBorder, VocabularyTableHeader, VocabularyTableRow } from "../components/vocabulary-table.js";
 import { wrapDetailText } from "../components/entry-details.js";
 import { ProgressText } from "../components/progress-text.js";
-import { hintLines, type KeyHint } from "../components/setting-rows.js";
-import { markHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
+import { HintBar, type KeyHint } from "../components/hint-bar.js";
+import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { ImportScreen } from "./import-screen.js";
 import { ImportTextScreen } from "./import-text-screen.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
@@ -53,7 +53,7 @@ function buildKeyHints({ mode, inputFocus, paletteActive, hasCommandText, search
   if (paletteActive) return ["↑↓ choose", "Enter run", "Esc clear"];
   if (hasCommandText) return ["Enter run", "Esc clear"];
   if (inputFocus === "search") return [...(searchDraft && hasResults ? ["Enter first result"] : []), ...(hasResults ? ["↑ list"] : []), "↓ commands", searchDraft ? "Esc clear search" : "Esc leave search"];
-  return [...(selectedEntry ? ["Enter details", ...markHints(selectedEntry)] : ["↑ search box"]), "/ commands", searching ? "Esc clear search" : "Esc menu"];
+  return [...(selectedEntry ? ["Enter details", ...entryMarkHints(selectedEntry)] : ["↑ search box"]), "/ commands", searching ? "Esc clear search" : "Esc menu"];
 }
 
 /** The workbook, always in the center like every other title, and today's progress. Narrow terminals drop the bar first, then the count. */
@@ -448,10 +448,10 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const searchInputWidth = searchBoxWidth - 4;
   const searchPlaceholder = SEARCH_PLACEHOLDERS.find((text) => displayWidth(text) + 2 <= searchInputWidth) ?? "";
   const promptColor = mode.kind !== "command" || inputFocus === "command" ? SELECTED_TEXT_COLOR : TABLE_LINE_COLOR;
-  const keyHints = hintLines(buildKeyHints({
+  const keyHints = buildKeyHints({
     mode, inputFocus, paletteActive: commandPaletteActive, hasCommandText, searchDraft, searching: Boolean(activeSearchQuery), hasResults: visibleEntries.length > 0,
     selectedEntry: inputFocus === "table" ? visibleEntries.find((entry) => entry.id === selectedEntryId) : undefined,
-  }), width, 1, " · ")[0] ?? "";
+  });
   const messageRows = messageLines.map((line, index) => <Text key={`message-${index}`} color={message ? MESSAGE_COLORS[message.tone] : undefined}>{padLine(line, width)}</Text>);
 
   if (mode.kind === "help") {
@@ -459,7 +459,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       <Text color="cyan" bold>{centerLine(`Help - ${workbook.name}`, width)}</Text>
       <Text>{padLine("", width)}</Text>
       {helpLines.slice(safeHelpOffset, safeHelpOffset + helpRows).map((line) => <Text key={line}>{padLine(line, width)}</Text>)}
-      <Text color={AUXILIARY_TEXT_COLOR}>{rightLine(maxHelpOffset > 0 ? "↑↓ scroll | Esc close" : "Esc close", width)}</Text>
+      <HintBar hints={maxHelpOffset > 0 ? ["↑↓ scroll", "Esc close"] : ["Esc close"]} width={width} />
     </Box>;
   }
 
@@ -510,7 +510,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
           );
         })
         : null}
-      {layout.messageReplacesHints && messageRows.length ? messageRows : <Text color={AUXILIARY_TEXT_COLOR}>{padLine(keyHints, width)}</Text>}
+      {layout.messageReplacesHints && messageRows.length ? messageRows : <HintBar hints={keyHints} width={width} />}
     </Box>
   );
 }

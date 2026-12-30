@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import truncate from "cli-truncate";
 import displayWidth from "string-width";
+import { HintBar, type KeyHint } from "../../components/hint-bar.js";
 import { CaretInputLine } from "../../components/text-input.js";
 import { createTtsVoicePreview } from "../../../tts/tts-catalog.js";
 import {
@@ -269,13 +270,13 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
       {picker.kind === "loading" ? <Text>Loading voices…</Text> : null}
       {picker.kind === "error" ? <Text color="red" wrap="truncate-end">{picker.message}</Text> : null}
       {picker.kind === "character" || picker.kind === "style" ? <VoiceChoices picker={picker} pageSize={pageSize} /> : null}
-      <Text color={auxiliary} wrap="truncate-end">{picker.kind === "loading" ? "Esc back" : picker.kind === "error" ? "Enter retry | Esc back" : "↑↓ choose | Enter select | Esc back"}</Text>
+      <HintBar hints={[...(picker.kind === "loading" ? [] : picker.kind === "error" ? ["Enter retry"] : [["↑↓ choose", "↑↓"] as const, "Enter select"]), "Esc back"]} width={width} />
     </Box>;
   }
   if (confirmDiscard) return <Box width={width} flexDirection="column">
     <Text color="cyan" bold>{title}</Text>
     <Text>Discard engine changes?</Text>
-    <Text color={auxiliary}>Enter discard | Esc continue</Text>
+    <HintBar hints={["Enter discard", ["Esc continue editing", "Esc continue"]]} width={width} />
   </Box>;
 
   const compactRows = height < MIN_FULL_HEIGHT;
@@ -289,20 +290,19 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
   const statusLine = statusStyle
     ? `${statusStyle.icon} ${statusStyle.label}${status.detail && status.state !== "configured" ? ` · ${status.detail}` : ""}`
     : "—";
-  const editHint = focused === "speed" ? "←/→ adjust" : focused === "voicevox-voice" ? "Enter voices"
+  const editHint = focused === "speed" ? "←→ adjust" : focused === "voicevox-voice" ? "Enter voices"
     : focused === "test" ? testBlock ? undefined : "Enter play" : "Enter edit";
-  const compactFooter = width < 76;
-  const footer = buffer !== undefined ? "Enter stage | Ctrl+U clear | Esc cancel" : [
-    compactFooter ? "↑↓" : "↑↓ field", editHint, focused === "test" ? undefined : compactFooter ? "Ctrl+R" : "Ctrl+R reset",
-    dirty ? compactFooter ? "Esc save" : "Esc save & back" : "Esc back", dirty && !compactFooter ? "Ctrl+D discard" : undefined,
-  ].filter(Boolean).join(" | ");
+  const hints: KeyHint[] = buffer !== undefined ? ["Enter keep", ["Ctrl+U clear", "Ctrl+U"], "Esc cancel"] : [
+    ["↑↓ choose", "↑↓"], ...(editHint ? [editHint] : []), ...(focused === "test" ? [] : [["Ctrl+R reset", "Ctrl+R"] as const]),
+    ...(dirty ? ["Ctrl+D discard", ["Esc save & back", "Esc save"] as const] : ["Esc back"]),
+  ];
   return <Box width={width} flexDirection="column">
     <Text color="cyan" bold wrap="truncate-end">{heading}
       {compactHeading ? null : <>{" ".repeat(Math.max(1, width - displayWidth(heading) - displayWidth(badge)))}{badgeText}</>}
     </Text>
     {compactHeading ? badgeText : null}
     {dirty ? <Text color={auxiliary} wrap="truncate-end">
-      {compactFooter ? "Esc save & check | Ctrl+D discard" : "Settings changed. They will be checked when you leave."}
+      Settings changed. They will be checked when you leave.
     </Text> : null}
     {blank}
     {compactRows ? null : <Text bold>Status</Text>}
@@ -329,7 +329,7 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
     {engine === "azure" ? renderRow("azure-voice") : <>{renderRow("voicevox-voice")}{renderRow("speed")}</>}
     {renderRow("test")}
     <Text wrap="truncate-end">{message || " "}</Text>
-    <Text color={auxiliary} wrap="truncate-end">{footer}</Text>
+    <HintBar hints={hints} width={width} />
   </Box>;
 }
 

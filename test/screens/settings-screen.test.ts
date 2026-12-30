@@ -10,7 +10,6 @@ import { stripVTControlCharacters as plain } from "node:util";
 import displayWidth from "string-width";
 import { VocabularyRepository } from "../../src/data/db.js";
 import { createPresetAttributes } from "../../src/domain/attributes.js";
-import { hintLines } from "../../src/ui/components/setting-rows.js";
 import { settingsTabWindow } from "../../src/ui/screens/settings/settings-navigation.js";
 import type { TtsEngineStatusStore } from "../../src/tts/tts-status.js";
 
@@ -26,14 +25,6 @@ test("settings row shows all sections whenever their labels fit", () => {
   }
 });
 
-test("key hints shorten from the left and keep the last ones", () => {
-  const hints = [["↑↓ select", "↑↓"], ["Enter rename", "Enter"], "A add", ["Esc back to tabs", "Esc"]] as const;
-  assert.deepEqual(hintLines(hints, 60), ["↑↓ select | Enter rename | A add | Esc back to tabs"]);
-  assert.deepEqual(hintLines(hints, 45), ["↑↓ | Enter rename | A add | Esc back to tabs"]);
-  assert.deepEqual(hintLines(hints, 25), ["↑↓ | Enter | A add | Esc"]);
-  assert.deepEqual(hintLines(hints, 20), ["Enter | A add | Esc"]);
-  assert.deepEqual(hintLines(hints, 30, 2), ["↑↓ select | Enter rename", "A add | Esc back to tabs"]);
-});
 type EngineOption = ReturnType<TtsEngineStatusStore["getOptions"]>[number];
 type TestEngine = Pick<EngineOption, "id" | "label" | "modelName" | "hosting"> & { state: EngineOption["status"]["state"] };
 
@@ -209,7 +200,7 @@ async function app(width: number, ttsOptions?: readonly TestEngine[], invalidOnS
   }
   /** Esc returns to the tabs first, then leaves Settings. */
   async function leave(expected: RegExp): Promise<string> {
-    if (!/←\/→ tabs/.test(plain(rendered))) await press(esc, /←\/→ tabs/);
+    if (!/←→ tabs/.test(plain(rendered))) await press(esc, /←→ tabs/);
     return press(esc, expected);
   }
   async function open(): Promise<string> {
@@ -268,7 +259,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     rendered = await a.press(down);
     assert.match(plain(rendered), /> \+ Add optional attribute/); // no vertical wrapping
     await a.press(up, /> +Note/); await a.press(up, /> \+ Add meaning/); await a.press(up, /> +Meaning/); await a.press(up, /> +Word/);
-    rendered = await a.press(up, /←\/→ tabs/);
+    rendered = await a.press(up, /←→ tabs/);
     selectedTab(rendered, "Attributes*", true);
     rendered = await a.press(right, /Organize tags/);
     assert.match(plain(rendered), /^ {4}Topic +● shown +20 tags/m);
@@ -283,11 +274,11 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     assert.match(plain(rendered), /> +\+ Add tag type/);
     for (let i = 19; i >= 0; i--) await a.press(up, new RegExp(`> +Tag ${String(i).padStart(2, "0")}`));
     await a.press(up, /> +Topic/);
-    rendered = await a.press(up, /←\/→ tabs/);
+    rendered = await a.press(up, /←→ tabs/);
     selectedTab(rendered, "Tags*", true);
     await a.press(left, /Fields that every word/);
     assert.match(plain(await a.press(down, /> +Word/)), /Meaning +○ hidden/);
-    await a.press(up, /←\/→ tabs/); await a.press(left, /Daily goal/);
+    await a.press(up, /←→ tabs/); await a.press(left, /Daily goal/);
     await a.press(down, /> Daily goal/); await a.press("\r", /Enter keep edit/); await a.press("0", /Daily goal +0/);
     rendered = await a.press("\r", /positive whole number/); // Rejected while still editing.
     assert.match(plain(rendered), /Enter keep edit/);
@@ -295,10 +286,10 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     selectedTab(await a.press(left), "General", false); // Text cursor navigation keeps focus and section.
     await a.press("\r", /Daily goal \* +23 words per day/);
     assert.equal(a.read((r) => r.getWorkbook(a.workbook.id)?.dailyGoal), null);
-    await a.press(up, /←\/→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
+    await a.press(up, /←→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
     await a.press(down, /> Tier colors/); await a.press(" ", /> Tier colors \* +‹ Off ›/);
     assert.equal(a.read((r) => r.getTierColorsEnabled()), true); // Appearance is staged like every other section.
-    await a.press(up, /←\/→ tabs/); await a.press(left, /Default import file/);
+    await a.press(up, /←→ tabs/); await a.press(left, /Default import file/);
     await a.press(down, /> Source/); await a.press(" ", /> Source \* +‹ Paste ›/); await a.press(down); await a.press("\r", /Enter keep edit/); await a.press("missing-settings-file.txt"); await a.press("\r", /import file \* missing-settings-file/);
     await a.leave(/Unsaved settings changes/);
     await a.press("\r", /Could not|ENOENT|Cannot|Unable/);
@@ -306,9 +297,9 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     assert.equal(a.read((r) => r.getWorkbook(a.workbook.id)?.meaningAttributes[0].visible), true); // Nothing was written.
     await a.press("\r", /Enter keep edit/); await a.press("\x15"); await a.press(a.file); await a.press("\r", /Enter edit/);
     await a.press(down, /> Test data/); await a.press(" ", /> Test data \* +‹ Reset ›/); await a.press(up); await a.press(up, /> Source/);
-    await a.press(up, /←\/→ tabs/); await a.press(right, /Tier colors/); await a.press(right, /Text-to-speech/);
+    await a.press(up, /←→ tabs/); await a.press(right, /Tier colors/); await a.press(right, /Text-to-speech/);
     await a.press(down, /> Text-to-speech/); await a.press(left, /‹ Disabled ›/);
-    await a.press(up, /←\/→ tabs/); await a.press(right, /Daily goal/);
+    await a.press(up, /←→ tabs/); await a.press(right, /Daily goal/);
     assert.match(plain(await a.press(down)), /Daily goal \* +23/);
     await a.leave(/Unsaved settings changes/);
     await a.press(down); await a.press(down); await a.press("\r", /Daily goal \* +23/); // continue
@@ -336,7 +327,7 @@ test("Ctrl+S saves every changed section in place", { timeout: 30_000 }, async (
     await a.press(down, /> Daily goal/); await a.press("\r", /Enter keep edit/); await a.press("8", /Daily goal +8/);
     await a.press("\x13", /Press Enter to keep this edit/);
     await a.press("\r", /8 words per day/);
-    await a.press(up, /←\/→ tabs/); await a.press(right, /Fields that every word/);
+    await a.press(up, /←→ tabs/); await a.press(right, /Fields that every word/);
     await a.press(down, /> +Word/); const meanings = await a.press(down, /> +Meaning/);
     assert.match(plain(meanings), /Meanings {2}1 of 5/);
     const adding = plain(await a.press("a", /New meaning: type a name/));
@@ -364,7 +355,7 @@ test("Ctrl+S saves every changed section in place", { timeout: 30_000 }, async (
     await a.press(down, /> +Meaning/); await a.press(down, /> \+ Add meaning/); await a.press(down, /> +Note/);
     let confirming = await a.press("d", /Delete Note\? Its text will be removed from 1 word when you save\./);
     assert.match(settingsRow(confirming, "> Note"), /\x1b\[38;2;255;138;128m/);
-    assert.match(plain(confirming), /^ {2}Y delete \| Esc cancel/m);
+    assert.match(plain(confirming), /^ {2}Y delete · Esc cancel/m);
     confirming = await a.press(esc, /Note: your own field/);
     assert.match(settingsRow(confirming, "> Note"), /\x1b\[38;2;180;160;255m/);
     await a.press("d", /Delete Note\?/);
@@ -421,7 +412,7 @@ test("an inactive preset shows no list column until it is activated", { timeout:
     await a.frame(/> Example Sentence 1 +○ hidden/);
     const inactive = plain(await a.press("i", /Example Sentence 1: inactive\. Its text is kept, and comes back when you activate it\./));
     assert.match(inactive, /> Example Sentence 1 +- +inactive/);
-    assert.match(inactive, /↑↓ select \| I activate \|/);
+    assert.match(inactive, /↑↓ choose · I activate ·/);
     await a.press(" ", /Press I to activate this attribute/);
     await a.press("i", /> Example Sentence 1 +○ hidden/);
     await a.leave(/Page 1\/1/); // Reverting leaves nothing to save.
@@ -471,7 +462,7 @@ test("narrow settings retain the selected tab and discard every draft", { timeou
     selectedTab(rendered, "General", true);
     selectedTab(await a.press(down, /> Daily goal/), "General", false);
     await a.press("\r", /Enter keep/); await a.press("8", /Daily goal +8/); await a.press("\r", /8 words per day/);
-    await a.press(up, /←\/→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
+    await a.press(up, /←→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
     await a.press(down, /> Tier colors/); await a.press(" ", /> Tier colors \* +‹ Off ›/);
     await a.press(down, /> Tier-colored selection +‹ Off ›[^]*Has no effect while Tier colors is\s+off/);
     await a.press(down, /> Stars in the list +‹ On ›/);
@@ -520,7 +511,7 @@ function assertTtsFocus(rendered: string, label: string, color: string, width: n
 function ttsDetails(rendered: string): string[] {
   const lines = plain(rendered).split("\n");
   const lastEngine = lines.findIndex((line) => line.includes("Azure Speech"));
-  const footer = lines.findIndex((line) => /^ {2}\S.* \| Esc/.test(line));
+  const footer = lines.findIndex((line) => /^ {2}\S.* · Esc/.test(line));
   assert.ok(lastEngine >= 0 && footer > lastEngine);
   return lines.slice(lastEngine + 1, footer).map((line) => line.trim());
 }
@@ -625,7 +616,7 @@ test("shared Save disables TTS, remembers a staged engine, and restores it when 
     }
     assert.match(plain(rendered), /Windows SAPI in use/);
     assert.match(plain(await a.press(down)), /> Text-to-speech/);
-    await a.press(up, /←\/→ tabs/);
+    await a.press(up, /←→ tabs/);
     await a.press(right, /Daily goal/); await a.press(down, /> Daily goal/);
     await a.press("\r", /Enter keep edit/); await a.press("7"); await a.press("\r", /7 words per day/);
     await a.leave(/Unsaved settings changes/);
@@ -675,7 +666,7 @@ test("shared Save rejects a staged model with invalid configuration without writ
     await openTts(a);
     await a.press(down); await a.press(down, /> +VOICEVOX/);
     await a.press("\r", /\(VOICEVOX pending save\)/);
-    await a.press(up); await a.press(up, /←\/→ tabs/);
+    await a.press(up); await a.press(up, /←→ tabs/);
     await a.press(right, /Daily goal/); await a.press(down, /> Daily goal/);
     await a.press("\r", /Enter keep edit/); await a.press("8"); await a.press("\r", /8 words per day/);
     await a.leave(/Unsaved settings changes/);
@@ -704,11 +695,11 @@ test("at 40 columns, the TTS fields fit and reverting the toggle leaves settings
     rendered = await a.press(down, /automatic · local/);
     assert.match(plain(rendered), /> {3}Windows SAPI in use/);
     assertTtsFocus(rendered, "Windows SAPI", "22;198;12", 40);
-    assert.match(plain(rendered), /↑↓ \| Enter use \| R recheck \| Esc/);
+    assert.match(plain(rendered), /↑↓ · Enter use · R recheck · Esc/);
     await a.press("\r");
     await a.press(up, /> +VOICEVOX/);
     await a.press(up, /> Text-to-speech/);
-    selectedTab(await a.press(up, /←\/→ tabs/), "TTS", true);
+    selectedTab(await a.press(up, /←→ tabs/), "TTS", true);
     rendered = await a.leave(/Settings closed/);
     assert.doesNotMatch(plain(rendered), /Unsaved settings changes/);
     assert.deepEqual(a.read((r) => r.getTtsSettings()), { enabled: true, providerId: "windows-sapi-ja" });
@@ -725,7 +716,7 @@ test("VOICEVOX and Azure can be configured, tested, saved and rechecked", { time
     const opened = await a.press("c", /Endpoint\s+http:\/\/127\.0\.0\.1:50021/);
     assert.match(plain(opened), /VOICEVOX settings +○ not in use/);
     assert.doesNotMatch(settingsRow(opened, "Endpoint"), /\x1b\[7m/);
-    await a.press("\r", /Enter stage/);
+    await a.press("\r", /Enter keep/);
     await a.press("\x15");
     await a.press("http://127.0.0.1:50022/", /Endpoint\s+http:\/\/127\.0\.0\.1:50022\//);
     await a.press("\r", /Endpoint \*\s+http:\/\/127\.0\.0\.1:50022/);
@@ -749,7 +740,7 @@ test("VOICEVOX and Azure can be configured, tested, saved and rechecked", { time
     const checking = await a.press(esc, /> +VOICEVOX\s+… checking/);
     assertTtsFocus(checking, "VOICEVOX", "118;118;118", 80);
     const ready = await a.frame(/> +VOICEVOX\s+● ready/);
-    const footerRow = (frame: string) => plain(frame).split("\n").findIndex((line) => /^ {2}\S.* \| Esc/.test(line));
+    const footerRow = (frame: string) => plain(frame).split("\n").findIndex((line) => /^ {2}\S.* · Esc/.test(line));
     assert.ok(footerRow(ready) >= 0);
     assert.equal(footerRow(checking), footerRow(ready));
     const requests = () => readFileSync(join(a.directory, "requests.log"), "utf8").trim().split("\n");
@@ -801,7 +792,7 @@ test("VOICEVOX and Azure can be configured, tested, saved and rechecked", { time
     await a.press(down, /> +Azure Speech/);
     const azure = await a.press("c", /Key\s+● set in environment/);
     assert.doesNotMatch(plain(azure), /secret-not-for-terminal-output/);
-    await a.press("\r", /Enter stage/);
+    await a.press("\r", /Enter keep/);
     await a.press("japaneast", /Region\s+japaneast/);
     await a.press("\r", /Region \*\s+japaneast/);
     await a.press(down, /> Voice\s+ja-JP-NanamiNeural/);
@@ -822,7 +813,7 @@ test("VOICEVOX and Azure can be configured, tested, saved and rechecked", { time
     const azureFile = join(a.directory, "tts-azure.json");
     await a.press("c", /Azure Speech settings/);
     await a.press(down, /> Voice/);
-    await a.press("\r", /Enter stage/);
+    await a.press("\r", /Enter keep/);
     await a.press("\x15");
     await a.press("ja-JP-KeitaNeural", /Voice\s+ja-JP-KeitaNeural/);
     await a.press("\r", /Voice \*\s+ja-JP-KeitaNeural/);
@@ -850,22 +841,22 @@ test("Azure preferences can be saved without a key at 40 columns", { timeout: 30
     assert.match(plain(opened), /> Region *$/m);
     assert.match(plain(opened), /Key +○ not set/);
     assert.match(plain(opened), /▷ set the key to test/);
-    await a.press("\r", /Enter stage/);
+    await a.press("\r", /Enter keep/);
     await a.press("bad.region", /Region\s+bad\.region/);
     await a.press("\r", /Region \*\s+bad\.region/);
     await a.press(esc, /Enter an Azure region/);
     const file = join(a.directory, "tts-azure.json");
     assert.equal(existsSync(file), false);
-    await a.press("\r", /Enter stage/);
+    await a.press("\r", /Enter keep/);
     await a.press("\x15");
     await a.press("japaneast", /Region.*japaneast/);
     await a.press("\r", /Region \*\s+japaneast/);
     await a.press(down, /> Voice\s+ja-JP-NanamiNeural/);
-    await a.press("\r", /Enter stage/);
+    await a.press("\r", /Enter keep/);
     await a.press("\x15");
     await a.press("temporary", /Voice\s+temporary/);
     await a.press(esc, /Voice\s+ja-JP-NanamiNeural/);
-    await a.press("\r", /Enter stage/);
+    await a.press("\r", /Enter keep/);
     await a.press("\x15");
     await a.press("ja-JP-KeitaNeural", /Voice\s+ja-JP-KeitaNeural/);
     await a.press("\r", /Voice \*\s+ja-JP-KeitaNeural/);
@@ -890,7 +881,7 @@ test("combined removal confirmation covers fields and tag assignments and can be
   try {
     await a.open(); await a.press(right, /Fields that every word/); await a.press(down); await a.press(down); await a.press(down); await a.press(down, /> +Note/);
     await a.press("\x1b[3~", /Delete Note\?/); await a.press("y", /Note will be deleted/);
-    await a.press(esc, /←\/→ tabs/); await a.press(right, /Organize tags/); await a.press(down, /> +Topic/);
+    await a.press(esc, /←→ tabs/); await a.press(right, /Organize tags/); await a.press(down, /> +Topic/);
     await a.press("d", /Delete Topic and its 20 tags\? 1 word will lose these tags/); await a.press("y", /Topic will be deleted/);
     await a.leave(/Unsaved settings changes/);
     let rendered = await a.press("\r", /Confirm data removal/);

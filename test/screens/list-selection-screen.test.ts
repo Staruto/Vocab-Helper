@@ -101,7 +101,7 @@ test("inverse row selection opens details and restores the search, the command d
     rendered = await key("\r", /Ctrl\+E edit/);
     assert.match(stripVTControlCharacters(rendered), /Word:\s+match24\s/);
     await key(right, /Word:\s+match25\s/);
-    await key("\x05", /↑↓ rows/);
+    await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("\x1b", /Ctrl\+E edit/);
     rendered = await key("\x1b", /Page 2\/2/);
     assertSelection(rendered, 24); // Detail navigation preserves the original list selection.
@@ -122,7 +122,7 @@ test("inverse row selection opens details and restores the search, the command d
     rendered = await key("\x1b", /Page 2\/2/);
     assertSelection(rendered, null);
     assert.match(stripVTControlCharacters(rendered), /⌕ match /);
-    await command("/edit 1", /↑↓ rows/);
+    await command("/edit 1", /Esc\/Ctrl\+S exit/);
     await key("\x1b", /Ctrl\+E edit/);
     await key("\x1b", /Page 2\/2/);
     await key("/li");

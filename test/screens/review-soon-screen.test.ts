@@ -15,7 +15,7 @@ test("Ctrl+R marks a tested word in entry details and removes the mark", { timeo
   }, async ({ key }) => {
     await key(ENTER, /Page 1\/1/);
     await key("/view 1", /\/view 1/);
-    assert.match(await key(ENTER, /Tier:\s+Green/), /Ctrl\+T star \| Ctrl\+R review soon \| Ctrl\+E edit \| Esc back/);
+    assert.match(await key(ENTER, /Tier:\s+Green/), /Ctrl\+T star · Ctrl\+R review soon · Ctrl\+E edit · Esc back/);
     const before = localCalendarDay();
     const marked = await key(CTRL_R, /Tier:\s+Green △/);
     const nextTest = /Marked to review soon\. Next test: (\S+), before other words\./.exec(marked)?.[1];
@@ -47,7 +47,7 @@ test("Ctrl+R marks a word during practice, and only a finished session saves it"
     await answerAndMark();
     assert.doesNotMatch(await key(ESC, /Page 1\/1/), /△/);
     await answerAndMark();
-    assert.match(await key("\t", /Enter \/ Esc back/), /△ Marked\./);
+    assert.match(await key("\t", /Enter\/Esc back/), /△ Marked\./);
     assert.doesNotMatch(await key(CTRL_R, /Ctrl\+R review soon/), /△/);
     await key(CTRL_R, /△ Marked\./);
     await key(ENTER, /Final initial-round score: 1\/1/);
@@ -75,7 +75,7 @@ test("the Appearance setting hides review marks in the list but not stars or ent
     await key(DOWN, /> Review marks in the list +‹ On ›/);
     await key(" ", /> Review marks in the list \* +‹ Off ›/);
     await key("\x13", /Saved\./);
-    await key(ESC, /←\/→ tabs/);
+    await key(ESC, /←→ tabs/);
     const list = await key(ESC, /Page 1\/1/);
     assert.doesNotMatch(list, /△/);
     assert.match(list, /#2 +│ starred ★/);

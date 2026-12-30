@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useInput, type Key } from "ink";
 import truncate from "cli-truncate";
 import displayWidth from "string-width";
-import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type KeyHint, type SettingLine } from "../../components/setting-rows.js";
+import type { KeyHint } from "../../components/hint-bar.js";
+import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingLine } from "../../components/setting-rows.js";
 
 export type SettingsNotice = { text: string; tone: "error" | "success" | "hint" };
 
@@ -29,7 +30,7 @@ const EDIT_HINTS: readonly KeyHint[] = [["Enter keep edit", "Enter keep"], ["Ctr
 export function panelHints(panel: Pick<SettingsPanel, "focused" | "dirty">, hints: readonly KeyHint[], editing = false): readonly KeyHint[] {
   if (editing) return EDIT_HINTS;
   const save: KeyHint[] = panel.dirty ? [["Ctrl+S save", "Ctrl+S"]] : [];
-  const tabs: KeyHint[] = ["←/→ tabs", ["↓/Enter settings", "↓ settings"]];
+  const tabs: KeyHint[] = ["←→ tabs", ["↓/Enter settings", "↓ settings"]];
   return [...(panel.focused ? hints : tabs), ...save, panel.focused ? ["Esc back to tabs", "Esc"] : ["Esc leave", "Esc"]];
 }
 
@@ -117,7 +118,7 @@ export function SettingRowsPanel({ panel, rows }: { panel: SettingsPanel; rows: 
     const value = row.kind === "toggle" ? `‹ ${(row.names ?? ["On", "Off"])[row.value ? 0 : 1]} ›` : truncate(row.display, valueWidth, { position: "middle" });
     return { id: row.label, focused: active, element: <SettingRow focused={active} width={Math.min(width, SETTING_TABLE_WIDTH)} cells={[{ text: rowMarker(active) + label }, { text: value }]} /> };
   });
-  const hints: KeyHint[] = [...(rows.length > 1 ? [["↑↓ select", "↑↓"] as const] : []), selected.kind === "toggle" ? selected.names ? "Space change" : "Space toggle" : "Enter edit"];
+  const hints: KeyHint[] = [...(rows.length > 1 ? [["↑↓ choose", "↑↓"] as const] : []), selected.kind === "toggle" ? selected.names ? "Space change" : "Space toggle" : "Enter edit"];
   return <SettingList lines={lines} detail={message?.text ?? (focused ? selected.detail : "")} danger={message?.error} hints={panelHints(panel, hints, editing)}
     width={width} height={panel.height} maxRows={panel.maxRows} />;
 }

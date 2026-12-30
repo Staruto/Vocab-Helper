@@ -3,7 +3,7 @@ import { Box, Text, useInput } from "ink";
 import type { WorkbookSummary } from "../../data/db.js";
 import { WorkbookPreview } from "../components/workbook-preview.js";
 import { ProgressText } from "../components/progress-text.js";
-import { hintLines } from "../components/setting-rows.js";
+import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { buildWorkbookProgress, reviewSummary, WORKBOOK_MENU_WIDTH, workbookDetail, workbookMenuLayout, workbookPreviewLayout } from "../display/workbook-display.js";
 import { centerLine, displayWidth, padLine, truncate } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_ROW_AUXILIARY_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR } from "../theme.js";
@@ -12,11 +12,11 @@ import { useTerminalSize } from "../use-terminal-size.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 
 const MIN_NAME_WIDTH = 16;
-const WORKBOOK_HINTS = ["↑↓ choose", "Enter open", "Space preview", "Ctrl+E edit", "Del delete", "Esc exit"];
-const CREATE_HINTS = ["↑↓ choose", "Enter create", "Esc exit"];
-const PREVIEW_HINTS = ["↑↓ choose", "Enter open", "Space close preview", "Ctrl+E edit", "Del delete"];
-const PREVIEW_CREATE_HINTS = ["↑↓ choose", "Enter create", "Space close preview"];
-const FIRST_START_HINTS = ["Enter create", "Esc exit"];
+const WORKBOOK_HINTS: readonly KeyHint[] = ["↑↓ choose", "Enter open", "Space preview", "Ctrl+E edit", "Del delete", "Esc exit"];
+const CREATE_HINTS: readonly KeyHint[] = ["↑↓ choose", "Enter create", "Esc exit"];
+const PREVIEW_HINTS: readonly KeyHint[] = ["↑↓ choose", "Enter open", "Space close preview", "Ctrl+E edit", "Del delete"];
+const PREVIEW_CREATE_HINTS: readonly KeyHint[] = ["↑↓ choose", "Enter create", "Space close preview"];
+const FIRST_START_HINTS: readonly KeyHint[] = ["Enter create", "Esc exit"];
 
 const CREATE_DETAIL = "Four short questions: name, language, meanings, extra fields";
 
@@ -104,7 +104,6 @@ export function WorkbookMenuScreen({
   const title = <Text color="cyan" bold>{centerLine(TITLE, width)}</Text>;
   const summary = <Text color={AUXILIARY_TEXT_COLOR}>{centerLine(reviewSummary(workbooks), width)}</Text>;
   const blank = <Text>{" "}</Text>;
-  const hints = (items: string[], hintWidth = menuWidth) => <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{hintLines(items, hintWidth, 1, " · ")[0]}</Text>;
 
   if (workbooks.length === 0) return <Box flexDirection="column">
     {compact ? null : blank}
@@ -116,7 +115,7 @@ export function WorkbookMenuScreen({
       <CreateRow selected width={menuWidth} />
       <Text color={SELECTED_ROW_AUXILIARY_COLOR} backgroundColor={SELECTED_ROW_COLOR}>{padLine(`   ${CREATE_DETAIL}`, menuWidth)}</Text>
       {blank}
-      {hints(FIRST_START_HINTS)}
+      <HintBar hints={FIRST_START_HINTS} width={menuWidth} />
     </Box></Box>
   </Box>;
 
@@ -145,7 +144,7 @@ export function WorkbookMenuScreen({
           </Box>
         </Box>
         {layout.compact ? null : blank}
-        {hints(selected ? PREVIEW_HINTS : PREVIEW_CREATE_HINTS, totalWidth)}
+        <HintBar hints={selected ? PREVIEW_HINTS : PREVIEW_CREATE_HINTS} width={totalWidth} />
       </Box></Box>
     </Box>;
   }
@@ -157,7 +156,7 @@ export function WorkbookMenuScreen({
     <Box width={width} justifyContent="center"><Box width={menuWidth} flexDirection="column">
       <WorkbookList workbooks={workbooks} selectedIndex={selectedIndex} viewport={viewport} spacious={spacious} detail={compact ? "none" : "counts"} width={menuWidth} />
       {compact ? null : blank}
-      {hints(selected ? WORKBOOK_HINTS : CREATE_HINTS)}
+      <HintBar hints={selected ? WORKBOOK_HINTS : CREATE_HINTS} width={menuWidth} />
     </Box></Box>
   </Box>;
 }

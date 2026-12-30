@@ -3,22 +3,38 @@ import { Box, Text, useInput } from "ink";
 import { WorkbookRow } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import { CaretInputLine } from "../components/text-input.js";
-import { createInitialState } from "../../state/orchestration.js";
+import { createInitialState, type PracticeState } from "../../state/orchestration.js";
 import { practiceReviewSoon, practiceStar } from "../../state/practice-session.js";
 import { REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
 import { type TtsProvider } from "../../tts/tts.js";
-import { ttsHint, ttsTargetForKey } from "../../tts/tts-target.js";
-import { truncate, displayWidth, centerLine, padLine, rightLine } from "../text-layout.js";
+import { ttsTargetForKey } from "../../tts/tts-target.js";
+import { truncate, displayWidth, centerLine, padLine } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, TAG_BADGE_COLOR } from "../theme.js";
 import { orchestrationCapabilities } from "../services.js";
 import { useTtsPlayback } from "../use-tts-playback.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 import { usableRows } from "../viewport.js";
 import { EntryDetails } from "../components/entry-details.js";
-import { hintLines, type KeyHint } from "../components/setting-rows.js";
+import { HintBar, type KeyHint } from "../components/hint-bar.js";
+import { markHints, playHints } from "../entry-hints.js";
 
 const QUESTION_FIXED_ROWS = 9;
+
+/** The keys that work right now. This is the only place the page lists them. */
+function buildKeyHints(practice: PracticeState, workbook: WorkbookRow, tts: TtsProvider): KeyHint[] {
+  const marks = markHints({ starred: practiceStar(practice), reviewSoon: practiceReviewSoon(practice) });
+  switch (practice.phase) {
+    case "loading": return ["Esc cancel"];
+    case "saving": return [];
+    case "saveFailed": return ["Enter retry saving", "Esc discard results"];
+    case "empty": case "done": return ["Enter/Esc back"];
+    case "detail": return [...playHints(workbook, tts), ...marks, "Enter/Esc back"];
+  }
+  if (practice.feedback === "Incorrect!") return ["Tab/Backspace retry", "Enter view details", "Esc cancel"];
+  if (practice.feedback === "Correct!") return [...marks, ["Tab view details", "Tab details"], "Enter continue", "Esc cancel"];
+  return ["Tab cycle meanings", "Enter submit", "Esc cancel"];
+}
 
 function PracticeTagLine({ typeName, tagNames, width }: { typeName: string; tagNames: string[]; width: number }): JSX.Element | null {
   const label = truncate(`${typeName}:`, Math.max(1, Math.floor(width * 0.4)));
@@ -89,27 +105,21 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone 
     if (key.return) dispatch({ type: "practiceAnswerSubmitted", answer: latest.commandBuffer });
   });
 
-  if (practice.phase === "saveFailed") return <Box flexDirection="column"><Text color="red">{practice.error}</Text><Text>Enter retries saving | Esc discards results</Text></Box>;
-  if (practice.phase === "empty") return <Box flexDirection="column"><Text>{practice.error ?? `No entries available in ${workbook.name}.`}</Text><Text color={AUXILIARY_TEXT_COLOR}>Press Enter or Esc to return.</Text></Box>;
-  if (practice.phase === "done") return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text>{padLine("", width)}</Text><Text color="green">{padLine(`Final initial-round score: ${practice.score}/${practice.candidates.length}`, width)}</Text><Text>{padLine("Press Enter to return.", width)}</Text></Box>;
+  const hintBar = <HintBar hints={buildKeyHints(practice, workbook, tts)} width={width} />;
+  if (practice.phase === "saveFailed") return <Box flexDirection="column"><Text color="red">{practice.error}</Text>{hintBar}</Box>;
+  if (practice.phase === "empty") return <Box flexDirection="column"><Text>{practice.error ?? `No entries available in ${workbook.name}.`}</Text>{hintBar}</Box>;
+  if (practice.phase === "done") return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text>{padLine("", width)}</Text><Text color="green">{padLine(`Final initial-round score: ${practice.score}/${practice.candidates.length}`, width)}</Text><Text>{padLine("", width)}</Text>{hintBar}</Box>;
   const starred = practiceStar(practice);
-  const starHint = starred === null ? null : `Ctrl+T ${starred ? "unstar" : "star"}`;
   const starMessage = starred ? `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.` : starred === false && current?.starred ? "Star removed." : "";
   const reviewSoon = practiceReviewSoon(practice);
-  const markHints: KeyHint[] = [
-    ...(starHint ? [starHint] : []),
-    ...(reviewSoon === null ? [] : [reviewSoon ? "Ctrl+R unmark" : ["Ctrl+R review soon", "Ctrl+R soon"] as const]),
-  ];
   const markMessage = reviewSoon ? `△ Marked. Next test in ${REVIEW_SOON_DAYS} days, before other words.` : starMessage;
-  const playHint = ttsHint(workbook, (code) => tts.supports(code));
   if (practice.phase === "detail" && current) return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={current} tagTypes={tagTypes} width={width} maxRows={usableRows(height) - 1 - (markMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {markMessage ? <Text color="green">{padLine(markMessage, width)}</Text> : null}
     {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
-    <Text color={AUXILIARY_TEXT_COLOR}>{centerLine(hintLines([...(playHint ? [[playHint, "P/1-5 play | S stop"] as const] : []), ...markHints, "Enter / Esc back"], width)[0], width)}</Text>
+    {hintBar}
   </Box>;
   const roundLabel = practice.phase === "retry" ? `Retry round ${practice.retryNumber} - Question ${practice.index + 1}/${practice.retryRound.length}` : `Question ${practice.index + 1}/${practice.candidates.length}`;
   const visibleTagGroups = current ? visibleAssignedTagGroups(current, tagTypes).slice(0, Math.max(0, usableRows(height) - QUESTION_FIXED_ROWS)) : [];
-  const practiceHint = practice.feedback === "Incorrect!" ? "Tab / Backspace retry | Enter view details | Esc cancels" : practice.feedback === "Correct!" ? hintLines([...markHints, ["Tab view details", "Tab details"], "Enter continues", "Esc cancels"], width)[0] : "Tab cycle meanings | Enter submits | Esc cancels";
-  return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine(roundLabel, width)}</Text><Text>{padLine("", width)}</Text><Text>{padLine(`${workbook.meaningAttributes[practice.meaningIndex]?.label ?? "Primary Meaning"}: ${current?.meanings[practice.meaningIndex] || "-"}`, width)}</Text>{visibleTagGroups.map((group) => <PracticeTagLine key={group.typeId} typeName={group.typeName} tagNames={group.tagNames} width={width} />)}<Text>{padLine("", width)}</Text><CaretInputLine key={`${practice.phase}-${practice.index}-${practice.retryNumber}`} prefix="Answer: " value={orchestration.commandBuffer} onChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })} width={width} focus={practice.feedback === null} inputKey={`${practice.phase}-${practice.index}-${practice.retryNumber}`} /><Text>{padLine("", width)}</Text><Text color={practice.error || practice.feedback === "Incorrect!" ? "red" : "green"}>{padLine(practice.error ?? [practice.feedback, markMessage].filter(Boolean).join(" "), width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{rightLine(practiceHint, width)}</Text></Box>;
+  return <Box flexDirection="column"><Text color="cyan" bold>{centerLine(`Practice - ${workbook.name}`, width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine(roundLabel, width)}</Text><Text>{padLine("", width)}</Text><Text>{padLine(`${workbook.meaningAttributes[practice.meaningIndex]?.label ?? "Primary Meaning"}: ${current?.meanings[practice.meaningIndex] || "-"}`, width)}</Text>{visibleTagGroups.map((group) => <PracticeTagLine key={group.typeId} typeName={group.typeName} tagNames={group.tagNames} width={width} />)}<Text>{padLine("", width)}</Text><CaretInputLine key={`${practice.phase}-${practice.index}-${practice.retryNumber}`} prefix="Answer: " value={orchestration.commandBuffer} onChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })} width={width} focus={practice.feedback === null} inputKey={`${practice.phase}-${practice.index}-${practice.retryNumber}`} /><Text>{padLine("", width)}</Text><Text color={practice.error || practice.feedback === "Incorrect!" ? "red" : "green"}>{padLine(practice.error ?? [practice.feedback, markMessage].filter(Boolean).join(" "), width)}</Text>{hintBar}</Box>;
 }

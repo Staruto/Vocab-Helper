@@ -45,7 +45,7 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       await key("/view 1", /view 1/);
       let text = await key(ENTER, /↑↓ scroll/);
       assert.match(text, /word1/);
-      assert.match(text, /Esc returns|Ctrl\+E edit/);
+      assert.match(text, /Esc back|Ctrl\+E edit/);
       assert.doesNotMatch(text, /Next deadline/);
       text = await key(DOWN, /more above/);
       for (let index = 0; index < 60 && /more below/.test(text); index++) text = await key(DOWN, /↑↓ scroll/);
@@ -55,7 +55,7 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       assert.doesNotMatch(text, /↑↓ scroll/);
       assert.match(text, /Meaning:/);
       await resize(rows, /↑↓ scroll/);
-      await key("\x05", /↑↓ rows/);
+      await key("\x05", /Esc\/Ctrl\+S exit/);
       await key(ESC, /↑↓ scroll/);
       await key(ESC, /Page 1\//);
       await key("/test 2", /test 2/);
@@ -63,8 +63,8 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       for (let question = 1; question <= 2; question++) { // Order is random, and only word1 is long.
         await key("wrong", /wrong/);
         await key(ENTER, /Incorrect!/);
-        text = await key(ENTER, /Enter \/ Esc back/);
-        if (/word1/.test(text)) { assert.match(text, /↑↓ scroll/); assert.match(await key(DOWN, /more above/), /Enter \/ Esc back/); }
+        text = await key(ENTER, /Enter\/Esc back/);
+        if (/word1/.test(text)) { assert.match(text, /↑↓ scroll/); assert.match(await key(DOWN, /more above/), /Enter\/Esc back/); }
         await key(ENTER, question === 1 ? /Question 2\/2/ : /Retry round 1/);
       }
     }));
@@ -76,7 +76,7 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       await key(ENTER, /Vocabulary label:/);
       let text = await key(ENTER, /exclusive attributes/);
       const presetCount = 9;
-      for (let index = 1; index < presetCount; index++) text = await key(DOWN, /Tab active/);
+      for (let index = 1; index < presetCount; index++) text = await key(DOWN, /Tab on\/off/);
       assert.match(text, /^> /m);
       await key("\x12", /Rename:/);
       await key(ENTER, /exclusive attributes/);
@@ -91,7 +91,7 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       await key(ENTER, /Meaning 1\/1/);
       assert.match(await key(DOWN, /> Japanese \(JP\)/), /German/);
       await key(ENTER, /No optional attributes/);
-      assert.match(await key(ENTER, /Confirm creation/), /Press Enter to create/);
+      assert.match(await key(ENTER, /Confirm creation/), /Enter create/);
     }));
 
     test(`settings, tags, profile, and data-loss warnings fit at ${rows} rows`, options, () => withTui(rows, (repository) => {
@@ -100,7 +100,7 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
     }, async ({ key }) => {
       await key(ENTER, /Page 1\//);
       await key("/profile", /profile/);
-      assert.match(await key(ENTER, /Current streak/), /Profile - Height[\s\S]*Sun[\s\S]*Goal met[\s\S]*Esc return/);
+      assert.match(await key(ENTER, /Current streak/), /Profile - Height[\s\S]*Sun[\s\S]*Goal met[\s\S]*Esc back/);
       await key(ESC, /Page 1\//);
       await key("/setting", /setting/);
       await key(ENTER, /Daily goal/);
@@ -115,12 +115,12 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
         assert.match(await key("c", /settings +/), /Test voice[\s\S]*Esc back/);
         await key(ESC, /Text-to-speech/);
       }
-      await key(ESC, /←\/→ tabs/);
+      await key(ESC, /←→ tabs/);
       await key(ESC, /Page 1\//);
       await key("/tag", /tag/);
       await key(ENTER, /> +Type1 /);
       for (let index = 20; index > 0; index--) { await key("d", /Y delete/); await key("y", index === 1 ? /Add tag type/ : new RegExp(`Type${21 - index + 1}`)); }
-      await key(ESC, /←\/→ tabs/);
+      await key(ESC, /←→ tabs/);
       await key(ESC, /Unsaved settings changes/);
       text = await key(ENTER, /Confirm data removal/);
       assert.match(text, /Type yes:/);

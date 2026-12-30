@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { NullTtsProvider, RecordingTtsProvider, TtsRouter } from "../../src/tts/tts.js";
-import { ttsHint, ttsTargetForKey } from "../../src/tts/tts-target.js";
+import { ttsTargetForKey } from "../../src/tts/tts-target.js";
 import type { EntryRow, WorkbookRow } from "../../src/data/db.js";
 import { createTtsProviderCatalog } from "../../src/tts/tts-catalog.js";
 
@@ -120,9 +120,4 @@ test("an engine that becomes unavailable stops and falls back to Disabled", asyn
   assert.equal(provider.stopCount, 1);
   assert.equal(router.supports("JP"), false);
   await assert.rejects(router.speak({ languageCode: "JP", text: "hello" }), /No TTS provider supports/);
-});
-
-test("audio hint is gated by provider support", () => {
-  assert.equal(ttsHint(workbook, (code) => code === "JP"), "P vocabulary | 1-5 examples | S stop");
-  assert.equal(ttsHint(workbook, () => false), null);
 });

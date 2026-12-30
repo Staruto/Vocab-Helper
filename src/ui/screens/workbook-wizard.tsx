@@ -2,9 +2,10 @@ import { useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { isActiveAttribute, createPresetAttributes } from "../../domain/attributes.js";
 import { LANGUAGE_PRESET_DEFINITIONS, MeaningAttribute, MetadataAttribute, VocabularyKind, WorkbookConfigurationInput, WorkbookDataLossError, WorkbookRow } from "../../data/db.js";
+import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { CaretInputLine } from "../components/text-input.js";
 import { backend } from "../services.js";
-import { centerLine, padLine, rightLine } from "../text-layout.js";
+import { centerLine, padLine } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR } from "../theme.js";
 import { AttributeRowText } from "../components/attribute-row-text.js";
 import { ScrollRows } from "../components/scroll-rows.js";
@@ -30,6 +31,42 @@ const VOCABULARY_TYPES: Array<{ kind: VocabularyKind; code: string | null; label
 ];
 
 type CreateStage = "name" | "type" | "label" | "preset" | "pos" | "tags" | "meaning-count" | "meaning" | "attributes" | "confirm" | "destructive-confirm";
+
+function stageDescription(stage: CreateStage, existing: boolean): string {
+  switch (stage) {
+    case "name": return `Enter a name for the ${existing ? "workbook" : "new workbook"}.`;
+    case "type": return existing ? "The vocabulary type is fixed after workbook creation." : "Choose a vocabulary type. This selection is required.";
+    case "label": return "Choose the label users will see for vocabulary entries. You can edit the default.";
+    case "preset": return "Select exclusive attributes to be active or inactive. You can change them later in Settings.";
+    case "pos": return "Choose whether to add the Part of Speech tag type and its preset tags. After creation, manage it in Settings.";
+    case "tags": return "Review and customize the Part of Speech tags for this workbook.";
+    case "meaning-count": return "Choose how many meaning fields each vocabulary entry will have.";
+    case "meaning": return "Name each meaning field. Use a language preset or type your own label.";
+    case "attributes": return "Add any custom fields you want to store. Language preset fields are managed separately.";
+    case "confirm": return `Review the workbook configuration before ${existing ? "saving" : "creating"} it.`;
+    case "destructive-confirm": return "This change will permanently remove stored field values. Type yes to confirm.";
+  }
+}
+
+const LIST_HINTS: readonly KeyHint[] = [["↑↓ choose", "↑↓"], "Ctrl+A add", "Ctrl+R rename", "Del delete"];
+
+/** The keys that work right now. Left and Right move the caret instead of changing questions while there is text. */
+function stageHints(stage: CreateStage, { existing, editingItem, typing }: { existing: boolean; editingItem: boolean; typing: boolean }): KeyHint[] {
+  if (editingItem) return ["Enter keep", "Esc cancel setup"];
+  const move: KeyHint[] = [...(typing ? [] : [["←→ questions", "←→"] as const]), "Enter next", "Esc cancel"];
+  switch (stage) {
+    case "name": return ["Enter next", "Esc cancel"];
+    case "type": return existing ? move : [["↑↓ choose", "↑↓"], ...move];
+    case "preset": return [["↑↓ choose", "↑↓"], "Tab on/off", ["Space show/hide", "Space show"], "Ctrl+R rename", ...move];
+    case "pos": return [["↑↓/Space toggle", "Space toggle"], ...move];
+    case "tags": case "attributes": return [...LIST_HINTS, ...move];
+    case "meaning-count": return ["↑↓ change", ...move];
+    case "meaning": return [["↑↓ choose preset", "↑↓ preset"], ...move];
+    case "confirm": return ["← back", existing ? "Enter save" : "Enter create", "Esc cancel"];
+    case "destructive-confirm": return ["Enter confirm", "Esc cancel"];
+    default: return move;
+  }
+}
 
 export function WorkbookWizard({ existingWorkbook, onSave, onCancel, onQuit }: { existingWorkbook?: WorkbookRow; onSave: (input: WorkbookConfigurationInput, confirmDataLoss: boolean) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
   const { width, height } = useTerminalSize();
@@ -197,18 +234,7 @@ export function WorkbookWizard({ existingWorkbook, onSave, onCancel, onQuit }: {
   const listItems = stage === "tags" ? tags.map((item) => item.name) : attributes.map((item) => item.label);
   const tagSummary = existingWorkbook ? existingTagTypes.map((type) => `${type.name} (${type.tags.length} tags)`).join(", ") || "None" : addPosType ? `Part of Speech (${tags.length} tags)` : "None";
   const summary = [`Name: ${name}`, `Vocabulary: ${vocabularyLabel} - ${selectedType.label}`, `Active preset attributes: ${presetAttributes.filter(isActiveAttribute).map((item) => item.label).join(", ") || "None"}`, `Tag types: ${tagSummary}`, `Meanings: ${meanings.map((item) => item.label).join(", ")}`, `Optional attributes: ${attributes.map((item) => item.label).join(", ") || "None"}`];
-  let description = `Enter a name for the ${existingWorkbook ? "workbook" : "new workbook"}.`;
-  let footer = "Enter next | Esc cancel";
-  if (stage === "type") { description = existingWorkbook ? "The vocabulary type is fixed after workbook creation." : "Choose a vocabulary type with ↑↓. This selection is required."; footer = existingWorkbook ? "←/→ navigate questions | Esc cancel" : "↑↓ choose type | ←/→ navigate questions | Esc cancel"; }
-  if (stage === "label") { description = "Choose the label users will see for vocabulary entries. You can edit the default."; footer = "←/→ to navigate questions | Enter next | Esc cancel"; }
-  if (stage === "preset") { description = "Select exclusive attributes to be active or inactive. You can change them later in Settings."; footer = "↑↓ select | Tab active/inactive | Space show/hide | Ctrl+R rename | → next"; }
-  if (stage === "pos") { description = "Choose whether to add the Part of Speech tag type and its preset tags. After creation, manage it in Settings."; footer = "↑↓/Space toggle | ←/→ to navigate questions | Esc cancel"; }
-  if (stage === "tags") { description = "Review and customize the Part of Speech tags for this workbook."; footer = "↑↓ select | Ctrl+A add | Ctrl+R rename | Del delete | ←/→ navigate"; }
-  if (stage === "meaning-count") { description = "Choose how many meaning fields each vocabulary entry will have."; footer = "↑↓ choose number | ←/→ to navigate questions | Esc cancel"; }
-  if (stage === "meaning") { description = "Name each meaning field. Use a language preset or type your own label."; footer = "↑↓ choose preset | ←/→ to navigate questions | Esc cancel"; }
-  if (stage === "attributes") { description = "Add any custom fields you want to store. Language preset fields are managed separately."; footer = "↑↓ select | Ctrl+A add | Ctrl+R rename | Del delete | ←/→ navigate"; }
-  if (stage === "confirm") { description = `Review the workbook configuration before ${existingWorkbook ? "saving" : "creating"} it.`; footer = `← back | Enter ${existingWorkbook ? "save" : "create"} | Esc cancel`; }
-  if (stage === "destructive-confirm") { description = "This change will permanently remove stored field values."; footer = "Type yes and press Enter | Esc cancel"; }
+  const description = stageDescription(stage, Boolean(existingWorkbook));
   const blank = compact ? null : <Text>{padLine("", width)}</Text>;
   const listLength = stage === "preset" ? presetAttributes.length : listItems.length;
   const listViewport = Math.max(1, contentRows - 1); // The last row holds the text input or the scroll indicator.
@@ -223,7 +249,7 @@ export function WorkbookWizard({ existingWorkbook, onSave, onCancel, onQuit }: {
     {stage === "meaning-count" ? <Text>{padLine(`Meaning attributes: ${meaningCount}`, width)}</Text> : null}
     {stage === "meaning" ? <><CaretInputLine key={`meaning-${meaningIndex}`} prefix={`Meaning ${meaningIndex + 1}/${meaningCount}: `} value={meanings[meaningIndex]?.label ?? ""} onChange={(value) => { setMeaningPalette(null); setMeanings((items) => items.map((item, index) => index === meaningIndex ? { ...item, label: value, languageCode: null } : item)); setError(""); }} width={width} inputKey={`meaning-${meaningIndex}`} />{meaningPalette !== null ? LANGUAGE_PRESETS.map((item, index) => <Text key={item.code} color={index === meaningPalette ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>{padLine(`${index === meaningPalette ? ">" : " "} ${item.label} (${item.code})`, width)}</Text>) : null}</> : null}
     {(stage === "tags" || stage === "attributes") ? <>{listItems.length ? listItems.slice(firstItem, firstItem + listViewport).map((item, index) => <Text key={`${firstItem + index}-${item}`} color={firstItem + index === selected ? SELECTED_TEXT_COLOR : "white"}>{padLine(`${firstItem + index === selected ? ">" : " "} ${item}`, width)}</Text>) : <Text color={AUXILIARY_TEXT_COLOR}>{padLine(stage === "tags" ? "No tags." : "No optional attributes.", width)}</Text>}{editAction !== "none" ? <CaretInputLine key={`${stage}-${editAction}-${selected}`} prefix={`${editAction === "add" ? "Add" : "Rename"}: `} value={editBuffer} onChange={(value) => { setEditBuffer(value); setError(""); }} width={width} inputKey={`${stage}-${editAction}-${selected}`} /> : listIndicator}</> : null}
-    {stage === "confirm" ? <>{summary.map((line) => <Text key={line}>{padLine(line, width)}</Text>)}<Text>{padLine("", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine(`Press Enter to ${existingWorkbook ? "save changes" : "create the workbook"}.`, width)}</Text></> : null}
+    {stage === "confirm" ? <>{summary.map((line) => <Text key={line}>{padLine(line, width)}</Text>)}</> : null}
     {stage === "destructive-confirm" ? <><ScrollRows rows={destructiveFields.map((field) => ({ id: field.label, element: <Text color="red">{padLine(`${field.label}: ${field.valueCount} populated value(s)`, width)}</Text> }))} maxRows={contentRows - (compact ? 1 : 2)} width={width} />{blank}<CaretInputLine key="workbook-destructive-confirm" prefix="Confirmation: " value={confirmBuffer} onChange={(value) => { setConfirmBuffer(value); setError(""); }} width={width} color="cyan" inputKey="workbook-destructive-confirm" /></> : null}
-    {blank}<Text color="red">{padLine(error, width)}</Text>{blank}<Text color={AUXILIARY_TEXT_COLOR}>{rightLine(footer, width)}</Text></Box>;
+    {blank}<Text color="red">{padLine(error, width)}</Text>{blank}<HintBar hints={stageHints(stage, { existing: Boolean(existingWorkbook), editingItem: editAction !== "none", typing: Boolean(activeTextValue) })} width={width} /></Box>;
 }

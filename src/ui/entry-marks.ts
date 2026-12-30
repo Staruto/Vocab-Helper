@@ -1,6 +1,7 @@
 import { EntryRow } from "../data/db.js";
 import { calendarDay, shortDay } from "../domain/calendar.js";
-import { type KeyHint } from "./components/setting-rows.js";
+import type { KeyHint } from "./components/hint-bar.js";
+import { markHints } from "./entry-hints.js";
 import { backend } from "./services.js";
 
 type MarkChange = { entry: EntryRow; message: string; /** The same result, naming the word. */ listMessage: string; failed: boolean };
@@ -30,9 +31,9 @@ export function toggleReviewSoon(entry: EntryRow): MarkChange {
 }
 
 /** Hints for the mark keys that work on this entry. */
-export function markHints(entry: EntryRow): KeyHint[] {
-  return [
-    ...(entry.tier === "green" ? [`Ctrl+T ${entry.starred ? "unstar" : "star"}`] : []),
-    ...(entry.lastTested && !entry.starred ? [entry.reviewSoon ? "Ctrl+R unmark" : ["Ctrl+R review soon", "Ctrl+R soon"] as const] : []),
-  ];
+export function entryMarkHints(entry: EntryRow): KeyHint[] {
+  return markHints({
+    starred: entry.tier === "green" ? entry.starred : null,
+    reviewSoon: entry.lastTested && !entry.starred ? entry.reviewSoon : null,
+  });
 }

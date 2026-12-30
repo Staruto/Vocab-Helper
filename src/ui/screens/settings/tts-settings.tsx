@@ -6,7 +6,8 @@ import type { TtsSettings } from "../../../data/db.js";
 import { AZURE_SPEECH_JA_PROVIDER_ID, VOICEVOX_JA_PROVIDER_ID, WINDOWS_SAPI_JA_PROVIDER_ID } from "../../../tts/tts-catalog.js";
 import { effectiveAzure, effectiveVoicevox, type ConfigurableEngine, type EnginePreferences } from "../../../tts/tts-engine-config.js";
 import { checkedAge, ttsStatusDisplay, type TtsEngineStatusStore, type TtsStatus } from "../../../tts/tts-status.js";
-import { padCell, SettingFooter, type KeyHint } from "../../components/setting-rows.js";
+import { HintBar, type KeyHint } from "../../components/hint-bar.js";
+import { padCell } from "../../components/setting-rows.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR } from "../../theme.js";
 import { handlePanelKey, panelHints, type SettingsPanel } from "./settings-panel.js";
 import type { TtsEngineEditing } from "./tts-engine-editor.js";
@@ -132,7 +133,7 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
     }
   }
 
-  const hints: KeyHint[] = [["↑↓ select", "↑↓"]];
+  const hints: KeyHint[] = [["↑↓ choose", "↑↓"]];
   if (focusIndex === 0) hints.push("Space toggle");
   if (draft.enabled && focusedOption) {
     if (focusedOption.status.state !== "not-configured") hints.push("Enter use");
@@ -184,6 +185,6 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
     {detailLine && <Text wrap="truncate-end">{`  ${detailLine}`}</Text>}
     {detailHint && <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{`  ${detailHint}`}</Text>}
     {compactTts ? null : <Text>{" "}</Text>}
-    <SettingFooter hints={panelHints(panel, hints)} width={width} />
+    <HintBar hints={panelHints(panel, hints)} width={width} indent={2} />
   </Box>;
 }

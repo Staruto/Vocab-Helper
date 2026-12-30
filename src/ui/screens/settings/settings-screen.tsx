@@ -7,6 +7,7 @@ import { providerIdForEditor } from "../../../tts/tts-catalog.js";
 import type { ConfigurableEngine } from "../../../tts/tts-engine-config.js";
 import { ScrollRows } from "../../components/scroll-rows.js";
 import { padCell } from "../../components/setting-rows.js";
+import { HintBar } from "../../components/hint-bar.js";
 import { CaretInputLine } from "../../components/text-input.js";
 import { parseDailyGoalInput } from "../../display/workbook-display.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, SELECTED_TEXT_COLOR } from "../../theme.js";
@@ -237,8 +238,8 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
         <ScrollRows rows={warnings.map((line, index) => ({ id: String(index), element: <Text color="red" wrap="truncate-end">{line}</Text> }))} maxRows={usableRows(height) - 7} width={width} active={!saving} />
         <CaretInputLine prefix="Type yes: " value={confirm} onChange={setConfirm} focus={!saving} width={width} inputKey="settings-confirm" />
       </>}
-      <Text color={notice ? noticeColors[notice.tone] : undefined} wrap="truncate-end">{notice?.text || " "}</Text>
-      <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{saving ? "Validating settings... Esc cancels" : mode === "exit" ? "↑↓ select | Enter confirm | Esc continue editing" : "Enter confirm | Esc continue editing"}</Text>
+      <Text color={notice ? noticeColors[notice.tone] : AUXILIARY_TEXT_COLOR} wrap="truncate-end">{notice?.text || (saving ? "Validating settings..." : " ")}</Text>
+      <HintBar hints={saving ? ["Esc cancel"] : [...(mode === "exit" ? [["↑↓ choose", "↑↓"] as const] : []), "Enter confirm", ["Esc continue editing", "Esc continue"]]} width={width} />
     </Box> : null}
     <Box flexDirection="column" display={mode === "edit" && !editingEngine ? "flex" : "none"}>
       <Box justifyContent="center"><Text color="cyan" bold wrap="truncate-end">{`Settings - ${workbook.name}`}</Text></Box>

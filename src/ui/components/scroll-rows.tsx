@@ -3,6 +3,7 @@ import { Text, useInput } from "ink";
 import { padLine } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR } from "../theme.js";
 import { moreIndicator } from "../viewport.js";
+import { HINT_SEPARATOR } from "./hint-bar.js";
 
 /** Shows one-row items, scrolling with Up/Down when they do not fit in maxRows. */
 export function ScrollRows({ rows, maxRows, width, active = true }: { rows: Array<{ id: string; element: JSX.Element }>; maxRows: number; width: number; active?: boolean }): JSX.Element {
@@ -17,6 +18,6 @@ export function ScrollRows({ rows, maxRows, width, active = true }: { rows: Arra
   }, { isActive: active && overflows });
   return <>
     {rows.slice(first, first + viewport).map(({ id, element }) => <React.Fragment key={id}>{element}</React.Fragment>)}
-    {overflows ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`↑↓ scroll | ${moreIndicator(first, viewport, rows.length).trim()}`, width)}</Text> : null}
+    {overflows ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`↑↓ scroll${HINT_SEPARATOR}${moreIndicator(first, viewport, rows.length).trim()}`, width)}</Text> : null}
   </>;
 }

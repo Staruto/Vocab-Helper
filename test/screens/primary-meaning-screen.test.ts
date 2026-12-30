@@ -59,7 +59,7 @@ test("primary meaning visibility toggles in settings and blank meanings remain u
     await key("\x1b[B", /> +Primary Meaning +● shown/);
     rendered = await key(" ", /> +Primary Meaning +○ hidden/);
     assert.doesNotMatch(rendered, /primary, required/);
-    await key("\x1b", /←\/→ tabs/);
+    await key("\x1b", /←→ tabs/);
     await key("\x1b", /Unsaved settings changes/);
     rendered = await key("\r", /Page 1\/1/);
     assert.match(rendered, /word/);
@@ -74,7 +74,7 @@ test("primary meaning visibility toggles in settings and blank meanings remain u
     await key("\x1b[B", /> +(?:Vocabulary|Word)/);
     await key("\x1b[B", /> +Primary Meaning +○ hidden/);
     await key(" ", /> +Primary Meaning +● shown/);
-    await key("\x1b", /←\/→ tabs/);
+    await key("\x1b", /←→ tabs/);
     await key("\x1b", /Unsaved settings changes/);
     rendered = await key("\r", /Page 1\/1/);
     assert.match(rendered, /Primary Meaning/);
@@ -139,7 +139,7 @@ test("promoting a meaning keeps list columns and search paired with their values
     await key("\x1b[B", /> +Japanese/);
     await key("p", /Japanese will become the Primary Meaning/);
     await key(" ", /> +Japanese +● shown/);
-    await key("\x1b", /←\/→ tabs/);
+    await key("\x1b", /←→ tabs/);
     await key("\x1b", /Unsaved settings changes/);
     rendered = await key("\r", /Page 1\/1/);
     assert.match(rendered, /Japanese/);
@@ -156,7 +156,7 @@ test("promoting a meaning keeps list columns and search paired with their values
     await key(" ", /> +Japanese +○ hidden/);
     await key("\x1b[B", /> +English/);
     await key(" ", /> +English +● shown/);
-    await key("\x1b", /←\/→ tabs/);
+    await key("\x1b", /←→ tabs/);
     await key("\x1b", /Unsaved settings changes/);
     rendered = await key("\r", /Page 1\/1/);
     assert.match(rendered, /English/);

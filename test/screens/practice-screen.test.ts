@@ -87,7 +87,7 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
     await key("\x1b[B", /> Test voice/);
     await key("\r", /Choose a voice first\./);
     await key("\x1b", /Saved\./);
-    await key("\x1b", /←\/→ tabs/);
+    await key("\x1b", /←→ tabs/);
     await key("\x1b", /Page 1\/1/);
     await key("/view 1", /\/view 1/);
     await key("\r", /P vocabulary/);
@@ -99,12 +99,12 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
       if (retry) {
         await key("wrong", /Answer:.*wrong/);
         await key("\r", /Incorrect!/);
-        await key("\r", /Enter \/ Esc back/);
+        await key("\r", /Enter\/Esc back/);
         await key("\r", /Retry round 1/);
       }
       for (const retryKey of ["\t", "\b", "\x7f"]) {
         await key("mistake", /Answer:.*mistake/);
-        await key("\r", /Tab \/ Backspace retry/);
+        await key("\r", /Tab\/Backspace retry/);
         assert.match(stripVTControlCharacters(output), /Answer:.*mistake/);
         assert.doesNotMatch(stripVTControlCharacters(output), /Review/);
         await key(retryKey, /Tab cycle meanings/);
@@ -112,9 +112,9 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
       }
       await key("word", /Answer:.*word/);
       await key("\r", /Tab view details/);
-      await key("\t", /Enter \/ Esc back/);
+      await key("\t", /Enter\/Esc back/);
       assert.match(stripVTControlCharacters(output), /^\s*word\s*$/m);
-      assert.match(stripVTControlCharacters(output), retry ? /P vocabulary/ : /P\/1-5 play \| S stop \| Ctrl\+T star \| Ctrl\+R review soon \| Enter/);
+      assert.match(stripVTControlCharacters(output), retry ? /P vocabulary/ : /P\/1-5 play · S stop · Ctrl\+T star · Ctrl\+R review soon · Enter/);
       await key("p", /Choose a voice first\./);
       await key(retry ? "\r" : "\x1b", retry ? /Final initial-round score: 0\/1/ : /Final initial-round score: 1\/1/);
       await key("\r", /Page 1\/1/);

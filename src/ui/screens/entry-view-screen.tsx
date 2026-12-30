@@ -4,16 +4,17 @@ import { WorkbookRow } from "../../data/db.js";
 import { adjacentEntryId, detailNavigationLabel } from "../display/detail-display.js";
 import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
 import { type TtsProvider } from "../../tts/tts.js";
-import { ttsHint, ttsTargetForKey } from "../../tts/tts-target.js";
+import { ttsTargetForKey } from "../../tts/tts-target.js";
 import { useTtsPlayback } from "../use-tts-playback.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 import { firstVisibleIndex, moreIndicator, usableRows } from "../viewport.js";
 import { backend } from "../services.js";
-import { markHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
+import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { padLine, centerLine, truncate } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR } from "../theme.js";
 import { EntryDetails } from "../components/entry-details.js";
-import { hintLines, type KeyHint } from "../components/setting-rows.js";
+import { HintBar } from "../components/hint-bar.js";
+import { playHints } from "../entry-hints.js";
 
 export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCreated, onNavigate, onCancel, onQuit }: { workbook: WorkbookRow; entryId: number | null; editing?: boolean; tts: TtsProvider; onCreated: (entryId: number) => void; onNavigate: (entryId: number) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
   const { width, height } = useTerminalSize();
@@ -72,7 +73,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       else { stopAudio(); setBoundaryMessage(""); onNavigate(adjacent); }
     }
   });
-  if (!editor) return <Box flexDirection="column"><Text color="red">{padLine("This vocabulary is no longer available.", width)}</Text><Text color={AUXILIARY_TEXT_COLOR}>{padLine("Esc returns to the vocabulary list.", width)}</Text></Box>;
+  if (!editor) return <Box flexDirection="column"><Text color="red">{padLine("This vocabulary is no longer available.", width)}</Text><HintBar hints={["Esc back"]} width={width} /></Box>;
   const entry = editor.original;
   if (editor.mode === "confirm") {
     return <Box flexDirection="column">
@@ -81,7 +82,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       <Text>{padLine("", width)}</Text>
       {detailExitChoices(editor).map((choice, index) => <Text key={choice.label} color={index === editor.exitChoice ? "black" : "white"} backgroundColor={index === editor.exitChoice ? "white" : undefined}>{padLine(`${index === editor.exitChoice ? ">" : " "} ${choice.label}`, width)}</Text>)}
       <Text>{padLine("", width)}</Text>
-      <Text color={AUXILIARY_TEXT_COLOR}>{padLine("↑↓ select | Enter confirm | Esc continue editing", width)}</Text>
+      <HintBar hints={[["↑↓ choose", "↑↓"], "Enter confirm", ["Esc continue editing", "Esc continue"]]} width={width} />
     </Box>;
   }
   if (editor.mode === "tags" && editor.picker) {
@@ -95,13 +96,13 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       <Text>{padLine("", width)}</Text>
       {type.tags.length ? type.tags.slice(first, first + viewport).map((tag, index) => <Text key={tag.id} color={first + index === picker.cursor ? "black" : "white"} backgroundColor={first + index === picker.cursor ? "white" : undefined}>{padLine(`${first + index === picker.cursor ? ">" : " "} [${picker.tagIds.includes(tag.id) ? "●" : " "}] ${tag.name}`, width)}</Text>) : <Text color={AUXILIARY_TEXT_COLOR}>{padLine("No tags configured for this type.", width)}</Text>}
       <Text color={AUXILIARY_TEXT_COLOR}>{padLine(moreIndicator(first, viewport, type.tags.length), width)}</Text>
-      <Text color={AUXILIARY_TEXT_COLOR} italic>{padLine("↑↓ select | Space toggle | Enter stage and back | Esc cancel | Ctrl+S exit", width)}</Text>
+      <HintBar hints={[["↑↓ choose", "↑↓"], "Space toggle", ["Enter keep and back", "Enter keep"], "Ctrl+S exit", "Esc cancel"]} width={width} />
     </Box>;
   }
   if (editor.mode === "edit") return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary editor={editor} onChange={(value) => dispatch({ type: "change", value })} maxRows={usableRows(height) - 2} />
     <Text color="red">{padLine(editor.error, width)}</Text>
-    <Text color={AUXILIARY_TEXT_COLOR} italic>{padLine("↑↓ rows | Enter edit tags | Esc / Ctrl+S exit", width)}</Text>
+    <HintBar hints={[["↑↓ choose", "↑↓"], "Enter edit tags", "Esc/Ctrl+S exit"]} width={width} />
   </Box>;
   if (!entry) return <Box />;
   const currentIndex = entries.findIndex((item) => item.id === entry.id);
@@ -110,17 +111,11 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   const navigationHalfWidth = Math.max(1, Math.floor(width / 2) - 2);
   const previousLabel = previousEntry ? `← ${truncate(previousEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))}` : detailNavigationLabel(null, "previous");
   const nextLabel = nextEntry ? `${truncate(nextEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))} →` : detailNavigationLabel(null, "next");
-  const playHint = ttsHint(workbook, (code) => tts.supports(code));
-  const hints: KeyHint[] = [
-    ...(playHint ? [[playHint, "P/1-5 play | S stop"] as const] : []),
-    ...markHints(entry),
-    "Ctrl+E edit", "Esc back",
-  ];
   return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary maxRows={usableRows(height) - 2 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}
     {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
-    <Text color={AUXILIARY_TEXT_COLOR} italic>{centerLine(hintLines(hints, width)[0], width)}</Text>
+    <HintBar hints={[...playHints(workbook, tts), ...entryMarkHints(entry), "Ctrl+E edit", "Esc back"]} width={width} />
     <Box width={width} justifyContent="space-between"><Text>{previousLabel}</Text><Text>{nextLabel}</Text></Box>
   </Box>;
 }

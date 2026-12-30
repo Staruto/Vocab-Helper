@@ -3,7 +3,8 @@ import { useInput } from "ink";
 import displayWidth from "string-width";
 import { isActiveAttribute } from "../../../domain/attributes.js";
 import type { MetadataAttribute, WorkbookAttributesDraft } from "../../../data/db.js";
-import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type KeyHint, type SettingLine } from "../../components/setting-rows.js";
+import type { KeyHint } from "../../components/hint-bar.js";
+import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingLine } from "../../components/setting-rows.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SHOWN_TEXT_COLOR } from "../../theme.js";
 import { DELETE_HINTS, handleDeleteKey, handleEditKey, handlePanelKey, panelHints, wordCount, type PanelMessage, type SettingsPanel } from "./settings-panel.js";
 
@@ -218,7 +219,7 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
     const inactive = `${label}: inactive. Its text is kept, and comes back when you activate it.`;
     return displayWidth(inactive) <= width - 2 ? inactive : `${label}: inactive. Its text is kept for when you activate it.`;
   }
-  const hints: KeyHint[] = [["↑↓ select", "↑↓"]];
+  const hints: KeyHint[] = [["↑↓ choose", "↑↓"]];
   if (selectedField && !isActiveAttribute(selectedField)) hints.push("I activate");
   else if (!selectedField && section !== "vocabulary") hints.push("Enter add");
   else {

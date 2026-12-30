@@ -4,6 +4,7 @@ import truncate from "cli-truncate";
 import displayWidth from "string-width";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, FOCUS_BAR_TEXT_COLOR } from "../theme.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
+import { HintBar, type KeyHint } from "./hint-bar.js";
 import { CaretInputLine } from "./text-input.js";
 
 /** Width of a settings table, which its focus bar fills. */
@@ -40,34 +41,6 @@ export function SettingEditRow({ before = "", value, onChange, inputWidth, after
   </Text>;
 }
 
-/** A key hint, optionally with a shorter form for narrow terminals. */
-export type KeyHint = string | readonly [full: string, short: string];
-
-function packHints(hints: string[], width: number, separator: string): string[] {
-  const lines: string[] = [];
-  for (const hint of hints) {
-    const joined = lines.length ? `${lines[lines.length - 1]}${separator}${hint}` : hint;
-    if (lines.length && displayWidth(joined) <= width) lines[lines.length - 1] = joined;
-    else lines.push(hint);
-  }
-  return lines;
-}
-
-/** Shortens hints from the left until they fit, then gives up the first one, which is always plain navigation. */
-export function hintLines(hints: readonly KeyHint[], width: number, maxRows = 1, separator = " | "): string[] {
-  const wording = (shortened: number) => hints.map((hint, index) => typeof hint === "string" ? hint : hint[index < shortened ? 1 : 0]);
-  for (let shortened = 0; shortened <= hints.length; shortened++) {
-    const lines = packHints(wording(shortened), width, separator);
-    if (lines.length <= maxRows) return lines;
-  }
-  return packHints(wording(hints.length).slice(1), width, separator).slice(0, maxRows);
-}
-
-export function SettingFooter({ hints, width, rows = 1 }: { hints: readonly KeyHint[]; width: number; rows?: number }): JSX.Element {
-  const lines = hintLines(hints, width - 2, rows);
-  return <>{Array.from({ length: rows }, (_, index) => <Text key={index} color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{`  ${lines[index] ?? ""}`}</Text>)}</>;
-}
-
 export type SettingLine = { id: string; focused?: boolean; element: JSX.Element } | { id: string; spacer: true };
 
 type SettingListProps = {
@@ -99,6 +72,6 @@ export function SettingList({ header, lines, detail, danger = false, hints, foot
     {shown.slice(first, first + viewport).map((line) => <React.Fragment key={line.id}>{"spacer" in line ? <Text>{" "}</Text> : line.element}</React.Fragment>)}
     <Text color={AUXILIARY_TEXT_COLOR}>{`  ${moreIndicator(first, viewport, shown.length).trim()}`}</Text>
     <Box height={detailRows} paddingLeft={2} overflow="hidden"><Text color={danger ? DANGER_COLOR : undefined}>{detail || " "}</Text></Box>
-    <SettingFooter hints={hints} width={width} rows={footerRows} />
+    <HintBar hints={hints} width={width} indent={2} rows={footerRows} />
   </Box>;
 }

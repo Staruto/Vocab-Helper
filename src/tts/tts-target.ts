@@ -29,8 +29,3 @@ export function ttsTargetForKey(workbook: WorkbookRow, entry: EntryRow, input: s
   const text = exampleSpeechText(entry.attributes[field.key] ?? "");
   return text ? { kind: "example", text } : null;
 }
-
-export function ttsHint(workbook: WorkbookRow, supportsLanguage: (languageCode: string) => boolean): string | null {
-  const languageCode = workbook.vocabularyLanguageCode;
-  return languageCode && supportsLanguage(languageCode) ? "P vocabulary | 1-5 examples | S stop" : null;
-}

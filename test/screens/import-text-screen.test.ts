@@ -78,7 +78,7 @@ test("import defaults saved in settings apply to the next /import", options, () 
   await key(DOWN, /> Test data +‹ Keep ›/);
   await key(" ", /> Test data \* +‹ Reset ›/);
   await key(CTRL_S, /Saved\./);
-  await key(ESC, /←\/→ tabs/);
+  await key(ESC, /←→ tabs/);
   await key(ESC, /Page 1\/1/);
   await key("/import", /import/);
   await key(ENTER, /No records yet/);

@@ -3,8 +3,9 @@ import displayWidth from "string-width";
 import type { WorkbookRow } from "../../data/db.js";
 import { canRememberImportPath, changedWordCount, filterImportRows, IMPORT_FILTERS, selectedImportIndex, visibleImportRows, type ImportFilter, type ImportFocus, type ImportPreviewMode, type ImportPreviewRow } from "../../state/import-preview.js";
 import type { Intent } from "../../state/orchestration.js";
+import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { ScrollRows } from "../components/scroll-rows.js";
-import { padCell, rowMarker, SettingEditRow, SettingFooter, SettingRow, type KeyHint } from "../components/setting-rows.js";
+import { padCell, rowMarker, SettingEditRow, SettingRow } from "../components/setting-rows.js";
 import { fitImportRows, importDetailRows, importRowColors, importRowStatus, importScreenLayout, importSummaryLines, importTextRows, testDataDescription, type ImportDetailRow, type ImportLine } from "../display/import-display.js";
 import { centerLine } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, DIFF_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, GRAY_TIER_COLOR } from "../theme.js";
@@ -18,11 +19,11 @@ type ImportScreenProps = { mode: ImportPreviewMode; workbook: WorkbookRow; width
 
 function focusHints(focus: ImportFocus, row?: ImportPreviewRow): readonly KeyHint[] {
   switch (focus) {
-    case "source": return ["←/→ source"];
+    case "source": return ["←→ source"];
     case "path": return ["Enter load file", ["Ctrl+U clear", "Ctrl+U"]];
     case "remember": case "testData": return ["Space change"];
-    case "filters": return ["←/→ filter"];
-    case "records": return [["←/→ pages", "←/→"], ...(row?.item ? [[row.excluded ? "Space include" : "Space leave out", "Space"] as const] : []), ["Enter details", "Enter"]];
+    case "filters": return ["←→ filter"];
+    case "records": return [["←→ pages", "←→"], ...(row?.item ? [[row.excluded ? "Space include" : "Space leave out", "Space"] as const] : []), ["Enter details", "Enter"]];
   }
 }
 
@@ -100,7 +101,7 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
       <Text>{" "}</Text>
       <ScrollRows key={selected.record.recordNumber} maxRows={Math.max(2, terminalRows - 5)} width={width}
         rows={lines.map((line, lineIndex) => ({ id: String(lineIndex), element: <DetailLine row={line} indent="  " /> }))} />
-      <SettingFooter width={width} hints={[...(selected.item ? [selected.excluded ? "Space include" : "Space leave out"] : []), "Ctrl+S import", "Enter/Esc back"]} />
+      <HintBar width={width} indent={2} hints={[...(selected.item ? [selected.excluded ? "Space include" : "Space leave out"] : []), "Ctrl+S import", "Enter/Esc back"]} />
     </Box>;
   }
 
@@ -157,6 +158,6 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
         </Box>
       : <>{list}{gap}{details}</>}
     {gap}
-    <SettingFooter width={width} hints={[["↑↓ select", "↑↓"], ...focusHints(focus, selected), ...(mode.pasted ? [["E edit text", "E"] as const] : focus === "path" || !mode.path ? [] : [["R reload", "R"] as const]), "Ctrl+S import", ["Esc cancel", "Esc"]]} />
+    <HintBar width={width} indent={2} hints={[["↑↓ choose", "↑↓"], ...focusHints(focus, selected), ...(mode.pasted ? [["E edit text", "E"] as const] : focus === "path" || !mode.path ? [] : [["R reload", "R"] as const]), "Ctrl+S import", ["Esc cancel", "Esc"]]} />
   </Box>;
 }

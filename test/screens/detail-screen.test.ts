@@ -90,7 +90,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key("/edit", /\/edit/);
     await key("\r", /or type its ID here/);
     await key(String(entry.id), /\/edit 1/);
-    let rendered = await key("\r", /↑↓ rows/);
+    let rendered = await key("\r", /Esc\/Ctrl\+S exit/);
     assert.match(stripVTControlCharacters(rendered), /\nVocabulary\s*\n>\s+Word:/);
     const vocabularyHeading = rendered.split("\n").find((line) => stripVTControlCharacters(line).trim() === "Vocabulary")!;
     assert.match(vocabularyHeading, /\x1b\[1m/);
@@ -100,7 +100,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     rendered = await key("X", /Word:\s+猫X/);
     assertSelectedRow(rendered, "Word", true);
     assert.match(stripVTControlCharacters(attributeLine(rendered, "Word")), /^> \*Word:/);
-    await key("\x1b[D", /↑↓ rows/);
+    await key("\x1b[D", /Esc\/Ctrl\+S exit/);
     rendered = await key(down, /Meaning:\s+primary/);
     assertSelectedRow(rendered, "Meaning", true);
     assert.match(attributeLine(rendered, "Word"), /38;2;229;198;95m/);
@@ -120,16 +120,16 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key(down, /> Discard Changes/);
     rendered = await key("\r", /Ctrl\+E edit/);
     assert.match(stripVTControlCharacters(rendered), /\nVocabulary\s*\nWord:/);
-    await key("\x05", /↑↓ rows/);
+    await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("\x1b", /Ctrl\+E edit/); // An unchanged exit skips confirmation.
     await key("\x1b[C", /Word:\s+second/);
     await key("\x1b[D", /Word:\s+猫/);
     await key("\x1b", /Page 1\/1/);
     await key("/view 1", /\/view 1/);
     await key("\r", /Ctrl\+E edit/);
-    await key("\x05", /↑↓ rows/);
+    await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("!", /Word:\s+猫!/);
-    for (let index = 0; index < 7; index++) await key(down, /↑↓ rows/);
+    for (let index = 0; index < 7; index++) await key(down, /Esc\/Ctrl\+S exit/);
     rendered = output;
     assert.match(stripVTControlCharacters(rendered), /Hidden:\s+\[secret\]/);
     assert.match(stripVTControlCharacters(rendered), /Empty:/);
@@ -160,7 +160,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     assert.match(stripVTControlCharacters(rendered), /Last tested:\s+2026-10-30/);
     assert.match(stripVTControlCharacters(rendered), /Next deadline:\s+2026-11-06/);
     assert.doesNotMatch(stripVTControlCharacters(output), /Hidden:/);
-    await key("\x05", /↑↓ rows/);
+    await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("?", /Word:\s+猫!\?/);
     await key("\x13", /Unsaved vocabulary changes/);
     await key(down, /> Save Changes \(Reset Test Data\)/);
@@ -192,7 +192,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key("\x13", /Unsaved vocabulary changes/);
     rendered = await key("\r", /Ctrl\+E edit/);
     assert.match(stripVTControlCharacters(rendered), /Word:\s+created/);
-    await key("\x05", /rows/);
+    await key("\x05", /Esc\/Ctrl\+S exit/);
     rendered = await key(down, /Meaning:/);
     assertSelectedRow(rendered, "Meaning", true);
     await key("new meaning", /Meaning:\s+new meaning/);
@@ -200,7 +200,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key("alternate", /Other meaning:\s+alternate/);
     await key(up, /Meaning:\s+new meaning/);
     await key("!", /Meaning:\s+new meaning!/);
-    for (let index = 0; index < 5; index++) await key(down, /rows/);
+    for (let index = 0; index < 5; index++) await key(down, /Esc\/Ctrl\+S exit/);
     await key("\r", /Select tags/);
     await key(" ", /one/);
     await key("\x13", /Unsaved vocabulary changes/);
@@ -213,7 +213,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     rendered = await key("\r", /Ctrl\+E edit/);
     assert.match(stripVTControlCharacters(rendered), /Word:\s+created/);
     assert.match(stripVTControlCharacters(rendered), /Other meaning:\s+alternate/);
-    await key("\x05", /rows/);
+    await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("!", /Word:\s+created!/);
     rendered = await key("\x13", /Unsaved vocabulary changes/);
     assert.match(stripVTControlCharacters(rendered), /Save Changes \(Preserve Test Data\)/);

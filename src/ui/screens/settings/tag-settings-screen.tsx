@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useInput } from "ink";
 import displayWidth from "string-width";
 import type { TagTypeDraft } from "../../../data/db.js";
-import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type KeyHint, type SettingCell, type SettingLine } from "../../components/setting-rows.js";
+import type { KeyHint } from "../../components/hint-bar.js";
+import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingCell, type SettingLine } from "../../components/setting-rows.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SHOWN_TEXT_COLOR } from "../../theme.js";
 import { DELETE_HINTS, handleDeleteKey, handleEditKey, handlePanelKey, panelHints, wordCount, type PanelMessage, type SettingsPanel } from "./settings-panel.js";
 
@@ -146,7 +147,7 @@ export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: 
     return selectedTag ? `${selectedTag.name}: a tag in ${selectedType.name}.`
       : `${selectedType.name}: ${selectedType.visible ? "shown as a column in the word list." : "hidden from the word list."}`;
   }
-  const hints: KeyHint[] = [["↑↓ select", "↑↓"], selectedType ? "Enter rename" : "Enter add"];
+  const hints: KeyHint[] = [["↑↓ choose", "↑↓"], selectedType ? "Enter rename" : "Enter add"];
   if (selected.kind === "type") hints.push(["Space show/hide", "Space show"]);
   if (selectedType) hints.push("A add tag", "D delete");
   return <SettingList header={`    ${padCell("Name", nameWidth)}${gap}${padCell(columnHeading, visibilityWidth)}${gap}Tags`} lines={lines}

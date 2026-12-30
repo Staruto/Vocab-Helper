@@ -4,7 +4,8 @@ import type { EntryRow, TagType, WorkbookRow } from "../../data/db.js";
 import { blankImportRecord, parseLabeledTextImport } from "../../domain/import.js";
 import { countImportText, type ImportTextMode } from "../../state/import-preview.js";
 import type { Intent } from "../../state/orchestration.js";
-import { padCell, rowMarker, SettingFooter, SettingRow, type KeyHint } from "../components/setting-rows.js";
+import { HintBar, type KeyHint } from "../components/hint-bar.js";
+import { padCell, rowMarker, SettingRow } from "../components/setting-rows.js";
 import { TextArea } from "../components/text-area.js";
 import { importTextSummary, importTextLayout } from "../display/import-display.js";
 import { centerLine } from "../text-layout.js";
@@ -33,7 +34,7 @@ export function ImportTextScreen({ mode, text, entries, tagTypes, workbook, widt
   });
 
   const gap = spacious ? <Text>{" "}</Text> : null;
-  const hints: KeyHint[] = onSource ? ["↓ text", "←/→ source"] : [["↑↓ move", "↑↓"], ["Ctrl+T blank record", "Ctrl+T record"], ["Ctrl+U clear", "Ctrl+U"]];
+  const hints: KeyHint[] = onSource ? ["↓ text", "←→ source"] : [["↑↓ move", "↑↓"], ["Ctrl+T blank record", "Ctrl+T record"], ["Ctrl+U clear", "Ctrl+U"]];
   return <Box flexDirection="column">
     <Text color="cyan" bold>{centerLine(`Import - ${workbook.name}`, width)}</Text>
     {gap}
@@ -45,6 +46,6 @@ export function ImportTextScreen({ mode, text, entries, tagTypes, workbook, widt
     {gap}
     <Text wrap="truncate-end" color={mode.error ? DANGER_COLOR : undefined}>{`  ${mode.error ?? summary}`}</Text>
     {gap}
-    <SettingFooter width={width} hints={[...hints, "Ctrl+P preview", ["Esc cancel", "Esc"]]} />
+    <HintBar width={width} indent={2} hints={[...hints, "Ctrl+P preview", ["Esc cancel", "Esc"]]} />
   </Box>;
 }
