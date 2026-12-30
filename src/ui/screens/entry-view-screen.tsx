@@ -12,6 +12,7 @@ import { backend } from "../services.js";
 import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { padLine, truncate } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, ERROR_COLOR } from "../theme.js";
+import { ChoiceRow } from "../components/choice-row.js";
 import { EntryDetails } from "../components/entry-details.js";
 import { HintBar } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
@@ -81,7 +82,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       <PageTitle text="Unsaved vocabulary changes" width={width} />
       <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Choose what to do with your staged changes.", width)}</Text>
       <Text>{padLine("", width)}</Text>
-      {detailExitChoices(editor).map((choice, index) => <Text key={choice.label} color={index === editor.exitChoice ? "black" : "white"} backgroundColor={index === editor.exitChoice ? "white" : undefined}>{padLine(`${index === editor.exitChoice ? ">" : " "} ${choice.label}`, width)}</Text>)}
+      {detailExitChoices(editor).map((choice, index) => <ChoiceRow key={choice.label} text={choice.label} selected={index === editor.exitChoice} width={width} color="white" />)}
       <Text>{padLine("", width)}</Text>
       <HintBar hints={[["↑↓ choose", "↑↓"], "Enter confirm", ["Esc continue editing", "Esc continue"]]} width={width} />
     </Box>;
@@ -95,7 +96,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       <PageTitle text={`${entry?.vocabulary ?? "New Vocabulary"} — ${type.name}`} width={width} />
       <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Select tags. Changes remain staged until saved.", width)}</Text>
       <Text>{padLine("", width)}</Text>
-      {type.tags.length ? type.tags.slice(first, first + viewport).map((tag, index) => <Text key={tag.id} color={first + index === picker.cursor ? "black" : "white"} backgroundColor={first + index === picker.cursor ? "white" : undefined}>{padLine(`${first + index === picker.cursor ? ">" : " "} [${picker.tagIds.includes(tag.id) ? "●" : " "}] ${tag.name}`, width)}</Text>) : <Text color={AUXILIARY_TEXT_COLOR}>{padLine("No tags configured for this type.", width)}</Text>}
+      {type.tags.length ? type.tags.slice(first, first + viewport).map((tag, index) => <ChoiceRow key={tag.id} text={`[${picker.tagIds.includes(tag.id) ? "●" : " "}] ${tag.name}`} selected={first + index === picker.cursor} width={width} color="white" />) : <Text color={AUXILIARY_TEXT_COLOR}>{padLine("No tags configured for this type.", width)}</Text>}
       <Text color={AUXILIARY_TEXT_COLOR}>{padLine(moreIndicator(first, viewport, type.tags.length), width)}</Text>
       <HintBar hints={[["↑↓ choose", "↑↓"], "Space toggle", ["Enter keep and back", "Enter keep"], "Ctrl+S exit", "Esc cancel"]} width={width} />
     </Box>;

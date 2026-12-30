@@ -270,7 +270,7 @@ export class VocabularyRepository {
     this.db.prepare("UPDATE app_settings SET tier_colors_enabled = ? WHERE singleton_id = 1").run(enabled ? 1 : 0);
     return enabled;
   }
-  /** Whether the selected list row is highlighted in its own text color instead of white. */
+  /** Whether the selected list row has its tier color behind it instead of violet. */
   getTierSelectionEnabled(): boolean {
     return Number((this.db.prepare("SELECT tier_selection_enabled FROM app_settings WHERE singleton_id = 1").get() as { tier_selection_enabled: number }).tier_selection_enabled) === 1;
   }

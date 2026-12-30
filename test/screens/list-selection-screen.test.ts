@@ -10,7 +10,7 @@ import { stripVTControlCharacters } from "node:util";
 import { VocabularyRepository } from "../../src/data/db.js";
 import { ENTER, ESC, UP, withTui } from "../support/tui.js";
 
-test("inverse row selection opens details and restores the search, the command draft, and the selected word", { timeout: 30_000 }, async () => {
+test("row selection opens details and restores the search, the command draft, and the selected word", { timeout: 30_000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-selection-screen-"));
   const path = join(directory, "vocab.db");
   const repository = new VocabularyRepository(path);
@@ -58,13 +58,13 @@ test("inverse row selection opens details and restores the search, the command d
   }
   function assertSelection(rendered: string, id: number | null): void {
     const rows = rendered.split("\n").filter((line) => /^│ #\d+ /.test(stripVTControlCharacters(line)));
-    const selected = rows.filter((line) => /\x1b\[7m/.test(line));
+    const selected = rows.filter((line) => line.startsWith("\x1b[48;2;42;36;64m"));
     assert.equal(selected.length, id === null ? 0 : 1, `Unexpected selection: ${stripVTControlCharacters(rendered)}`);
     if (id === null) return;
     assert.match(stripVTControlCharacters(selected[0]), new RegExp(`^│ #${id} +│ match${id}\\s`));
     assert.match(stripVTControlCharacters(selected[0]), / noun +│.*│$/);
-    assert.doesNotMatch(selected[0], /38;2;(119;119;119|138;138;138|90;90;90)m/);
-    const unselected = rows.find((line) => !/\x1b\[7m/.test(line));
+    assert.doesNotMatch(selected[0], /38;2;(138;138;138|90;90;90)m/); // Lighter shades on the violet background.
+    const unselected = rows.find((line) => line !== selected[0]);
     assert.ok(unselected);
     assert.match(unselected, /38;2;119;119;119m/);
     assert.match(unselected, /38;2;138;138;138m/);

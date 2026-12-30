@@ -337,8 +337,8 @@ test("Ctrl+S saves every changed section in place", { timeout: 30_000 }, async (
     await a.press("apid", /> apid +○ hidden +new/); // Shortcut letters are typed as text.
     for (let i = 0; i < 3; i++) await a.press("\x7f");
     const typed = await a.press("pt", /> apt +○ hidden/);
-    assert.match(settingsRow(typed, "> apt"), /\x1b\[48;2;180;160;255m/);
-    assert.match(settingsRow(typed, "> apt"), /\x1b\[48;2;255;255;255m\x1b\[30m \x1b/); // White block caret.
+    assert.match(settingsRow(typed, "> apt"), /\x1b\[48;2;42;36;64m/);
+    assert.match(settingsRow(typed, "> apt"), /\x1b\[47m\x1b\[30m \x1b|\x1b\[30m\x1b\[47m \x1b/); // White block caret.
     await a.press("\r", /> apt +○ hidden +new/);
     await a.press("p", /Save this new meaning before/);
     let rendered = await a.press("\x13", /Saved\./);
@@ -354,10 +354,10 @@ test("Ctrl+S saves every changed section in place", { timeout: 30_000 }, async (
     await a.press("\x13", /Saved\./);
     await a.press(down, /> +Meaning/); await a.press(down, /> \+ Add meaning/); await a.press(down, /> +Note/);
     let confirming = await a.press("d", /Delete Note\? Its text will be removed from 1 word when you save\./);
-    assert.match(settingsRow(confirming, "> Note"), /\x1b\[38;2;255;138;128m/);
+    assert.match(settingsRow(confirming, "> Note"), /\x1b\[48;2;74;31;39m.*\x1b\[38;2;255;138;128m/);
     assert.match(plain(confirming), /^ {2}Y delete · Esc cancel/m);
     confirming = await a.press(esc, /Note: your own field/);
-    assert.match(settingsRow(confirming, "> Note"), /\x1b\[38;2;180;160;255m/);
+    assert.match(settingsRow(confirming, "> Note"), /\x1b\[48;2;42;36;64m.*\x1b\[38;2;197;168;255m/);
     await a.press("d", /Delete Note\?/);
     await a.press("y", /Note will be deleted when you save/);
     await a.press("\x13", /Confirm data removal/);
@@ -419,13 +419,14 @@ test("an inactive preset shows no list column until it is activated", { timeout:
   } finally { await a.close(); }
 });
 
-test("tier-colored selection highlights each row in its own color once saved", { timeout: 30_000 }, async () => {
+test("the selected word keeps its tier color, or has it as the background with tier-colored selection", { timeout: 30_000 }, async () => {
   const a = await app(80);
   const bar = (rendered: string) => {
-    const row = rendered.split("\n").find((line) => line.includes("\x1b[7m") && /^│ #\d+ /.test(plain(line)));
+    const row = rendered.split("\n").find((line) => line.includes("\x1b[48;2;") && /^│ #\d+ /.test(plain(line)));
     assert.ok(row, `No selected row: ${plain(rendered)}`);
     return row;
   };
+  const violet = /^\x1b\[48;2;42;36;64m/;
   try {
     a.read((r) => {
       const mixed = r.addEntry(a.workbook.id, "mixed", "sometimes right");
@@ -433,7 +434,9 @@ test("tier-colored selection highlights each row in its own color once saved", {
       assert.equal(r.getEntry(mixed.id)?.tier, "yellow");
     });
     await a.frame(/> Settings keyboard test/); await a.press("\r", /Page 1\/1/);
-    await a.press(up); assert.doesNotMatch(bar(await a.press(up)), /\x1b\[[34]8;2;/); // White by default.
+    await a.press(up);
+    let row = bar(await a.press(up));
+    assert.match(row, violet); assert.match(row, /38;2;229;198;95m[^│]*mixed/);
     await a.press("/", /> \//); await a.press("setting", /\/setting/); await a.press("\r", /General +Attributes/);
     await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
     await a.press(down, /> Tier colors/); await a.press(down, /> Tier-colored selection +‹ Off ›/);
@@ -442,16 +445,16 @@ test("tier-colored selection highlights each row in its own color once saved", {
     assert.equal(a.read((r) => r.getTierSelectionEnabled()), true);
     await a.leave(/Page 1\/1/);
     await a.press(up);
-    const yellow = bar(await a.press(up));
-    assert.match(plain(yellow), /mixed/);
-    assert.match(yellow, /38;2;229;198;95m/); assert.match(yellow, /48;2;12;12;12m/);
-    const gray = bar(await a.press(up));
-    assert.match(plain(gray), /atom.* Tag 00 │/);
-    assert.match(gray, /38;2;119;119;119m/); assert.doesNotMatch(gray, /38;2;95;215;215m/);
-    a.read((r) => r.setTierColorsEnabled(false)); // Without tier colors the text is white, so the bar is too.
+    row = bar(await a.press(up));
+    assert.match(row, /^\x1b\[48;2;69;58;23m/); assert.match(row, /38;2;255;255;255m[^│]*mixed/);
+    row = bar(await a.press(up));
+    assert.match(row, /^\x1b\[48;2;51;51;51m/); assert.match(plain(row), /atom.* Tag 00 │/);
+    a.read((r) => r.setTierColorsEnabled(false)); // The setting has no effect without tier colors.
     await a.restart();
     await a.frame(/> Settings keyboard test/); await a.press("\r", /Page 1\/1/);
-    await a.press(up); assert.doesNotMatch(bar(await a.press(up)), /\x1b\[[34]8;2;/);
+    await a.press(up);
+    row = bar(await a.press(up));
+    assert.match(row, violet); assert.match(row, /38;2;197;168;255m[^│]*mixed/);
   } finally { await a.close(); }
 });
 
@@ -500,11 +503,13 @@ function settingsRow(rendered: string, label: string): string {
   return row;
 }
 
+const SELECTED_ROW = "\x1b[48;2;42;36;64m";
+
+/** The focused row is violet to its end, and shows its status in `color`. */
 function assertTtsFocus(rendered: string, label: string, color: string, width: number): void {
   const row = settingsRow(rendered, label);
-  assert.match(row, /^\x1b\[7m/);
-  assert.ok(row.includes(`\x1b[38;2;${color}m`));
-  assert.equal((row.match(/\x1b\[27m/g) ?? []).length, 1);
+  assert.ok(row.includes(SELECTED_ROW));
+  assert.ok(row.includes(`\x1b[${color}m`), `Missing color ${color}: ${JSON.stringify(row)}`);
   assert.equal(displayWidth(plain(row)), width);
 }
 
@@ -535,7 +540,7 @@ test("interactive startup and committed enable check only supported local engine
     await a.press(down, /> Text-to-speech/);
     await a.press("\r", /‹ Enabled ›/);
     rendered = await a.press(down, /Setup complete/);
-    assertTtsFocus(rendered, "VOICEVOX", "58;150;221", 64);
+    assertTtsFocus(rendered, "VOICEVOX", "36", 64);
     assert.deepEqual(requests(), []);
     await a.leave(/Unsaved settings changes/);
     await a.press("\r", /Page 1\/1/);
@@ -568,26 +573,24 @@ test("TTS shows engine metadata, the engine in use separately from focus", { tim
     assert.deepEqual(ttsDetails(rendered), ["", ""]);
     assert.doesNotMatch(plain(rendered), /Using model|Disabled/);
     rendered = await a.press(down, /> Text-to-speech/);
-    assertTtsFocus(rendered, "Text-to-speech", "180;160;255", 80);
-    assert.doesNotMatch(settingsRow(rendered, "Windows SAPI"), /\x1b\[7m/);
+    assertTtsFocus(rendered, "Text-to-speech", "38;2;197;168;255", 80);
+    assert.ok(!settingsRow(rendered, "Windows SAPI").includes(SELECTED_ROW));
     assert.deepEqual(ttsDetails(rendered), ["", ""]);
     rendered = await a.press(down, /> +VOICEVOX/);
-    assertTtsFocus(rendered, "VOICEVOX", "197;15;31", 80);
-    assert.doesNotMatch(settingsRow(rendered, "VOICEVOX"), /\x1b\[1m/);
-    assert.doesNotMatch(settingsRow(rendered, "Text-to-speech"), /\x1b\[7m/);
+    assertTtsFocus(rendered, "VOICEVOX", "38;2;255;138;128", 80);
+    assert.ok(!settingsRow(rendered, "Text-to-speech").includes(SELECTED_ROW));
     assert.match(plain(settingsRow(rendered, "Windows SAPI")), /Windows SAPI in use/);
     assert.deepEqual(ttsDetails(rendered), ["", "✗ unreachable", ""]);
     assert.match(plain(rendered), /Enter use/);
     rendered = await a.press(down, /> {3}Windows SAPI in use/);
-    assertTtsFocus(rendered, "Windows SAPI", "22;198;12", 80);
-    assert.match(settingsRow(rendered, "Windows SAPI"), /\x1b\[1mWindows SAPI\x1b\[22m in use/);
-    assert.doesNotMatch(settingsRow(rendered, "Windows SAPI"), /\x1b\[38;2;197;168;255m/);
+    assertTtsFocus(rendered, "Windows SAPI", "38;2;63;193;63", 80);
+    assert.match(settingsRow(rendered, "Windows SAPI"), /\x1b\[1mWindows SAPI\x1b\[22m/);
     assert.deepEqual(ttsDetails(rendered), ["", "● ready", ""]);
     await a.press(down, /> +Azure Speech/);
     rendered = await a.press(down);
     const row = settingsRow(rendered, "Azure Speech");
     assert.match(plain(row), /> +Azure Speech/);
-    assertTtsFocus(rendered, "Azure Speech", "118;118;118", 80);
+    assertTtsFocus(rendered, "Azure Speech", "38;2;176;176;176", 80);
     assert.deepEqual(ttsDetails(rendered), ["", "○ not configured", "Press C to configure.", ""]);
     await a.press("\r", /Press C to configure/);
     rendered = await a.leave(/Settings closed/);
@@ -612,7 +615,7 @@ test("shared Save disables TTS, remembers a staged engine, and restores it when 
     for (const label of ["ENGINE", "Model", "VOICEVOX", "Windows SAPI", "Azure Speech", "Voice"]) {
       const row = settingsRow(rendered, label);
       assert.match(row, /\x1b\[38;2;138;138;138m/);
-      assert.doesNotMatch(row, /\x1b\[7m/);
+      assert.ok(!row.includes(SELECTED_ROW));
     }
     assert.match(plain(rendered), /Windows SAPI in use/);
     assert.match(plain(await a.press(down)), /> Text-to-speech/);
@@ -694,7 +697,7 @@ test("at 40 columns, the TTS fields fit and reverting the toggle leaves settings
     await a.press(down, /> +VOICEVOX/);
     rendered = await a.press(down, /automatic · local/);
     assert.match(plain(rendered), /> {3}Windows SAPI in use/);
-    assertTtsFocus(rendered, "Windows SAPI", "22;198;12", 40);
+    assertTtsFocus(rendered, "Windows SAPI", "38;2;63;193;63", 40);
     assert.match(plain(rendered), /↑↓ · Enter use · R recheck · Esc/);
     await a.press("\r");
     await a.press(up, /> +VOICEVOX/);
@@ -715,7 +718,7 @@ test("VOICEVOX and Azure can be configured, tested, saved and rechecked", { time
     assert.match(plain(focused), /C configure/);
     const opened = await a.press("c", /Endpoint\s+http:\/\/127\.0\.0\.1:50021/);
     assert.match(plain(opened), /VOICEVOX settings +○ not in use/);
-    assert.doesNotMatch(settingsRow(opened, "Endpoint"), /\x1b\[7m/);
+    assert.ok(settingsRow(opened, "Endpoint").includes(SELECTED_ROW));
     await a.press("\r", /Enter keep/);
     await a.press("\x15");
     await a.press("http://127.0.0.1:50022/", /Endpoint\s+http:\/\/127\.0\.0\.1:50022\//);
@@ -738,7 +741,7 @@ test("VOICEVOX and Azure can be configured, tested, saved and rechecked", { time
     await a.press("\r", /Test finished/);
     assert.equal(existsSync(join(a.directory, "tts-voicevox.json")), false);
     const checking = await a.press(esc, /> +VOICEVOX\s+… checking/);
-    assertTtsFocus(checking, "VOICEVOX", "118;118;118", 80);
+    assertTtsFocus(checking, "VOICEVOX", "38;2;176;176;176", 80);
     const ready = await a.frame(/> +VOICEVOX\s+● ready/);
     const footerRow = (frame: string) => plain(frame).split("\n").findIndex((line) => /^ {2}\S.* · Esc/.test(line));
     assert.ok(footerRow(ready) >= 0);

@@ -108,8 +108,8 @@ export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: 
     return { id: "edit", focused: true, element: <SettingEditRow before={before} value={edit?.value ?? ""} inputWidth={nameWidth - before.length} after={after} width={tableWidth} inputKey="tag-edit"
       onChange={(value) => { setEdit((current) => current && { ...current, value }); setMessage(undefined); }} /> };
   }
-  function row(id: string, active: boolean, cells: SettingCell[]): SettingLine {
-    return { id, focused: active, element: <SettingRow focused={active} danger={deleting !== undefined} width={tableWidth} cells={[{ text: rowMarker(active) }, ...cells]} /> };
+  function row(id: string, active: boolean, [name, ...cells]: SettingCell[]): SettingLine {
+    return { id, focused: active, element: <SettingRow focused={active} danger={deleting !== undefined} width={tableWidth} cells={[{ ...name, text: rowMarker(active) + name.text }, ...cells]} /> };
   }
   types.forEach((type, typeIndex) => {
     if (typeIndex) lines.push({ id: `space-${typeIndex}`, spacer: true });

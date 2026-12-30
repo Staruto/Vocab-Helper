@@ -69,7 +69,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     let rendered = "";
     for (let index = 0; index < 10; index++) rendered = await key("\x1b[A");
     text = assertFits(rendered, 24);
-    const selected = rendered.split("\n").filter((line) => /\x1b\[7m/.test(line) && /#\d+ /.test(line));
+    const selected = rendered.split("\n").filter((line) => line.startsWith("\x1b[48;2;42;36;64m") && /#\d+ /.test(line));
     assert.equal(selected.length, 1);
     assert.match(stripVTControlCharacters(selected[0]), /#1 +│ word1 /);
 
@@ -95,7 +95,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     rendered = await key("/", /\/list/);
     text = assertFits(rendered, 24);
     assert.match(text, /^> \/ *$/m);
-    const held = rendered.split("\n").filter((line) => /\x1b\[7m/.test(line) && /#\d+ /.test(stripVTControlCharacters(line)));
+    const held = rendered.split("\n").filter((line) => line.startsWith("\x1b[48;2;42;36;64m") && /#\d+ /.test(stripVTControlCharacters(line)));
     assert.equal(held.length, 1); // The word stays selected, and in view, while a command is typed.
     assert.match(stripVTControlCharacters(held[0]), /#10 +│ word10 /);
     assert.match(stripVTControlCharacters(await key("del", /Delete the selected word/)), /^> \/del *$/m);

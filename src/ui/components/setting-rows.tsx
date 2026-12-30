@@ -1,12 +1,12 @@
 import React from "react";
 import { Box, Text } from "ink";
 import { displayWidth } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, FOCUS_BAR_CARET_COLOR, FOCUS_BAR_TEXT_COLOR } from "../theme.js";
+import { AUXILIARY_TEXT_COLOR, DANGER_COLOR, DANGER_ROW_COLOR, SELECTED_ROW_AUXILIARY_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, selectedRowTextColor } from "../theme.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 import { HintBar, type KeyHint } from "./hint-bar.js";
 import { CaretInputLine } from "./text-input.js";
 
-/** Width of a settings table, which its focus bar fills. */
+/** Width of a settings table, which the background of its focused row fills. */
 export const SETTING_TABLE_WIDTH = 58;
 const WIDE_TERMINAL = 76;
 const SHORT_TERMINAL = 20;
@@ -16,21 +16,21 @@ export type SettingCell = { text: string; color?: string };
 /** Text before a row's name; the focused row is marked. */
 export function rowMarker(focused: boolean): string { return focused ? "  > " : "    "; }
 
-/** One line of a settings list. The focused row is a bar at least `width` wide, so its cells drop their own colors. */
+/** One line of a settings list. The first cell holds the marker and the row's name, which stands out in the focused row. */
 export function SettingRow({ cells, focused = false, danger, width }: { cells: SettingCell[]; focused?: boolean; danger?: boolean; width: number }): JSX.Element {
   if (!focused) return <Text wrap="truncate-end">{cells.map((cell, index) => <Text key={index} color={cell.color}>{cell.text}</Text>)}</Text>;
   const text = cells.map((cell) => cell.text).join("");
-  return <Text wrap="truncate-end" inverse color={danger ? DANGER_COLOR : ACCENT_COLOR} backgroundColor={FOCUS_BAR_TEXT_COLOR}>
-    {text}{" ".repeat(Math.max(0, width - displayWidth(text)))}
+  const nameColor = danger ? DANGER_COLOR : SELECTED_TEXT_COLOR;
+  return <Text wrap="truncate-end" backgroundColor={danger ? DANGER_ROW_COLOR : SELECTED_ROW_COLOR}>
+    {cells.map((cell, index) => <Text key={index} bold={index === 0} color={index === 0 ? nameColor : selectedRowTextColor(cell.color)}>{cell.text}</Text>)}{" ".repeat(Math.max(0, width - displayWidth(text)))}
   </Text>;
 }
 
 /** The focused row while its text is edited in place; the columns after it stay put. */
 export function SettingEditRow({ before = "", value, onChange, inputWidth, after = "", width, inputKey }: { before?: string; value: string; onChange: (value: string) => void; inputWidth: number; after?: string; width: number; inputKey: string }): JSX.Element {
   const start = rowMarker(true) + before;
-  // Direct colors instead of inverse, which would also swap the caret's colors.
-  return <Text wrap="truncate-end" color={FOCUS_BAR_TEXT_COLOR} backgroundColor={ACCENT_COLOR}>
-    {start}<CaretInputLine value={value} onChange={onChange} width={inputWidth} inputKey={inputKey} caretColor={FOCUS_BAR_CARET_COLOR} />{after}
+  return <Text wrap="truncate-end" backgroundColor={SELECTED_ROW_COLOR}>
+    <Text bold color={SELECTED_TEXT_COLOR}>{start}</Text><CaretInputLine value={value} onChange={onChange} width={inputWidth} inputKey={inputKey} /><Text color={SELECTED_ROW_AUXILIARY_COLOR}>{after}</Text>
     {" ".repeat(Math.max(0, width - displayWidth(start) - inputWidth - displayWidth(after)))}
   </Text>;
 }

@@ -4,7 +4,7 @@ import { entryAttributeValue, isActiveAttribute } from "../../domain/attributes.
 import { EntryRow, MetadataAttribute, TagType } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import { displayWidth, truncate } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, LIST_TAG_COLOR, TABLE_LINE_COLOR, tierColor } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DIFF_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, LIST_TAG_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, selectedRowTextColor, TABLE_LINE_COLOR, tierColor, TIER_ROW_COLORS } from "../theme.js";
 
 const TAG_SEPARATOR = ", ";
 const MIN_WORD_WIDTH = 8;
@@ -43,7 +43,7 @@ export function buildTableLayout(entries: EntryRow[], attributes: MetadataAttrib
 }
 
 /** Text with the parts that match the search highlighted. */
-function MatchedText({ text, query, selected, color }: { text: string; query: string; selected: boolean; color?: string }): JSX.Element {
+function MatchedText({ text, query, color }: { text: string; query: string; color?: string }): JSX.Element {
   const searched = text.toLocaleLowerCase();
   const target = query.toLocaleLowerCase();
   const parts: JSX.Element[] = [];
@@ -52,12 +52,11 @@ function MatchedText({ text, query, selected, color }: { text: string; query: st
   if (target && searched.length === text.length) {
     for (let match = searched.indexOf(target); match >= 0; match = searched.indexOf(target, start)) {
       const end = match + target.length;
-      // The selected row is inverse, which swaps these colors.
-      parts.push(<React.Fragment key={match}>{text.slice(start, match)}<Text color={FOCUS_BAR_TEXT_COLOR} backgroundColor={selected ? "white" : ACCENT_COLOR}>{text.slice(match, end)}</Text></React.Fragment>);
+      parts.push(<React.Fragment key={match}>{text.slice(start, match)}<Text color={FOCUS_BAR_TEXT_COLOR} backgroundColor={ACCENT_COLOR}>{text.slice(match, end)}</Text></React.Fragment>);
       start = end;
     }
   }
-  return <Text color={selected ? undefined : color}>{parts}{text.slice(start)}</Text>;
+  return <Text color={color}>{parts}{text.slice(start)}</Text>;
 }
 
 const pad = (used: number, width: number): string => " ".repeat(Math.max(0, width - used));
@@ -85,8 +84,12 @@ type VocabularyTableRowProps = {
 };
 
 export function VocabularyTableRow({ entry, layout, tagTypes, query, selected, tierColors, tierSelection, showStar, showReviewMark }: VocabularyTableRowProps): JSX.Element {
-  const line = <Text color={selected ? undefined : TABLE_LINE_COLOR}>│</Text>;
-  const bar = selected && tierColors && tierSelection;
+  const rowColor = (color: string): string | undefined => selected ? selectedRowTextColor(color) : color;
+  const line = <Text color={rowColor(TABLE_LINE_COLOR)}>│</Text>;
+  // The tier is either the background of the selected row, or the color of its word on violet.
+  const tierRow = selected && tierColors && tierSelection;
+  const background = tierRow ? TIER_ROW_COLORS[entry.tier] : selected ? SELECTED_ROW_COLOR : undefined;
+  const wordColor = tierRow ? DIFF_TEXT_COLOR : tierColors ? rowColor(tierColor(entry)) : selected ? SELECTED_TEXT_COLOR : undefined;
   const wordCell = (width: number): JSX.Element => {
     const mark = entry.reviewSoon && showReviewMark ? " △" : entry.starred && showStar ? " ★" : "";
     const labelWidth = displayWidth(entry.vocabulary + mark);
@@ -95,20 +98,19 @@ export function VocabularyTableRow({ entry, layout, tagTypes, query, selected, t
     const tagStart = tags ? Math.min(Math.max(width - layout.tagWidth, labelWidth + 1), width - displayWidth(tags)) : width + 1;
     const word = truncate(entry.vocabulary, tagStart - 1 - displayWidth(mark));
     return <>
-      <MatchedText text={word} query={query} selected={selected} color={tierColors ? tierColor(entry) : undefined} />
-      <Text color={selected || !tierColors ? undefined : tierColor(entry)}>{mark}</Text>
+      <Text bold={selected}><MatchedText text={word} query={query} color={wordColor} /></Text>
+      <Text color={wordColor}>{mark}</Text>
       {pad(displayWidth(word + mark), tags ? tagStart : width)}
-      {tags ? <><MatchedText text={tags} query={query} selected={selected} color={LIST_TAG_COLOR} />{pad(tagStart + displayWidth(tags), width)}</> : null}
+      {tags ? <><MatchedText text={tags} query={query} color={rowColor(LIST_TAG_COLOR)} />{pad(tagStart + displayWidth(tags), width)}</> : null}
     </>;
   };
-  // ANSI inverse swaps these colors, so a selected row's text color becomes its bar.
-  return <Text wrap="truncate" inverse={selected} color={bar ? tierColor(entry) : undefined} backgroundColor={bar ? FOCUS_BAR_TEXT_COLOR : undefined}>
-    {line} <Text color={selected ? undefined : AUXILIARY_TEXT_COLOR}>{`#${entry.id}`.padEnd(layout.idWidth - 1)}</Text>
+  return <Text wrap="truncate" backgroundColor={background}>
+    {line} <Text color={rowColor(AUXILIARY_TEXT_COLOR)}>{`#${entry.id}`.padEnd(layout.idWidth - 1)}</Text>
     {layout.columns.map((column) => {
       const width = column.width - CELL_PADDING;
       if (column.key === "vocab") return <React.Fragment key={column.key}>{line} {wordCell(width)} </React.Fragment>;
       const text = truncate(entryAttributeValue(entry, column), width);
-      return <React.Fragment key={column.key}>{line} <MatchedText text={text} query={query} selected={selected} />{pad(displayWidth(text), width + 1)}</React.Fragment>;
+      return <React.Fragment key={column.key}>{line} <MatchedText text={text} query={query} />{pad(displayWidth(text), width + 1)}</React.Fragment>;
     })}
     {line}
   </Text>;

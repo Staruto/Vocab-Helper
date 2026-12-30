@@ -10,7 +10,7 @@ export function AppearanceSettings({ panel, draft, saved, onChange }: { panel: S
     },
     {
       kind: "toggle", label: "Tier-colored selection", value: draft.tierSelection, changed: draft.tierSelection !== saved.tierSelection,
-      detail: draft.tierColors ? "Highlight the selected word in its tier color instead of white." : "Has no effect while Tier colors is off.",
+      detail: draft.tierColors ? "Show the selected row in its tier color instead of violet." : "Has no effect while Tier colors is off.",
       onChange: (tierSelection) => onChange({ ...draft, tierSelection }),
     },
     {

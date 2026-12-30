@@ -4,9 +4,10 @@ import type { TtsSettings } from "../../../data/db.js";
 import { AZURE_SPEECH_JA_PROVIDER_ID, VOICEVOX_JA_PROVIDER_ID, WINDOWS_SAPI_JA_PROVIDER_ID } from "../../../tts/tts-catalog.js";
 import { effectiveAzure, effectiveVoicevox, type ConfigurableEngine, type EnginePreferences } from "../../../tts/tts-engine-config.js";
 import { checkedAge, ttsStatusDisplay, type TtsEngineStatusStore, type TtsStatus } from "../../../tts/tts-status.js";
+import { ChoiceRow } from "../../components/choice-row.js";
 import { HintBar, type KeyHint } from "../../components/hint-bar.js";
 import { displayWidth, padLine, truncate } from "../../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR, TTS_STATUS_COLORS } from "../../theme.js";
+import { AUXILIARY_TEXT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, selectedRowTextColor, TTS_STATUS_COLORS } from "../../theme.js";
 import { handlePanelKey, panelHints, type SettingsPanel } from "./settings-panel.js";
 import type { TtsEngineEditing } from "./tts-engine-editor.js";
 
@@ -91,12 +92,12 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
   const ttsVoices = wideTtsTable ? engineOptions.map(({ id }) => engineVoiceLabel(id, maxTtsVoiceWidth, enginePreferences)) : [];
   const ttsVoiceWidth = Math.max(displayWidth("Voice"), ...ttsVoices.map((voice) => displayWidth(voice)));
   const ttsToggleFocused = panelFocused && focusIndex === 0;
-  const ttsToggleLine = `${ttsToggleFocused ? ">" : " "} Text-to-speech   ‹ ${draft.enabled ? "Enabled" : "Disabled"} ›`;
+  const ttsToggleLine = `Text-to-speech   ‹ ${draft.enabled ? "Enabled" : "Disabled"} ›`;
   const stagedEngine = draft.enabled && draft.providerId !== saved.providerId
     ? engineOptions.find(({ id }) => id === draft.providerId) : undefined;
   const stagedEngineName = stagedEngine?.modelName ?? stagedEngine?.label;
   const ttsPending = changed ? ` (${stagedEngineName ? `${stagedEngineName} ` : ""}pending save)` : "";
-  const ttsPendingFits = displayWidth(ttsToggleLine + ttsPending) <= width;
+  const ttsPendingFits = displayWidth(ttsToggleLine + ttsPending) + 2 <= width;
   const focusedStatus = panelFocused && draft.enabled ? focusedOption?.status : undefined;
   const selectionNotice = ttsStatus.selectionNotice(draft.providerId);
   // The notice wraps so its advice stays readable; allow for words that move to the next line.
@@ -131,10 +132,7 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
   }
 
   return <Box flexDirection="column">
-    <Text inverse={ttsToggleFocused} color={ttsToggleFocused ? ACCENT_COLOR : undefined}
-      backgroundColor={ttsToggleFocused ? FOCUS_BAR_TEXT_COLOR : undefined} wrap="truncate-end">
-      {padLine(ttsToggleLine + (ttsPendingFits ? ttsPending : ""), width)}
-    </Text>
+    <ChoiceRow text={ttsToggleLine + (ttsPendingFits ? ttsPending : "")} selected={ttsToggleFocused} width={width} />
     {changed && !ttsPendingFits ? <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{` ${ttsPending}`}</Text> : null}
     {compactTts ? null : <>
       <Text>{" "}</Text>
@@ -153,18 +151,15 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
       const cursor = focused ? `>${ttsModelIndent.slice(1)}` : ttsModelIndent;
       const state = option.status.state;
       const { icon, label } = ttsStatusDisplay[state];
-      const colors = TTS_STATUS_COLORS[state];
+      const statusColor = TTS_STATUS_COLORS[state];
       const status = padLine(`${icon} ${label}`, ttsStatusWidth);
       const voiceAndHosting = wideTtsTable ? `${ttsColumnGap}${padLine(ttsVoices[index], ttsVoiceWidth)}${ttsColumnGap}${option.hosting}` : "";
       const rowPadding = focused ? " ".repeat(Math.max(0, width - displayWidth(cursor + modelName + inUseLabel + modelPadding + status + voiceAndHosting))) : "";
-      // ANSI inverse swaps these colors, so the foreground becomes the bar.
-      return <Text key={option.id} wrap="truncate-end" inverse={focused}
-        color={focused ? colors.bar : draft.enabled ? undefined : AUXILIARY_TEXT_COLOR}
-        backgroundColor={focused ? colors.barText : undefined}>
-        {cursor}<Text bold={inUse}>{modelName}</Text>
-        {inUseLabel && <Text color={!focused && draft.enabled ? SELECTED_TEXT_COLOR : undefined}>{inUseLabel}</Text>}
+      return <Text key={option.id} wrap="truncate-end" color={draft.enabled ? undefined : AUXILIARY_TEXT_COLOR} backgroundColor={focused ? SELECTED_ROW_COLOR : undefined}>
+        <Text color={focused ? SELECTED_TEXT_COLOR : undefined}>{cursor}<Text bold={focused || inUse}>{modelName}</Text></Text>
+        {inUseLabel && <Text color={draft.enabled ? SELECTED_TEXT_COLOR : undefined}>{inUseLabel}</Text>}
         {modelPadding}
-        <Text color={!focused && draft.enabled ? colors.text : undefined} dimColor={option.rechecking}>{status}</Text>
+        <Text color={focused ? selectedRowTextColor(statusColor) : draft.enabled ? statusColor : undefined} dimColor={option.rechecking}>{status}</Text>
         {voiceAndHosting}{rowPadding}
       </Text>;
     })}

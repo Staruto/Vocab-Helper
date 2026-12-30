@@ -8,9 +8,9 @@ import type { ConfigurableEngine } from "../../../tts/tts-engine-config.js";
 import { ScrollRows } from "../../components/scroll-rows.js";
 import { HintBar } from "../../components/hint-bar.js";
 import { PageTitle } from "../../components/page-title.js";
+import { ChoiceRow } from "../../components/choice-row.js";
 import { CaretInputLine } from "../../components/text-input.js";
 import { parseDailyGoalInput } from "../../display/workbook-display.js";
-import { padLine } from "../../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, ERROR_COLOR, SELECTED_TEXT_COLOR, SUCCESS_COLOR } from "../../theme.js";
 import { useTerminalSize } from "../../use-terminal-size.js";
 import { usableRows } from "../../viewport.js";
@@ -234,7 +234,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
       <PageTitle text={mode === "exit" ? "Unsaved settings changes" : "Confirm data removal"} width={width} />
       <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{`Changed: ${SETTINGS_SECTIONS.filter((name) => changed[name]).join(", ")}`}</Text>
       <Text>{" "}</Text>
-      {mode === "exit" ? EXIT_CHOICES.map((label, index) => <Text key={label} inverse={choice === index}>{padLine(`${index === choice ? ">" : " "} ${label}`, width)}</Text>) : <>
+      {mode === "exit" ? EXIT_CHOICES.map((label, index) => <ChoiceRow key={label} text={label} selected={choice === index} width={width} />) : <>
         <Text color={AUXILIARY_TEXT_COLOR}>Saving will permanently remove:</Text>
         <ScrollRows rows={warnings.map((line, index) => ({ id: String(index), element: <Text color={ERROR_COLOR} wrap="truncate-end">{line}</Text> }))} maxRows={usableRows(height) - 7} width={width} active={!saving} />
         <CaretInputLine prefix="Type yes: " value={confirm} onChange={setConfirm} focus={!saving} width={width} inputKey="settings-confirm" />

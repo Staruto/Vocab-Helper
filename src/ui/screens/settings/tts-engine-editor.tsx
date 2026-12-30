@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { HintBar, type KeyHint } from "../../components/hint-bar.js";
 import { TitleText } from "../../components/page-title.js";
+import { ChoiceRow } from "../../components/choice-row.js";
 import { CaretInputLine } from "../../components/text-input.js";
 import { createTtsVoicePreview } from "../../../tts/tts-catalog.js";
 import {
@@ -11,7 +12,7 @@ import {
 import { checkedAge, ttsStatusDisplay, type TtsStatus } from "../../../tts/tts-status.js";
 import { listVoicevoxCharacters, type VoicevoxCharacter } from "../../../tts/providers/voicevox-ja-tts.js";
 import { displayWidth, truncate } from "../../text-layout.js";
-import { AUXILIARY_TEXT_COLOR, ERROR_COLOR, SELECTED_TEXT_COLOR, SUCCESS_COLOR, TTS_STATUS_COLORS } from "../../theme.js";
+import { AUXILIARY_TEXT_COLOR, ERROR_COLOR, SUCCESS_COLOR, TTS_STATUS_COLORS } from "../../theme.js";
 
 export type TtsEngineEditing = {
   store: TtsEngineConfigStore;
@@ -248,18 +249,16 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
 
   function renderRow(row: EditorRow): JSX.Element {
     const active = focused === row;
-    const marker = active ? "> " : "  ";
     const label = row === "endpoint" ? "Endpoint" : row === "region" ? "Region" : row === "speed" ? "Speed" : row === "test" ? "Test voice" : "Voice";
-    const prefix = `${marker}${(label + (changed[row] ? " *" : "")).padEnd(12)} `;
-    const color = active ? SELECTED_TEXT_COLOR : row === "test" && testBlock ? AUXILIARY_TEXT_COLOR : undefined;
+    const name = `${(label + (changed[row] ? " *" : "")).padEnd(12)} `;
     if (active && buffer !== undefined) {
-      return <CaretInputLine key={row} prefix={prefix} width={width} value={buffer} color={color} onChange={setBuffer} />;
+      return <CaretInputLine key={row} prefix={`> ${name}`} width={width} value={buffer} selectedRow onChange={setBuffer} />;
     }
     const value = isTextRow(row) ? textValue(row)
       : row === "voicevox-voice" ? voicevoxVoiceLabel(draft.voicevox)
       : row === "speed" ? `‹ ${voicevox.speed.toFixed(1)}× ›`
       : testBlock ? `▷ ${testBlock}` : "▶ play sample";
-    return <Text key={row} color={color} bold={active} wrap="truncate-end">{prefix}{value}</Text>;
+    return <ChoiceRow key={row} text={name + value} selected={active} width={width} color={row === "test" && testBlock ? AUXILIARY_TEXT_COLOR : undefined} />;
   }
 
   if (picker) {
@@ -268,7 +267,7 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
       {picker.kind === "loading" || picker.kind === "error" ? <TitleText>VOICE · choose character</TitleText> : null}
       {picker.kind === "loading" ? <Text>Loading voices…</Text> : null}
       {picker.kind === "error" ? <Text color={ERROR_COLOR} wrap="truncate-end">{picker.message}</Text> : null}
-      {picker.kind === "character" || picker.kind === "style" ? <VoiceChoices picker={picker} pageSize={pageSize} /> : null}
+      {picker.kind === "character" || picker.kind === "style" ? <VoiceChoices picker={picker} pageSize={pageSize} width={width} /> : null}
       <HintBar hints={[...(picker.kind === "loading" ? [] : picker.kind === "error" ? ["Enter retry"] : [["↑↓ choose", "↑↓"] as const, "Enter select"]), "Esc back"]} width={width} />
     </Box>;
   }
@@ -305,7 +304,7 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
     </Text> : null}
     {blank}
     {compactRows ? null : <Text bold>Status</Text>}
-    <Text color={status ? TTS_STATUS_COLORS[status.state].text : AUXILIARY_TEXT_COLOR} wrap="truncate-end">
+    <Text color={status ? TTS_STATUS_COLORS[status.state] : AUXILIARY_TEXT_COLOR} wrap="truncate-end">
       {"  "}{truncate(statusLine, Math.max(1, width - 2 - displayWidth(age)))}{age}
     </Text>
     {status?.state === "configured" ? <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">
@@ -332,7 +331,7 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
   </Box>;
 }
 
-function VoiceChoices({ picker, pageSize }: { picker: Extract<Picker, { kind: "character" | "style" }>; pageSize: number }): JSX.Element {
+function VoiceChoices({ picker, pageSize, width }: { picker: Extract<Picker, { kind: "character" | "style" }>; pageSize: number; width: number }): JSX.Element {
   const title = picker.kind === "character" ? "VOICE · choose character" : "VOICE · choose style";
   const choices = picker.kind === "character" ? picker.characters : picker.characters[picker.characterIndex].styles;
   const start = Math.max(0, Math.min(picker.index - Math.floor(pageSize / 2), choices.length - pageSize));
@@ -340,8 +339,7 @@ function VoiceChoices({ picker, pageSize }: { picker: Extract<Picker, { kind: "c
     <TitleText>{title}{"  "}({picker.index + 1}/{choices.length})</TitleText>
     {choices.slice(start, start + pageSize).map(({ name }, offset) => {
       const index = start + offset;
-      const active = index === picker.index;
-      return <Text key={index} color={active ? SELECTED_TEXT_COLOR : undefined} bold={active} wrap="truncate-end">{active ? "> " : "  "}{name}</Text>;
+      return <ChoiceRow key={index} text={name} selected={index === picker.index} width={width} />;
     })}
   </>;
 }

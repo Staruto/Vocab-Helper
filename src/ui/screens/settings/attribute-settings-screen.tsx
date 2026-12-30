@@ -171,7 +171,7 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
     const adding = !field && selection.section !== "vocabulary";
     if (adding && !(focusedRow && edit)) {
       lines.push({ id, focused: focusedRow, element: <SettingRow focused={focusedRow} width={tableWidth} cells={[
-        { text: rowMarker(focusedRow) }, { text: selection.section === "meaning" ? "+ Add meaning" : "+ Add optional attribute", color: ACCENT_COLOR },
+        { text: rowMarker(focusedRow) + (selection.section === "meaning" ? "+ Add meaning" : "+ Add optional attribute"), color: ACCENT_COLOR },
       ]} /> });
       return;
     }
@@ -185,8 +185,7 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
       return;
     }
     lines.push({ id, focused: focusedRow, element: <SettingRow focused={focusedRow} danger={deleting !== undefined} width={tableWidth} cells={[
-      { text: rowMarker(focusedRow) },
-      { text: padLine(field?.label ?? vocabularyLabel, nameWidth, "middle") + gap, color: inactive ? AUXILIARY_TEXT_COLOR : undefined },
+      { text: rowMarker(focusedRow) + padLine(field?.label ?? vocabularyLabel, nameWidth, "middle") + gap, color: inactive ? AUXILIARY_TEXT_COLOR : undefined },
       { text: visibility, color: visible && !inactive ? SHOWN_TEXT_COLOR : AUXILIARY_TEXT_COLOR },
       { text: gap + status, color: AUXILIARY_TEXT_COLOR },
     ]} /> });

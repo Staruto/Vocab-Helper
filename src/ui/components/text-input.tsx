@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Text, useStdin } from "ink";
 import { displayWidth, graphemeWidth, sliceToWidth, splitGraphemes } from "../text-layout.js";
-import { AUXILIARY_TEXT_COLOR } from "../theme.js";
+import { AUXILIARY_TEXT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR } from "../theme.js";
 
 export type TextEditState = {
   value: string;
@@ -106,15 +106,13 @@ type CaretInputLineProps = {
   placeholder?: string;
   width: number;
   color?: string;
-  backgroundColor?: string;
-  prefixColor?: string;
-  /** Color of the block caret, for backgrounds where the terminal's white is too faint. */
-  caretColor?: string;
+  /** Draws the line as the selected row of a list, with the prefix as its name. */
+  selectedRow?: boolean;
   focus?: boolean;
   inputKey?: string;
 };
 
-export function CaretInputLine({ value, onChange, prefix = "", placeholder = "", width, color, backgroundColor, prefixColor, caretColor = backgroundColor === "white" ? "black" : "white", focus = true, inputKey = "default" }: CaretInputLineProps): JSX.Element {
+export function CaretInputLine({ value, onChange, prefix = "", placeholder = "", width, color, selectedRow = false, focus = true, inputKey = "default" }: CaretInputLineProps): JSX.Element {
   const { internal_eventEmitter: inputEvents } = useStdin();
   const [cursor, setCursor] = useState(() => splitGraphemes(value).length);
   const lastEmittedValue = useRef(value);
@@ -158,6 +156,6 @@ export function CaretInputLine({ value, onChange, prefix = "", placeholder = "",
 
   const showPlaceholder = !value && placeholder !== "";
   const segments = showPlaceholder ? buildInputSegments(prefix, placeholder, 0, width) : buildInputSegments(prefix, value, cursor, width);
-  const caretCell = focus ? <Text color={backgroundColor === "white" ? "white" : "black"} backgroundColor={caretColor}>{segments.cursorCell}</Text> : segments.cursorCell;
-  return <Text color={color} backgroundColor={backgroundColor}><Text color={prefixColor}>{segments.prefix}</Text><Text color={showPlaceholder ? AUXILIARY_TEXT_COLOR : undefined}>{segments.before}{caretCell}{segments.after}</Text>{segments.padding}</Text>;
+  const caretCell = focus ? <Text color="black" backgroundColor="white">{segments.cursorCell}</Text> : segments.cursorCell;
+  return <Text color={color} backgroundColor={selectedRow ? SELECTED_ROW_COLOR : undefined}><Text bold={selectedRow} color={selectedRow ? SELECTED_TEXT_COLOR : undefined}>{segments.prefix}</Text><Text color={showPlaceholder ? AUXILIARY_TEXT_COLOR : undefined}>{segments.before}{caretCell}{segments.after}</Text>{segments.padding}</Text>;
 }

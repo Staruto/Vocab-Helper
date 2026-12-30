@@ -10,7 +10,7 @@ import { PageTitle, TitleText } from "./page-title.js";
 import { ScrollRows } from "./scroll-rows.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 import { displayWidth, padLine, wrapText } from "../text-layout.js";
-import { AUXILIARY_TEXT_COLOR, HIGHLIGHT_COLOR, SELECTED_TEXT_COLOR, TAG_BADGE_COLOR, YELLOW_TIER_COLOR, tierColor } from "../theme.js";
+import { AUXILIARY_TEXT_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, TAG_BADGE_COLOR, YELLOW_TIER_COLOR, tierColor } from "../theme.js";
 
 function detailFieldLines(field: DetailField, width: number, keyWidth: number, valueColor = "white", keyColor = AUXILIARY_TEXT_COLOR): JSX.Element[] {
   const valueWidth = Math.max(1, width - keyWidth - 1);
@@ -58,12 +58,12 @@ export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary 
   function fieldLines(id: string, field: DetailField, row?: DetailEditRow, valueColor = "white"): void {
     const changed = Boolean(editor && row && detailRowChanged(editor, row, tagTypes));
     const selected = Boolean(editor && row && row.id === selectedRow?.id);
-    const keyColor = selected ? SELECTED_TEXT_COLOR : changed ? YELLOW_TIER_COLOR : AUXILIARY_TEXT_COLOR;
+    const keyColor = changed ? YELLOW_TIER_COLOR : AUXILIARY_TEXT_COLOR;
     const label = `${editor && row ? `${selected ? "> " : "  "}${changed ? "*" : " "}` : ""}${field.key}`;
     if (selected && row && row.kind !== "tags" && editor && onChange) {
-      line(id, <CaretInputLine prefix={`${padLine(`${label}:`, keyWidth)} `} value={detailRowValue(editor, row)} onChange={onChange} width={width} color={SELECTED_TEXT_COLOR} prefixColor={SELECTED_TEXT_COLOR} inputKey={`${entry?.id ?? "new"}-${row.id}`} />, true);
+      line(id, <CaretInputLine prefix={`${padLine(`${label}:`, keyWidth)} `} value={detailRowValue(editor, row)} onChange={onChange} width={width} selectedRow inputKey={`${entry?.id ?? "new"}-${row.id}`} />, true);
     } else if (selected) {
-      line(id, <Text color={SELECTED_TEXT_COLOR}>{padLine(`${label}:`, keyWidth)}{" "}{padLine(field.value, Math.max(1, width - keyWidth - 1))}</Text>, true);
+      line(id, <Text backgroundColor={SELECTED_ROW_COLOR}><Text bold color={SELECTED_TEXT_COLOR}>{padLine(`${label}:`, keyWidth)}</Text>{" "}<Text color={valueColor}>{padLine(field.value, Math.max(1, width - keyWidth - 1))}</Text></Text>, true);
     } else {
       const displayField = editor ? { ...field, spans: undefined } : field;
       detailFieldLines({ ...displayField, key: label }, width, keyWidth, valueColor, keyColor).forEach((element, index) => line(`${id}-${index}`, element));

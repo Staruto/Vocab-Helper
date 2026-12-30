@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput, useStdout } from "ink";
 import { type EntryRow, WorkbookRow } from "../../data/db.js";
+import { ChoiceRow } from "../components/choice-row.js";
 import { CaretInputLine } from "../components/text-input.js";
 import { filterEntriesForSearch } from "../../domain/search.js";
 import { LIST_ORDER_OPTIONS, listOrderSummary } from "../../domain/list-order.js";
@@ -18,7 +19,7 @@ import { PageTitle, TitleText } from "../components/page-title.js";
 import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { ImportScreen } from "./import-screen.js";
 import { ImportTextScreen } from "./import-text-screen.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { centerLine, displayWidth, padLine, rightLine, wrapText } from "../text-layout.js";
 
 type VocabularyScreenProps = {
@@ -490,19 +491,19 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       <Text color={promptColor}>{"─".repeat(width)}</Text>
       {mode.kind === "listOrder" ? <>
         <Text bold color={SELECTED_TEXT_COLOR}>{padLine("Select a list order", width)}</Text>
-        {LIST_ORDER_OPTIONS.map((option, index) => <Text key={option.value} inverse={index === mode.choice} color={index === mode.choice ? undefined : "white"}>{padLine(`${index === mode.choice ? ">" : " "} ${option.label}`, width)}</Text>)}
+        {LIST_ORDER_OPTIONS.map((option, index) => <ChoiceRow key={option.value} text={option.label} selected={index === mode.choice} width={width} color="white" />)}
       </> : null}
       {commandPaletteActive
         ? suggestionLines.map((line, index) => {
           const hasCommands = commandSuggestions.length > 0;
           const isActive = hasCommands && index + commandSuggestionScrollOffset === commandSuggestionIndex;
           return (
-            <Text key={`suggestion-${index}-${line.commandText}-${line.hintText}`} inverse={isActive}>
-              <Text bold={hasCommands} color={!hasCommands ? AUXILIARY_TEXT_COLOR : isActive ? undefined : "white"}>
+            <Text key={`suggestion-${index}-${line.commandText}-${line.hintText}`} backgroundColor={isActive ? SELECTED_ROW_COLOR : undefined}>
+              <Text bold={hasCommands} color={!hasCommands ? AUXILIARY_TEXT_COLOR : isActive ? SELECTED_TEXT_COLOR : "white"}>
                 {hasCommands ? (isActive ? "> " : "  ") : ""}
                 {line.commandText}
               </Text>
-              <Text color={isActive ? undefined : AUXILIARY_TEXT_COLOR}>
+              <Text color={isActive ? "white" : AUXILIARY_TEXT_COLOR}>
                 {" "}
                 {line.hintText}
               </Text>
