@@ -54,7 +54,7 @@ export function WorkbookPreview({ workbook, width, rows }: { workbook: WorkbookS
       <Text color={AUXILIARY_TEXT_COLOR}>How well you know them</Text>
       <Text>{knowledge.map((part) => <Text key={part.label} color={part.color}>{"█".repeat(part.cells)}</Text>)}</Text>
       {legend.map((line) => <Text key={line[0].label}>
-        {line.map((part, index) => <React.Fragment key={part.label}>{index > 0 ? "  " : ""}<Text color={part.color}>█</Text> {knowledgeText(part)}</React.Fragment>)}
+        {line.map((part, index) => <React.Fragment key={part.label}>{index > 0 ? "  " : ""}<Text color={part.color}>■</Text> {knowledgeText(part)}</React.Fragment>)}
       </Text>)}
     </> : null}
     {showCalendar ? <>

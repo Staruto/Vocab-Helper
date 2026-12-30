@@ -53,6 +53,7 @@ export type WorkbookMenuLayout = {
   viewport: number;
 };
 
+export const WORKBOOK_MENU_WIDTH = 84;
 const MIN_FULL_HEIGHT = 20;
 const FULL_FIXED_ROWS = 8; // Title, review summary, blank row, scroll indicator, rule, create row, blank row, and key hints.
 const COMPACT_FIXED_ROWS = 5; // Title, scroll indicator, rule, create row, and key hints.
@@ -99,17 +100,28 @@ export function packKnowledge(parts: KnowledgePart[], width: number): KnowledgeP
 export const knowledgeText = ({ count, label }: Pick<KnowledgePart, "count" | "label">): string => `${count} ${label}`;
 
 const LIST_WIDTH = 40;
+const MIN_FULL_LIST_WIDTH = 48; // Fits a name with its progress bar, and the word counts below.
 const PREVIEW_GAP = 5; // The line between the list and the preview, with two spaces on each side.
 const MIN_PREVIEW_WIDTH = 48;
+const MIN_PREVIEW_WIDTH_BESIDE_FULL_LIST = 60;
 const MAX_PREVIEW_WIDTH = 80;
 const MAX_PREVIEW_ROWS = 19;
 const PREVIEW_FIXED_ROWS = 4; // Title, blank row, blank row, and key hints.
+const LIST_FIXED_ROWS = 3; // Column titles or rule, scroll indicator, and create row.
 
 export type WorkbookPreviewLayout = {
   topRows: number;
   compact: boolean;
+  /** Shows the review summary of all workbooks under the title. */
+  summary: boolean;
   /** Zero when the terminal is too narrow for both, so the preview takes the list's place. */
   listWidth: number;
+  /** The list looks the same as without the preview. Otherwise it has one row per workbook, with only its review count. */
+  fullList: boolean;
+  /** Blank rows between workbooks in the full list. */
+  spacious: boolean;
+  /** Workbooks shown at once. */
+  viewport: number;
   previewWidth: number;
   /** Rows of the list and the preview, the same for every workbook so nothing jumps. */
   rows: number;
@@ -117,14 +129,20 @@ export type WorkbookPreviewLayout = {
 
 export function workbookPreviewLayout(terminalColumns: number, terminalRows: number, workbookCount: number): WorkbookPreviewLayout {
   const compact = terminalRows < MIN_FULL_HEIGHT;
-  const room = Math.max(1, usableRows(terminalRows) - (compact ? PREVIEW_FIXED_ROWS - 2 : PREVIEW_FIXED_ROWS));
-  const rows = Math.min(room, Math.max(MAX_PREVIEW_ROWS, workbookCount + 3));
   const available = terminalColumns - 4;
-  const beside = available - LIST_WIDTH - PREVIEW_GAP;
-  const listWidth = beside >= MIN_PREVIEW_WIDTH ? LIST_WIDTH : 0;
-  return {
-    topRows: compact ? 0 : Math.min(MAX_TOP_ROWS, Math.floor((room - rows) / 4)),
-    compact, listWidth, rows,
-    previewWidth: Math.max(1, Math.min(MAX_PREVIEW_WIDTH, listWidth ? beside : available)),
-  };
+  const fullList = !compact && available >= MIN_FULL_LIST_WIDTH + PREVIEW_GAP + MIN_PREVIEW_WIDTH_BESIDE_FULL_LIST;
+  // The preview grows to its full width first, then the list to the width it has without the preview.
+  const listWidth = fullList ? Math.max(MIN_FULL_LIST_WIDTH, Math.min(WORKBOOK_MENU_WIDTH, available - PREVIEW_GAP - MAX_PREVIEW_WIDTH))
+    : available - LIST_WIDTH - PREVIEW_GAP >= MIN_PREVIEW_WIDTH ? LIST_WIDTH : 0;
+  const previewWidth = Math.max(1, Math.min(MAX_PREVIEW_WIDTH, listWidth ? available - listWidth - PREVIEW_GAP : available));
+
+  const fullRoom = Math.max(1, usableRows(terminalRows) - (compact ? PREVIEW_FIXED_ROWS - 2 : PREVIEW_FIXED_ROWS));
+  const summary = fullRoom > MAX_PREVIEW_ROWS;
+  const room = fullRoom - (summary ? 1 : 0);
+  const spaciousRows = workbookCount * 3 - 1;
+  const spacious = fullList && spaciousRows + LIST_FIXED_ROWS <= room;
+  const itemRows = fullList ? (spacious ? spaciousRows : workbookCount * 2) : workbookCount;
+  const rows = Math.min(room, Math.max(MAX_PREVIEW_ROWS, itemRows + LIST_FIXED_ROWS));
+  const viewport = Math.max(1, fullList ? (spacious ? workbookCount : Math.floor((rows - LIST_FIXED_ROWS) / 2)) : rows - LIST_FIXED_ROWS);
+  return { topRows: compact ? 0 : Math.min(MAX_TOP_ROWS, Math.floor((room - rows) / 4)), compact, summary, listWidth, fullList, spacious, viewport, previewWidth, rows };
 }

@@ -39,12 +39,12 @@ test("Space previews the selected workbook beside the list, and Esc closes it", 
   repository.setCurrentWorkbookId(japanese.id);
 }, async ({ key, resize }) => {
   let text = await key(" ", /Space close preview/);
-  assert.match(text, /To review +│ +Japanese +Vocabulary · 3 words/);
-  assert.match(text, /> Japanese +- +│/);
+  assert.match(text, /> Japanese +Today 1\/2 ━+─+ +│ +Japanese +Vocabulary · 3 words/);
+  assert.match(text, /3 words · nothing to review · 1 new +│/);
   assert.match(text, /Today +1 of 2 ━━━━━─────/);
   assert.match(text, /To review +nothing · 1 new/);
   assert.match(text, /Streak +2 days · longest 2/);
-  assert.match(text, /█ 1 no mistakes +█ 1 1-2 mistakes/);
+  assert.match(text, /■ 1 no mistakes +■ 1 1-2 mistakes/);
   assert.match(text, /│ +Sun /);
   text = await key(DOWN, /> Empty/);
   assert.match(text, /Empty +Vocabulary · No words yet/);
@@ -54,6 +54,7 @@ test("Space previews the selected workbook beside the list, and Esc closes it", 
   await key(DOWN, /> Japanese/);
   text = await resize(14, /How well you know them/); // Too short for the calendar as well.
   assert.doesNotMatch(text, /Mon /);
+  assert.match(text, /Workbooks +To review +│/); // And for two lines per workbook.
   await key(ENTER, /Esc menu/);
   await key(ESC, /Space close preview/); // Still open after coming back.
   text = await key(ESC, /Space preview/);

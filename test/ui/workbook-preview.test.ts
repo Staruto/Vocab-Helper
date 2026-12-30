@@ -22,11 +22,27 @@ test("the knowledge legend wraps when it does not fit on one line", () => {
 });
 
 test("the preview sits beside the list only when both fit", () => {
-  assert.deepEqual(workbookPreviewLayout(180, 54, 3), { topRows: 4, compact: false, listWidth: 40, previewWidth: 80, rows: 19 });
+  assert.deepEqual(workbookPreviewLayout(180, 54, 3), {
+    topRows: 4, compact: false, summary: true, listWidth: 84, fullList: true, spacious: true, viewport: 3, previewWidth: 80, rows: 19,
+  });
   assert.equal(workbookPreviewLayout(97, 24, 3).listWidth, 40);
   assert.equal(workbookPreviewLayout(97, 24, 3).previewWidth, 48);
-  assert.deepEqual(workbookPreviewLayout(96, 24, 3), { topRows: 0, compact: false, listWidth: 0, previewWidth: 80, rows: 19 });
+  assert.equal(workbookPreviewLayout(96, 24, 3).listWidth, 0);
+  assert.equal(workbookPreviewLayout(96, 24, 3).previewWidth, 80);
   assert.equal(workbookPreviewLayout(80, 14, 3).rows, 11);
+});
+
+test("the list beside the preview keeps its full look when it fits", () => {
+  const list = (columns: number, rows: number, count = 3) => {
+    const { fullList, listWidth, previewWidth, spacious, viewport } = workbookPreviewLayout(columns, rows, count);
+    return [fullList, listWidth, previewWidth, spacious, viewport];
+  };
+  assert.deepEqual(list(116, 24), [false, 40, 67, false, 16]);
+  assert.deepEqual(list(117, 24), [true, 48, 60, true, 3]);
+  assert.deepEqual(list(140, 24), [true, 51, 80, true, 3]);
+  assert.deepEqual(list(180, 24, 7), [true, 84, 80, false, 8]);
+  assert.deepEqual(list(180, 24, 40), [true, 84, 80, false, 8]);
+  assert.deepEqual(list(180, 19), [false, 40, 80, false, 13]);
 });
 
 test("the menu counts tested words with mistakes by tier", () => {
