@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters as plain } from "node:util";
-import displayWidth from "string-width";
+import { displayWidth } from "../../src/ui/text-layout.js";
 import { VocabularyRepository } from "../../src/data/db.js";
 import { createPresetAttributes } from "../../src/domain/attributes.js";
 import { settingsTabWindow } from "../../src/ui/screens/settings/settings-navigation.js";

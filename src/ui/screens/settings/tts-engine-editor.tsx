@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import truncate from "cli-truncate";
-import displayWidth from "string-width";
 import { HintBar, type KeyHint } from "../../components/hint-bar.js";
 import { CaretInputLine } from "../../components/text-input.js";
 import { createTtsVoicePreview } from "../../../tts/tts-catalog.js";
@@ -11,6 +9,7 @@ import {
 } from "../../../tts/tts-engine-config.js";
 import { checkedAge, ttsStatusDisplay, type TtsStatus } from "../../../tts/tts-status.js";
 import { listVoicevoxCharacters, type VoicevoxCharacter } from "../../../tts/providers/voicevox-ja-tts.js";
+import { displayWidth, truncate } from "../../text-layout.js";
 
 export type TtsEngineEditing = {
   store: TtsEngineConfigStore;

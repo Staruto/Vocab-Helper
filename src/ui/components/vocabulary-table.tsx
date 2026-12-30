@@ -3,7 +3,7 @@ import { Text } from "ink";
 import { entryAttributeValue, isActiveAttribute } from "../../domain/attributes.js";
 import { EntryRow, MetadataAttribute, TagType } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
-import { displayWidth, sliceToWidth } from "../text-layout.js";
+import { displayWidth, truncate } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, LIST_TAG_COLOR, TABLE_LINE_COLOR, tierColor } from "../theme.js";
 
 const TAG_SEPARATOR = ", ";
@@ -42,11 +42,6 @@ export function buildTableLayout(entries: EntryRow[], attributes: MetadataAttrib
   return { idWidth, columns, tagWidth: Math.max(0, Math.min(usualTags, wordWidth - CELL_PADDING - MIN_WORD_WIDTH - 1)) };
 }
 
-function clip(text: string, width: number): string {
-  if (displayWidth(text) <= width) return text;
-  return width > 0 ? `${sliceToWidth(text, width - 1)}…` : "";
-}
-
 /** Text with the parts that match the search highlighted. */
 function MatchedText({ text, query, selected, color }: { text: string; query: string; selected: boolean; color?: string }): JSX.Element {
   const searched = text.toLocaleLowerCase();
@@ -77,7 +72,7 @@ export function VocabularyTableHeader({ layout }: { layout: VocabularyTableLayou
   const cells = [{ key: "id", label: "ID", width: layout.idWidth }, ...layout.columns];
   return <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate">
     {cells.map(({ key, label, width }) => {
-      const text = clip(label, width - CELL_PADDING);
+      const text = truncate(label, width - CELL_PADDING);
       return <React.Fragment key={key}><Text color={TABLE_LINE_COLOR}>│</Text> {text}{pad(displayWidth(text), width - 1)}</React.Fragment>;
     })}
     <Text color={TABLE_LINE_COLOR}>│</Text>
@@ -98,7 +93,7 @@ export function VocabularyTableRow({ entry, layout, tagTypes, query, selected, t
     const tags = fittingTags(entry, tagTypes, width - Math.min(labelWidth, MIN_WORD_WIDTH) - 1);
     // Tags line up in their own column, and move right only to make room for a long word.
     const tagStart = tags ? Math.min(Math.max(width - layout.tagWidth, labelWidth + 1), width - displayWidth(tags)) : width + 1;
-    const word = clip(entry.vocabulary, tagStart - 1 - displayWidth(mark));
+    const word = truncate(entry.vocabulary, tagStart - 1 - displayWidth(mark));
     return <>
       <MatchedText text={word} query={query} selected={selected} color={tierColors ? tierColor(entry) : undefined} />
       <Text color={selected || !tierColors ? undefined : tierColor(entry)}>{mark}</Text>
@@ -112,7 +107,7 @@ export function VocabularyTableRow({ entry, layout, tagTypes, query, selected, t
     {layout.columns.map((column) => {
       const width = column.width - CELL_PADDING;
       if (column.key === "vocab") return <React.Fragment key={column.key}>{line} {wordCell(width)} </React.Fragment>;
-      const text = clip(entryAttributeValue(entry, column), width);
+      const text = truncate(entryAttributeValue(entry, column), width);
       return <React.Fragment key={column.key}>{line} <MatchedText text={text} query={query} selected={selected} />{pad(displayWidth(text), width + 1)}</React.Fragment>;
     })}
     {line}

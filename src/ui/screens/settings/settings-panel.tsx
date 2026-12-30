@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useInput, type Key } from "ink";
-import truncate from "cli-truncate";
-import displayWidth from "string-width";
 import type { KeyHint } from "../../components/hint-bar.js";
-import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingLine } from "../../components/setting-rows.js";
+import { rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingLine } from "../../components/setting-rows.js";
+import { displayWidth, padLine, truncate } from "../../text-layout.js";
 
 export type SettingsNotice = { text: string; tone: "error" | "success" | "hint" };
 
@@ -109,13 +108,13 @@ export function SettingRowsPanel({ panel, rows }: { panel: SettingsPanel; rows: 
 
   const lines = rows.map((row, rowIndex): SettingLine => {
     const active = focused && rowIndex === index;
-    const label = padCell(row.label + (row.changed ? " *" : ""), labelWidth);
+    const label = padLine(row.label + (row.changed ? " *" : ""), labelWidth);
     const valueWidth = Math.max(1, width - labelWidth - 4);
     if (active && editing) {
       return { id: row.label, focused: true, element: <SettingEditRow before={label} value={buffer} inputWidth={valueWidth} width={width} inputKey={row.label}
         onChange={(value) => { setBuffer(value); setMessage(undefined); }} /> };
     }
-    const value = row.kind === "toggle" ? `‹ ${(row.names ?? ["On", "Off"])[row.value ? 0 : 1]} ›` : truncate(row.display, valueWidth, { position: "middle" });
+    const value = row.kind === "toggle" ? `‹ ${(row.names ?? ["On", "Off"])[row.value ? 0 : 1]} ›` : truncate(row.display, valueWidth, "middle");
     return { id: row.label, focused: active, element: <SettingRow focused={active} width={Math.min(width, SETTING_TABLE_WIDTH)} cells={[{ text: rowMarker(active) + label }, { text: value }]} /> };
   });
   const hints: KeyHint[] = [...(rows.length > 1 ? [["↑↓ choose", "↑↓"] as const] : []), selected.kind === "toggle" ? selected.names ? "Space change" : "Space toggle" : "Enter edit"];

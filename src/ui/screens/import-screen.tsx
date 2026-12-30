@@ -1,13 +1,12 @@
 import { Box, Text, useInput } from "ink";
-import displayWidth from "string-width";
 import type { WorkbookRow } from "../../data/db.js";
 import { canRememberImportPath, changedWordCount, filterImportRows, IMPORT_FILTERS, selectedImportIndex, visibleImportRows, type ImportFilter, type ImportFocus, type ImportPreviewMode, type ImportPreviewRow } from "../../state/import-preview.js";
 import type { Intent } from "../../state/orchestration.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { ScrollRows } from "../components/scroll-rows.js";
-import { padCell, rowMarker, SettingEditRow, SettingRow } from "../components/setting-rows.js";
+import { rowMarker, SettingEditRow, SettingRow } from "../components/setting-rows.js";
 import { fitImportRows, importDetailRows, importRowColors, importRowStatus, importScreenLayout, importSummaryLines, importTextRows, testDataDescription, type ImportDetailRow, type ImportLine } from "../display/import-display.js";
-import { centerLine } from "../text-layout.js";
+import { centerLine, displayWidth, padLine } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, DIFF_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, GRAY_TIER_COLOR } from "../theme.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 
@@ -36,12 +35,12 @@ function RecordRow({ row, focused, wordWidth, meaningWidth, width }: { row: Impo
   const status = importRowStatus(row);
   const { background, bar } = importRowColors(row);
   const check = row.item ? row.excluded ? "[ ] " : "[x] " : " -  ";
-  const meaning = meaningWidth ? `${padCell(row.record.entry?.meanings[0] ?? "", meaningWidth)} ` : "";
-  const text = `${rowMarker(focused)}${check}${padCell(row.record.vocabulary || "(no word)", wordWidth)} ${meaning}`;
+  const meaning = meaningWidth ? `${padLine(row.record.entry?.meanings[0] ?? "", meaningWidth)} ` : "";
+  const text = `${rowMarker(focused)}${check}${padLine(row.record.vocabulary || "(no word)", wordWidth)} ${meaning}`;
   const filler = " ".repeat(Math.max(0, width - displayWidth(text) - STATUS_WIDTH));
-  if (focused) return <Text wrap="truncate-end" color={FOCUS_BAR_TEXT_COLOR} backgroundColor={bar}>{text}{padCell(status.text, STATUS_WIDTH)}{filler}</Text>;
+  if (focused) return <Text wrap="truncate-end" color={FOCUS_BAR_TEXT_COLOR} backgroundColor={bar}>{text}{padLine(status.text, STATUS_WIDTH)}{filler}</Text>;
   return <Text wrap="truncate-end" color={background ? DIFF_TEXT_COLOR : row.excluded ? AUXILIARY_TEXT_COLOR : undefined} backgroundColor={background}>
-    {text}<Text color={background ? DIFF_TEXT_COLOR : status.color}>{padCell(status.text, STATUS_WIDTH)}</Text>{filler}
+    {text}<Text color={background ? DIFF_TEXT_COLOR : status.color}>{padLine(status.text, STATUS_WIDTH)}</Text>{filler}
   </Text>;
 }
 
@@ -106,7 +105,7 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
   }
 
   const option = (id: ImportFocus, label: string, value: string, note: string, active: boolean) => <SettingRow focused={focus === id} width={width}
-    cells={[{ text: rowMarker(focus === id) + padCell(label, LABEL_WIDTH), color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: value, color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: note && value ? `  ${note}` : note, color: AUXILIARY_TEXT_COLOR }]} />;
+    cells={[{ text: rowMarker(focus === id) + padLine(label, LABEL_WIDTH), color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: value, color: active ? undefined : AUXILIARY_TEXT_COLOR }, { text: note && value ? `  ${note}` : note, color: AUXILIARY_TEXT_COLOR }]} />;
   const defaultNote = workbook.importDefaults.source === "paste" ? "default file" : "opens first in /import";
   const fileNote = canRemember || !mode.path ? "" : `  ${defaultNote}`;
   const hasChanges = changedWordCount(mode) > 0;
@@ -118,11 +117,11 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
   const blankRows = sideBySide ? 0 : Math.min(listRows, Math.max(1, mode.rows.length)) - Math.max(1, shown.length);
   const about = focus === "records" && selected ? importDetailRows(selected, detailWidth) : importTextRows(importSummaryLines(mode, detailRows === 1), detailWidth);
   const heading: ImportDetailRow[] = sideBySide && focus === "records" && selected
-    ? [{ spans: [{ text: padCell(selected.record.vocabulary || "(no word)", Math.min(displayWidth(selected.record.vocabulary || "(no word)"), detailWidth - 12)) }, { text: `  Line ${selected.record.line}`, color: AUXILIARY_TEXT_COLOR }] }, { spans: [] }] : [];
+    ? [{ spans: [{ text: padLine(selected.record.vocabulary || "(no word)", Math.min(displayWidth(selected.record.vocabulary || "(no word)"), detailWidth - 12)) }, { text: `  Line ${selected.record.line}`, color: AUXILIARY_TEXT_COLOR }] }, { spans: [] }] : [];
   const messages = importTextRows(message, detailWidth);
   const detail = [...heading, ...fitImportRows([...messages, ...about], detailRows - heading.length)];
   const gap = spacious ? <Text>{" "}</Text> : null;
-  const headers = [padCell(workbook.vocabularyLabel, wordWidth), ...(meaningWidth ? [padCell(workbook.meaningAttributes[0]?.label ?? "", meaningWidth)] : []), "Status"].join(" ");
+  const headers = [padLine(workbook.vocabularyLabel, wordWidth), ...(meaningWidth ? [padLine(workbook.meaningAttributes[0]?.label ?? "", meaningWidth)] : []), "Status"].join(" ");
 
   const list = <>
     <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{`        ${headers}`}</Text>
@@ -138,9 +137,9 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
     {gap}
     {option("source", "Source", `‹ ${mode.pasted ? "Paste" : "File"} ›`, mode.pasted ? "E edits the text" : "or type and paste records", true)}
     {mode.pasted ? null : focus === "path"
-      ? <SettingEditRow before={padCell("File", LABEL_WIDTH)} value={mode.pathBuffer} inputWidth={Math.max(1, width - LABEL_WIDTH - 5)} width={width} inputKey={`import-path-${mode.path}`}
+      ? <SettingEditRow before={padLine("File", LABEL_WIDTH)} value={mode.pathBuffer} inputWidth={Math.max(1, width - LABEL_WIDTH - 5)} width={width} inputKey={`import-path-${mode.path}`}
           onChange={(path) => dispatch({ type: "importPathBufferChanged", path })} />
-      : <SettingRow width={width} cells={[{ text: rowMarker(false) + padCell("File", LABEL_WIDTH) }, { text: padCell(mode.path, Math.min(displayWidth(mode.path), Math.max(1, width - LABEL_WIDTH - 5 - displayWidth(fileNote))), "middle") }, { text: fileNote, color: AUXILIARY_TEXT_COLOR }]} />}
+      : <SettingRow width={width} cells={[{ text: rowMarker(false) + padLine("File", LABEL_WIDTH) }, { text: padLine(mode.path, Math.min(displayWidth(mode.path), Math.max(1, width - LABEL_WIDTH - 5 - displayWidth(fileNote))), "middle") }, { text: fileNote, color: AUXILIARY_TEXT_COLOR }]} />}
     {canRemember ? option("remember", "Remember file", `‹ ${mode.remember ? "On" : "Off"} ›`, workbook.importDefaults.source === "paste" ? "becomes the default file" : defaultNote, true) : null}
     {option("testData", "Test data", hasChanges ? `‹ ${mode.preserveTestData ? "Keep" : "Reset"} ›` : "", testDataDescription(mode), hasChanges)}
     <Text color={ACCENT_COLOR}>{"▔".repeat(width)}</Text>

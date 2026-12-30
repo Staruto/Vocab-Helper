@@ -1,7 +1,6 @@
 import React from "react";
 import { Box, Text } from "ink";
-import truncate from "cli-truncate";
-import displayWidth from "string-width";
+import { displayWidth } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, FOCUS_BAR_TEXT_COLOR } from "../theme.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 import { HintBar, type KeyHint } from "./hint-bar.js";
@@ -11,11 +10,6 @@ import { CaretInputLine } from "./text-input.js";
 export const SETTING_TABLE_WIDTH = 58;
 const WIDE_TERMINAL = 76;
 const SHORT_TERMINAL = 20;
-
-export function padCell(text: string, width: number, position: "end" | "middle" = "end"): string {
-  const clipped = truncate(text, Math.max(0, width), { position });
-  return `${clipped}${" ".repeat(Math.max(0, width - displayWidth(clipped)))}`;
-}
 
 export type SettingCell = { text: string; color?: string };
 

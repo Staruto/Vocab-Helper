@@ -8,23 +8,8 @@ import { detailEditRows, detailRowChanged, detailRowValue, DetailEditRow, Detail
 import { CaretInputLine } from "./text-input.js";
 import { ScrollRows } from "./scroll-rows.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
-import { displayWidth, padLine, truncate, centerLine } from "../text-layout.js";
+import { displayWidth, padLine, centerLine, wrapText } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR, YELLOW_TIER_COLOR, TAG_BADGE_COLOR, tierColor } from "../theme.js";
-
-export function wrapDetailText(value: string, width: number): string[] {
-  if (width <= 0) return [""];
-  const chunks: string[] = [];
-  let current = "";
-  for (const char of Array.from(value)) {
-    if (displayWidth(current + char) > width && current) {
-      chunks.push(current);
-      current = "";
-    }
-    current += char;
-  }
-  if (current || chunks.length === 0) chunks.push(current);
-  return chunks;
-}
 
 function detailFieldLines(field: DetailField, width: number, keyWidth: number, valueColor = "white", keyColor = AUXILIARY_TEXT_COLOR): JSX.Element[] {
   const valueWidth = Math.max(1, width - keyWidth - 1);
@@ -38,7 +23,7 @@ function detailFieldLines(field: DetailField, width: number, keyWidth: number, v
       return <Text key={`${field.key}-${index}`}><Text color={keyColor}>{keyPart}</Text>{" "}{spans.map((span, spanIndex) => <Text key={spanIndex} color={span.translation ? AUXILIARY_TEXT_COLOR : span.highlight ? "cyan" : valueColor} italic={span.translation} bold={span.highlight}>{span.text}</Text>)}{" ".repeat(remaining)}</Text>;
     });
   }
-  return wrapDetailText(field.value, valueWidth).map((chunk, index) => {
+  return wrapText(field.value, valueWidth).map((chunk, index) => {
     const key = index === 0 ? `${field.key}:` : "";
     const keyPart = padLine(key, keyWidth);
     const remaining = Math.max(0, width - displayWidth(keyPart) - 1 - displayWidth(chunk));
@@ -77,13 +62,13 @@ export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary 
     if (selected && row && row.kind !== "tags" && editor && onChange) {
       line(id, <CaretInputLine prefix={`${padLine(`${label}:`, keyWidth)} `} value={detailRowValue(editor, row)} onChange={onChange} width={width} color={SELECTED_TEXT_COLOR} prefixColor={SELECTED_TEXT_COLOR} inputKey={`${entry?.id ?? "new"}-${row.id}`} />, true);
     } else if (selected) {
-      line(id, <Text color={SELECTED_TEXT_COLOR}>{padLine(`${label}:`, keyWidth)}{" "}{padLine(truncate(field.value, Math.max(1, width - keyWidth - 1)), Math.max(1, width - keyWidth - 1))}</Text>, true);
+      line(id, <Text color={SELECTED_TEXT_COLOR}>{padLine(`${label}:`, keyWidth)}{" "}{padLine(field.value, Math.max(1, width - keyWidth - 1))}</Text>, true);
     } else {
       const displayField = editor ? { ...field, spans: undefined } : field;
       detailFieldLines({ ...displayField, key: label }, width, keyWidth, valueColor, keyColor).forEach((element, index) => line(`${id}-${index}`, element));
     }
   }
-  wrapDetailText(entry?.vocabulary ?? "New Vocabulary", Math.max(1, width - 2)).forEach((text, index) => line(`title-${index}`, <Text color="cyan" bold>{centerLine(text, width)}</Text>));
+  wrapText(entry?.vocabulary ?? "New Vocabulary", Math.max(1, width - 2)).forEach((text, index) => line(`title-${index}`, <Text color="cyan" bold>{centerLine(text, width)}</Text>));
   blank("title-space");
   if (showVocabulary) {
     line("vocabulary-heading", <Text color="cyan" bold>{padLine("Vocabulary", width)}</Text>);

@@ -1,13 +1,11 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
-import truncate from "cli-truncate";
-import displayWidth from "string-width";
 import type { TtsSettings } from "../../../data/db.js";
 import { AZURE_SPEECH_JA_PROVIDER_ID, VOICEVOX_JA_PROVIDER_ID, WINDOWS_SAPI_JA_PROVIDER_ID } from "../../../tts/tts-catalog.js";
 import { effectiveAzure, effectiveVoicevox, type ConfigurableEngine, type EnginePreferences } from "../../../tts/tts-engine-config.js";
 import { checkedAge, ttsStatusDisplay, type TtsEngineStatusStore, type TtsStatus } from "../../../tts/tts-status.js";
 import { HintBar, type KeyHint } from "../../components/hint-bar.js";
-import { padCell } from "../../components/setting-rows.js";
+import { displayWidth, padLine, truncate } from "../../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR } from "../../theme.js";
 import { handlePanelKey, panelHints, type SettingsPanel } from "./settings-panel.js";
 import type { TtsEngineEditing } from "./tts-engine-editor.js";
@@ -96,7 +94,7 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
   const ttsModelGapWidth = Math.max(1, Math.min(5, ttsModelSpace - preferredTtsNameWidth));
   const ttsNameWidth = Math.max(1, Math.min(preferredTtsNameWidth, ttsModelSpace - ttsModelGapWidth));
   const enginePreferences = engineEditing?.store.preferences;
-  const ttsTableHeader = `${ttsModelIndent}${padCell("Model", ttsNameWidth)}${" ".repeat(ttsModelGapWidth)}${padCell("Status", ttsStatusWidth)}`;
+  const ttsTableHeader = `${ttsModelIndent}${padLine("Model", ttsNameWidth)}${" ".repeat(ttsModelGapWidth)}${padLine("Status", ttsStatusWidth)}`;
   const hostingHeading = "Hosting";
   const maxTtsVoiceWidth = Math.min(31, width - displayWidth(ttsTableHeader + ttsColumnGap.repeat(2) + hostingHeading));
   const ttsVoices = wideTtsTable ? engineOptions.map(({ id }) => engineVoiceLabel(id, maxTtsVoiceWidth, enginePreferences)) : [];
@@ -124,7 +122,7 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
       if (endpoint && wideTtsTable) detail += ` at ${new URL(endpoint).origin}`;
       detailHint = "Is VOICEVOX running? Is the endpoint correct?";
     }
-    detailLine = `${padCell(`${icon} ${detail}`, Math.max(1, width - 4 - displayWidth(age))).trimEnd()}${age}`;
+    detailLine = `${padLine(`${icon} ${detail}`, Math.max(1, width - 4 - displayWidth(age))).trimEnd()}${age}`;
     detailHint = focusedStatus.hints?.join(" ").trim() || detailHint;
     if (!wideTtsTable && !detailHint) {
       const hosting = ` · ${focusedOption.hosting}`;
@@ -144,7 +142,7 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
   return <Box flexDirection="column">
     <Text inverse={ttsToggleFocused} color={ttsToggleFocused ? ACCENT_COLOR : undefined}
       backgroundColor={ttsToggleFocused ? FOCUS_BAR_TEXT_COLOR : undefined} wrap="truncate-end">
-      {padCell(ttsToggleLine + (ttsPendingFits ? ttsPending : ""), width)}
+      {padLine(ttsToggleLine + (ttsPendingFits ? ttsPending : ""), width)}
     </Text>
     {changed && !ttsPendingFits ? <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{` ${ttsPending}`}</Text> : null}
     {compactTts ? null : <>
@@ -153,7 +151,7 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
     </>}
     <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">
       {ttsTableHeader}
-      {wideTtsTable ? `${ttsColumnGap}${padCell("Voice", ttsVoiceWidth)}${ttsColumnGap}${hostingHeading}` : ""}
+      {wideTtsTable ? `${ttsColumnGap}${padLine("Voice", ttsVoiceWidth)}${ttsColumnGap}${hostingHeading}` : ""}
     </Text>
     {engineOptions.map((option, index) => {
       const focused = draft.enabled && panelFocused && index + 1 === focusIndex;
@@ -164,8 +162,8 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
       const cursor = focused ? `>${ttsModelIndent.slice(1)}` : ttsModelIndent;
       const state = option.status.state;
       const { icon, label, color } = ttsStatusDisplay[state];
-      const status = padCell(`${icon} ${label}`, ttsStatusWidth);
-      const voiceAndHosting = wideTtsTable ? `${ttsColumnGap}${padCell(ttsVoices[index], ttsVoiceWidth)}${ttsColumnGap}${option.hosting}` : "";
+      const status = padLine(`${icon} ${label}`, ttsStatusWidth);
+      const voiceAndHosting = wideTtsTable ? `${ttsColumnGap}${padLine(ttsVoices[index], ttsVoiceWidth)}${ttsColumnGap}${option.hosting}` : "";
       const rowPadding = focused ? " ".repeat(Math.max(0, width - displayWidth(cursor + modelName + inUseLabel + modelPadding + status + voiceAndHosting))) : "";
       // ANSI inverse swaps these colors, so the foreground becomes the bar.
       const focusText = state === "ready" || state === "configured" || state === "error" ? FOCUS_BAR_TEXT_COLOR : "#f2f2f2";

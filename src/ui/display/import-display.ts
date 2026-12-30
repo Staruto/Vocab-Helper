@@ -2,7 +2,7 @@ import type { ImportFieldChange } from "../../domain/import-plan.js";
 import { formatImportIssue } from "../../domain/import.js";
 import { diffWords } from "../../domain/text-diff.js";
 import { changedWordCount, includedImportRows, type ImportPreviewMode, type ImportPreviewRow } from "../../state/import-preview.js";
-import { displayWidth, padLine, truncate } from "../text-layout.js";
+import { displayWidth, graphemeWidth, padLine, splitGraphemes, truncate } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, DIFF_ADDED_COLOR, DIFF_ADDED_WORD_COLOR, DIFF_CHANGED_COLOR, DIFF_REMOVED_COLOR, DIFF_REMOVED_WORD_COLOR, DIFF_TEXT_COLOR, SHOWN_TEXT_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { usableRows } from "../viewport.js";
 
@@ -70,7 +70,7 @@ const CLOSING_PUNCTUATION = /[、。，．！？；：」』）】〉》]/;
 
 /** Wraps styled text, between words where it can. */
 function wrapSpans(spans: ImportSpan[], width: number): ImportSpan[][] {
-  const chars = spans.flatMap((span) => Array.from(span.text, (char) => ({ char, span, width: displayWidth(char) })));
+  const chars = spans.flatMap((span) => splitGraphemes(span.text).map((char) => ({ char, span, width: graphemeWidth(char) })));
   const rows: ImportSpan[][] = [];
   for (let start = 0; start < chars.length;) {
     let end = start;

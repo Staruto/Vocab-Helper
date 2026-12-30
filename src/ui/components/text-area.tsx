@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, useStdin } from "ink";
 import { editTextArea, insertRecord, layoutTextArea, nextBlankField, textAreaActions, textAreaCursorRow, textAreaLineStart } from "../text-area-model.js";
+import { splitGraphemes } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR } from "../theme.js";
 import { firstVisibleIndex } from "../viewport.js";
-import { splitGraphemes } from "./text-input.js";
 
 const CTRL_T = "\x14"; const CTRL_U = "\x15";
 const MIN_NUMBER_WIDTH = 3;

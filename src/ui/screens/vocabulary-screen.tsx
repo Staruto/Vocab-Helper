@@ -12,14 +12,13 @@ import { runTransitionEffects } from "../../state/ink-orchestration.js";
 import { backend, orchestrationCapabilities } from "../services.js";
 import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, normalizeCommand, buildHelpLines } from "../commands.js";
 import { buildTableLayout, clampPageIndex, getPageCount, VocabularyTableBorder, VocabularyTableHeader, VocabularyTableRow } from "../components/vocabulary-table.js";
-import { wrapDetailText } from "../components/entry-details.js";
 import { ProgressText } from "../components/progress-text.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { ImportScreen } from "./import-screen.js";
 import { ImportTextScreen } from "./import-text-screen.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
-import { centerLine, displayWidth, padLine, rightLine, truncate } from "../text-layout.js";
+import { centerLine, displayWidth, padLine, rightLine, wrapText } from "../text-layout.js";
 
 type VocabularyScreenProps = {
   workbook: WorkbookRow;
@@ -153,7 +152,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const commandSuggestionIndex = commandSuggestions.length === 0 ? 0 : Math.min(suggestionIndex, commandSuggestions.length - 1);
   const commandPaletteActive = mode.kind === "command" && inputFocus === "command" && getCommandPrefix(buffer) !== null;
   const hasCommandText = mode.kind === "command" && inputFocus === "command" && buffer.length > 0;
-  const messageLines = message ? message.text.split("\n").flatMap((line) => wrapDetailText(line, width)).slice(0, MAX_MESSAGE_ROWS) : [];
+  const messageLines = message ? message.text.split("\n").flatMap((line) => wrapText(line, width)).slice(0, MAX_MESSAGE_ROWS) : [];
   const layout = vocabularyScreenLayout(rows, commandPaletteActive ? "palette" : mode.kind === "listOrder" ? "listOrder" : "status", messageLines.length);
   const { suggestionRows } = layout;
   const commandSuggestionScrollOffset = commandSuggestions.length <= suggestionRows

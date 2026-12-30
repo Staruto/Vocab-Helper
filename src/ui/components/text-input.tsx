@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Text, useStdin } from "ink";
+import { displayWidth, graphemeWidth, sliceToWidth, splitGraphemes } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR } from "../theme.js";
 
 export type TextEditState = {
@@ -13,12 +14,6 @@ export type TextEditAction =
   | { kind: "backspace" }
   | { kind: "delete" }
   | { kind: "insert"; text: string };
-
-const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-export function splitGraphemes(value: string): string[] {
-  return Array.from(graphemeSegmenter.segment(value), ({ segment }) => segment);
-}
 
 export function editText(state: TextEditState, action: TextEditAction): TextEditState {
   const graphemes = splitGraphemes(state.value);
@@ -42,54 +37,6 @@ export function editText(state: TextEditState, action: TextEditAction): TextEdit
   return { value: graphemes.join(""), cursor: cursor + inserted.length };
 }
 
-function isCombiningMark(codePoint: number): boolean {
-  return (
-    (codePoint >= 0x0300 && codePoint <= 0x036f) ||
-    (codePoint >= 0x1ab0 && codePoint <= 0x1aff) ||
-    (codePoint >= 0x1dc0 && codePoint <= 0x1dff) ||
-    (codePoint >= 0x20d0 && codePoint <= 0x20ff) ||
-    (codePoint >= 0xfe20 && codePoint <= 0xfe2f)
-  );
-}
-
-function isWide(codePoint: number): boolean {
-  return (
-    codePoint >= 0x1100 &&
-    (
-      codePoint <= 0x115f ||
-      codePoint === 0x2329 ||
-      codePoint === 0x232a ||
-      (codePoint >= 0x2e80 && codePoint <= 0xa4cf && codePoint !== 0x303f) ||
-      (codePoint >= 0xac00 && codePoint <= 0xd7a3) ||
-      (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
-      (codePoint >= 0xfe10 && codePoint <= 0xfe19) ||
-      (codePoint >= 0xfe30 && codePoint <= 0xfe6f) ||
-      (codePoint >= 0xff00 && codePoint <= 0xff60) ||
-      (codePoint >= 0xffe0 && codePoint <= 0xffe6) ||
-      (codePoint >= 0x1f300 && codePoint <= 0x1faff) ||
-      (codePoint >= 0x20000 && codePoint <= 0x3fffd)
-    )
-  );
-}
-
-export function graphemeWidth(grapheme: string): number {
-  const codePoints = Array.from(grapheme, (char) => char.codePointAt(0) ?? 0);
-  if (grapheme.includes("\u200d") || codePoints.some((codePoint) => codePoint >= 0x1f300 && codePoint <= 0x1faff)) return 2;
-  return codePoints.reduce((width, codePoint) => width + (isCombiningMark(codePoint) ? 0 : isWide(codePoint) ? 2 : 1), 0);
-}
-
-function takePrefixToWidth(value: string, width: number): string {
-  let result = "";
-  let used = 0;
-  for (const grapheme of splitGraphemes(value)) {
-    const nextWidth = graphemeWidth(grapheme);
-    if (used + nextWidth > width) break;
-    result += grapheme;
-    used += nextWidth;
-  }
-  return result;
-}
-
 type InputLineSegments = {
   prefix: string;
   before: string;
@@ -101,8 +48,8 @@ type InputLineSegments = {
 export function buildInputSegments(prefix: string, value: string, cursorPosition: number, width: number): InputLineSegments {
   if (width <= 0) return { prefix: "", before: "", cursorCell: "", after: "", padding: "" };
 
-  const fittedPrefix = takePrefixToWidth(prefix, Math.max(0, width - 1));
-  const prefixWidth = splitGraphemes(fittedPrefix).reduce((total, grapheme) => total + graphemeWidth(grapheme), 0);
+  const fittedPrefix = sliceToWidth(prefix, Math.max(0, width - 1));
+  const prefixWidth = displayWidth(fittedPrefix);
   const viewportWidth = Math.max(1, width - prefixWidth);
   const graphemes = splitGraphemes(value);
   const cursor = Math.max(0, Math.min(cursorPosition, graphemes.length));

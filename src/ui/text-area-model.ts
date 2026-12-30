@@ -1,4 +1,4 @@
-import { graphemeWidth, splitGraphemes } from "./components/text-input.js";
+import { displayWidth, graphemeWidth, splitGraphemes } from "./text-layout.js";
 
 /** Text over several lines, with the caret as an offset into it. */
 export type TextAreaState = { text: string; cursor: number };
@@ -83,7 +83,7 @@ export function textAreaLineStart(text: string, line: number): number {
 }
 
 const lineStartOf = (text: string, cursor: number) => cursor === 0 ? 0 : text.lastIndexOf("\n", cursor - 1) + 1;
-const columnOf = (text: string, row: TextAreaRow, cursor: number) => splitGraphemes(text.slice(row.start, cursor)).reduce((sum, grapheme) => sum + graphemeWidth(grapheme), 0);
+const columnOf = (text: string, row: TextAreaRow, cursor: number) => displayWidth(text.slice(row.start, cursor));
 
 function offsetAt(text: string, rows: TextAreaRow[], index: number, column: number): number {
   const row = rows[index];

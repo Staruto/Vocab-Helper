@@ -1,100 +1,81 @@
-function isCombiningMark(codePoint: number): boolean {
-  return (
-    (codePoint >= 0x0300 && codePoint <= 0x036f) ||
-    (codePoint >= 0x1ab0 && codePoint <= 0x1aff) ||
-    (codePoint >= 0x1dc0 && codePoint <= 0x1dff) ||
-    (codePoint >= 0x20d0 && codePoint <= 0x20ff) ||
-    (codePoint >= 0xfe20 && codePoint <= 0xfe2f)
-  );
+import stringWidth from "string-width";
+
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const graphemeWidths = new Map<string, number>();
+const PLAIN_TEXT = /^[ -~]*$/;
+
+/** The characters a reader sees, so an accent or a joined emoji stays in one piece. */
+export function splitGraphemes(text: string): string[] {
+  return Array.from(graphemeSegmenter.segment(text), ({ segment }) => segment);
 }
 
-function isWide(codePoint: number): boolean {
-  return (
-    codePoint >= 0x1100 &&
-    (
-      codePoint <= 0x115f ||
-      codePoint === 0x2329 ||
-      codePoint === 0x232a ||
-      (codePoint >= 0x2e80 && codePoint <= 0xa4cf && codePoint !== 0x303f) ||
-      (codePoint >= 0xac00 && codePoint <= 0xd7a3) ||
-      (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
-      (codePoint >= 0xfe10 && codePoint <= 0xfe19) ||
-      (codePoint >= 0xfe30 && codePoint <= 0xfe6f) ||
-      (codePoint >= 0xff00 && codePoint <= 0xff60) ||
-      (codePoint >= 0xffe0 && codePoint <= 0xffe6) ||
-      (codePoint >= 0x1f300 && codePoint <= 0x1f64f) ||
-      (codePoint >= 0x1f900 && codePoint <= 0x1f9ff) ||
-      (codePoint >= 0x20000 && codePoint <= 0x3fffd)
-    )
-  );
-}
-
-export function displayWidth(text: string): number {
-  let width = 0;
-  for (const char of Array.from(text)) {
-    const codePoint = char.codePointAt(0) ?? 0;
-    if (isCombiningMark(codePoint)) {
-      continue;
-    }
-    width += isWide(codePoint) ? 2 : 1;
+/** Terminal cells that one character takes. Ink measures with the same library, so its layout and ours agree. */
+export function graphemeWidth(grapheme: string): number {
+  let width = graphemeWidths.get(grapheme);
+  if (width === undefined) {
+    // The library leaves out the voicing marks of half-width kana, which take a cell of their own.
+    width = stringWidth(grapheme) + (grapheme.slice(1).match(/[\uff9e\uff9f]/g)?.length ?? 0);
+    graphemeWidths.set(grapheme, width);
   }
   return width;
 }
 
-export function sliceToWidth(text: string, maxWidth: number): string {
-  if (maxWidth <= 0) {
-    return "";
-  }
+export function displayWidth(text: string): number {
+  if (PLAIN_TEXT.test(text)) return text.length;
+  return splitGraphemes(text).reduce((width, grapheme) => width + graphemeWidth(grapheme), 0);
+}
 
+function takeToWidth(graphemes: string[], maxWidth: number): string[] {
   let width = 0;
-  let result = "";
-  for (const char of Array.from(text)) {
-    const codePoint = char.codePointAt(0) ?? 0;
-    const charWidth = isCombiningMark(codePoint) ? 0 : isWide(codePoint) ? 2 : 1;
-    if (width + charWidth > maxWidth) {
-      break;
-    }
-    result += char;
-    width += charWidth;
-  }
-  return result;
+  const end = graphemes.findIndex((grapheme) => (width += graphemeWidth(grapheme)) > maxWidth);
+  return end < 0 ? graphemes : graphemes.slice(0, end);
 }
 
-export function truncate(text: string, width: number): string {
-  if (width <= 0) {
-    return "";
-  }
-  if (displayWidth(text) <= width) {
-    return text;
-  }
-  if (width === 1) {
-    return ".";
-  }
-  return `${sliceToWidth(text, width - 1)}.`;
+export function sliceToWidth(text: string, maxWidth: number): string {
+  return takeToWidth(splitGraphemes(text), maxWidth).join("");
 }
 
-export function padLine(text: string, width: number): string {
-  const clipped = truncate(text, width);
+/** Marks a cut with "…". Cutting in the middle keeps the end, which matters for paths and numbered names. */
+export function truncate(text: string, width: number, position: "end" | "middle" = "end"): string {
+  if (width <= 0) return "";
+  if (displayWidth(text) <= width) return text;
+  if (position === "end") return `${sliceToWidth(text, width - 1)}…`;
+  const startWidth = Math.floor(width / 2);
+  const end = takeToWidth(splitGraphemes(text).reverse(), width - startWidth - 1).reverse().join("");
+  return `${sliceToWidth(text, startWidth)}…${end}`;
+}
+
+/** Cuts or fills text to exactly `width` cells. */
+export function padLine(text: string, width: number, position: "end" | "middle" = "end"): string {
+  const clipped = truncate(text, width, position);
   return `${clipped}${" ".repeat(Math.max(0, width - displayWidth(clipped)))}`;
 }
 
 export function centerLine(text: string, width: number): string {
-  if (width <= 0) {
-    return "";
-  }
-
   const clipped = truncate(text, width);
-  const clippedWidth = displayWidth(clipped);
-  const leftPadding = Math.max(0, Math.floor((width - clippedWidth) / 2));
-  const rightPadding = Math.max(0, width - clippedWidth - leftPadding);
-  return `${" ".repeat(leftPadding)}${clipped}${" ".repeat(rightPadding)}`;
+  return padLine(`${" ".repeat(Math.max(0, Math.floor((width - displayWidth(clipped)) / 2)))}${clipped}`, width);
 }
 
 export function rightLine(text: string, width: number): string {
-  if (width <= 0) {
-    return "";
-  }
-
   const clipped = truncate(text, width);
   return `${" ".repeat(Math.max(0, width - displayWidth(clipped)))}${clipped}`;
+}
+
+/** Breaks text into lines wherever the width runs out, as Japanese allows. */
+export function wrapText(text: string, width: number): string[] {
+  if (width <= 0) return [""];
+  const lines: string[] = [];
+  let line = "";
+  let used = 0;
+  for (const grapheme of splitGraphemes(text)) {
+    const size = graphemeWidth(grapheme);
+    if (line && used + size > width) {
+      lines.push(line);
+      line = "";
+      used = 0;
+    }
+    line += grapheme;
+    used += size;
+  }
+  return [...lines, line];
 }

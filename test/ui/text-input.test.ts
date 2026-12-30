@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildInputLine, editText, splitGraphemes, textActionFromRawInput, TextEditState } from "../../src/ui/components/text-input.js";
+import { buildInputLine, editText, textActionFromRawInput, TextEditState } from "../../src/ui/components/text-input.js";
+import { splitGraphemes } from "../../src/ui/text-layout.js";
 
 test("caret movement clamps to the text boundaries", () => {
   assert.deepEqual(editText({ value: "word", cursor: 0 }, { kind: "left" }), { value: "word", cursor: 0 });

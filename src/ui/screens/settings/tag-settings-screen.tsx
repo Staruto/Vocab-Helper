@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useInput } from "ink";
-import displayWidth from "string-width";
 import type { TagTypeDraft } from "../../../data/db.js";
 import type { KeyHint } from "../../components/hint-bar.js";
-import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingCell, type SettingLine } from "../../components/setting-rows.js";
+import { rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingCell, type SettingLine } from "../../components/setting-rows.js";
+import { displayWidth, padLine } from "../../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SHOWN_TEXT_COLOR } from "../../theme.js";
 import { DELETE_HINTS, handleDeleteKey, handleEditKey, handlePanelKey, panelHints, wordCount, type PanelMessage, type SettingsPanel } from "./settings-panel.js";
 
@@ -115,10 +115,10 @@ export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: 
     if (typeIndex) lines.push({ id: `space-${typeIndex}`, spacer: true });
     const inType = focused && selectedType === type;
     const typeFocused = inType && selected.kind === "type";
-    const visibility = gap + padCell(type.visible ? "● shown" : "○ hidden", visibilityWidth);
+    const visibility = gap + padLine(type.visible ? "● shown" : "○ hidden", visibilityWidth);
     const count = `${gap}${type.tags.length} tag${type.tags.length === 1 ? "" : "s"}`;
     lines.push(typeFocused && edit?.kind === "rename" ? editLine("", visibility + count) : row(`type-${typeIndex}`, typeFocused && !edit, [
-      { text: padCell(type.name, nameWidth, "middle") },
+      { text: padLine(type.name, nameWidth, "middle") },
       { text: visibility, color: type.visible ? SHOWN_TEXT_COLOR : AUXILIARY_TEXT_COLOR },
       { text: count, color: AUXILIARY_TEXT_COLOR },
     ]));
@@ -130,7 +130,7 @@ export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: 
   });
   if (types.length) lines.push({ id: "space-add", spacer: true });
   const addFocused = focused && selected.kind === "add-type";
-  lines.push(addFocused && edit ? editLine("", `${gap}${padCell("○ hidden", visibilityWidth)}${gap}new`) : row("add-type", addFocused, [{ text: "+ Add tag type", color: ACCENT_COLOR }]));
+  lines.push(addFocused && edit ? editLine("", `${gap}${padLine("○ hidden", visibilityWidth)}${gap}new`) : row("add-type", addFocused, [{ text: "+ Add tag type", color: ACCENT_COLOR }]));
 
   function describe(): string {
     if (!focused) return "Organize tags into types. A shown type is a column in the word list.";
@@ -150,7 +150,7 @@ export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: 
   const hints: KeyHint[] = [["↑↓ choose", "↑↓"], selectedType ? "Enter rename" : "Enter add"];
   if (selected.kind === "type") hints.push(["Space show/hide", "Space show"]);
   if (selectedType) hints.push("A add tag", "D delete");
-  return <SettingList header={`    ${padCell("Name", nameWidth)}${gap}${padCell(columnHeading, visibilityWidth)}${gap}Tags`} lines={lines}
+  return <SettingList header={`    ${padLine("Name", nameWidth)}${gap}${padLine(columnHeading, visibilityWidth)}${gap}Tags`} lines={lines}
     detail={message?.text ?? describe()} danger={message?.error || deleting !== undefined}
     hints={deleting !== undefined ? DELETE_HINTS : panelHints(panel, hints, edit !== undefined)} footerRows={width < 80 ? 2 : 1} width={width} height={panel.height} maxRows={panel.maxRows} />;
 }

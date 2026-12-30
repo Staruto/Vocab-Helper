@@ -1,5 +1,5 @@
 import { Text } from "ink";
-import displayWidth from "string-width";
+import { displayWidth } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR } from "../theme.js";
 
 export const HINT_SEPARATOR = " · ";

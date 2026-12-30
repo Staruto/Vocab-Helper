@@ -5,10 +5,10 @@ import { blankImportRecord, parseLabeledTextImport } from "../../domain/import.j
 import { countImportText, type ImportTextMode } from "../../state/import-preview.js";
 import type { Intent } from "../../state/orchestration.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
-import { padCell, rowMarker, SettingRow } from "../components/setting-rows.js";
+import { rowMarker, SettingRow } from "../components/setting-rows.js";
 import { TextArea } from "../components/text-area.js";
 import { importTextSummary, importTextLayout } from "../display/import-display.js";
-import { centerLine } from "../text-layout.js";
+import { centerLine, padLine } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR } from "../theme.js";
 
 const LABEL_WIDTH = 17;
@@ -38,7 +38,7 @@ export function ImportTextScreen({ mode, text, entries, tagTypes, workbook, widt
   return <Box flexDirection="column">
     <Text color="cyan" bold>{centerLine(`Import - ${workbook.name}`, width)}</Text>
     {gap}
-    <SettingRow focused={onSource} width={width} cells={[{ text: rowMarker(onSource) + padCell("Source", LABEL_WIDTH) }, { text: "‹ Paste ›" }, { text: "  or import a file", color: AUXILIARY_TEXT_COLOR }]} />
+    <SettingRow focused={onSource} width={width} cells={[{ text: rowMarker(onSource) + padLine("Source", LABEL_WIDTH) }, { text: "‹ Paste ›" }, { text: "  or import a file", color: AUXILIARY_TEXT_COLOR }]} />
     <Text color={ACCENT_COLOR}>{"▔".repeat(width)}</Text>
     <TextArea value={text} onChange={(next) => dispatch({ type: "importDraftChanged", text: next })} width={width} rows={textRows} focus={!onSource} initialLine={mode.line} recordTemplate={template}
       placeholder={["Paste or type records here. For example:", "", `${workbook.vocabularyLabel}: ...`, `${workbook.meaningAttributes[0]?.label ?? "Meaning"}: ...`, "", "Leave a blank line between records."]}

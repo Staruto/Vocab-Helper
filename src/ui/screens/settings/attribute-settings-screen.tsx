@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useInput } from "ink";
-import displayWidth from "string-width";
 import { isActiveAttribute } from "../../../domain/attributes.js";
 import type { MetadataAttribute, WorkbookAttributesDraft } from "../../../data/db.js";
 import type { KeyHint } from "../../components/hint-bar.js";
-import { padCell, rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingLine } from "../../components/setting-rows.js";
+import { rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingLine } from "../../components/setting-rows.js";
+import { displayWidth, padLine } from "../../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SHOWN_TEXT_COLOR } from "../../theme.js";
 import { DELETE_HINTS, handleDeleteKey, handleEditKey, handlePanelKey, panelHints, wordCount, type PanelMessage, type SettingsPanel } from "./settings-panel.js";
 
@@ -177,7 +177,7 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
     }
     const inactive = field !== undefined && !isActiveAttribute(field);
     const visible = field ? field.visible : !adding;
-    const visibility = padCell(inactive ? "-" : visible ? "● shown" : "○ hidden", visibilityWidth);
+    const visibility = padLine(inactive ? "-" : visible ? "● shown" : "○ hidden", visibilityWidth);
     const status = adding || (field && field.id === undefined) ? "new" : !field ? "required" : field === meanings[0] ? "primary" : inactive ? "inactive" : "";
     if (focusedRow && edit) {
       lines.push({ id: "edit", focused: true, element: <SettingEditRow value={edit.value} inputWidth={nameWidth} after={gap + visibility + gap + status} width={tableWidth} inputKey="attribute-edit"
@@ -186,7 +186,7 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
     }
     lines.push({ id, focused: focusedRow, element: <SettingRow focused={focusedRow} danger={deleting !== undefined} width={tableWidth} cells={[
       { text: rowMarker(focusedRow) },
-      { text: padCell(field?.label ?? vocabularyLabel, nameWidth, "middle") + gap, color: inactive ? AUXILIARY_TEXT_COLOR : undefined },
+      { text: padLine(field?.label ?? vocabularyLabel, nameWidth, "middle") + gap, color: inactive ? AUXILIARY_TEXT_COLOR : undefined },
       { text: visibility, color: visible && !inactive ? SHOWN_TEXT_COLOR : AUXILIARY_TEXT_COLOR },
       { text: gap + status, color: AUXILIARY_TEXT_COLOR },
     ]} /> });
@@ -231,7 +231,7 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
     if (section === "preset") hints.push("I deactivate");
   }
 
-  return <SettingList header={`    ${padCell("Name", nameWidth)}${gap}${padCell(columnHeading, visibilityWidth)}${gap}Status`} lines={lines}
+  return <SettingList header={`    ${padLine("Name", nameWidth)}${gap}${padLine(columnHeading, visibilityWidth)}${gap}Status`} lines={lines}
     detail={message?.text ?? (focused ? describe() : "Fields that every word in this workbook can have.")} danger={message?.error || deleting !== undefined}
     hints={deleting !== undefined ? DELETE_HINTS : panelHints(panel, hints, edit !== undefined)} footerRows={width < 80 ? 2 : 1} width={width} height={panel.height} maxRows={panel.maxRows} />;
 }

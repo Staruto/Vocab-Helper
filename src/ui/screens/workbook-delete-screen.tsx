@@ -25,7 +25,7 @@ export function WorkbookDeleteConfirmScreen({ workbook, onConfirm, onCancel, onQ
     <Text color="cyan" bold>{centerLine("Delete workbook", width)}</Text>
     <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`Workbook: ${workbook.name}`, width)}</Text>
     <Text>{padLine("", width)}</Text>
-    <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`Delete ${workbook.name}? Type yes to confirm.`, width)}</Text>
+    <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Delete this workbook and its words? Type yes to confirm.", width)}</Text>
     <Text>{padLine("", width)}</Text>
     <CaretInputLine prefix="> " value={confirm} onChange={(value) => { setConfirm(value); setError(""); }} width={width} color="cyan" inputKey="delete-workbook-confirm" />
     <Text color={DANGER_COLOR}>{padLine(error, width)}</Text>
