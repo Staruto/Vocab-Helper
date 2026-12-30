@@ -5,8 +5,8 @@ import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display
 import { CaretInputLine } from "../components/text-input.js";
 import { createInitialState, type PracticeState } from "../../state/orchestration.js";
 import { practiceReviewSoon, practiceStar, practiceStreak } from "../../state/practice-session.js";
-import { REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
-import { starAdvice } from "../../domain/streak.js";
+import { correctReviewDays, REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
+import { starAdvice, type StarAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
 import { type TtsProvider } from "../../tts/tts.js";
 import { ttsTargetForKey } from "../../tts/tts-target.js";
@@ -23,6 +23,16 @@ import { markHints, playHints } from "../entry-hints.js";
 
 const QUESTION_FIXED_ROWS = 9;
 const STAR_ADVICE = { consider: "If it felt easy, star it with Ctrl+T.", recommend: "You know this word well. Star it with Ctrl+T." };
+
+/** What a streak means for the word, or an empty text while it is too short. */
+function streakMessage(streak: number, advice: StarAdvice | null, longerWaits: boolean): string {
+  if (!advice) return "";
+  if (!longerWaits) return `${streak} in a row. ${STAR_ADVICE[advice]}`;
+  const nextTest = `Next test in ${correctReviewDays({ starred: false, correctStreak: streak, longerWaits })} days`;
+  // A well-known word already waits as long as a starred one.
+  return advice === "recommend" ? `${streak} in a row. You know this word well. ${nextTest}.`
+    : `${streak} in a row. ${nextTest}. If it felt easy, star it for ${STARRED_REVIEW_DAYS}.`;
+}
 
 /** The keys that work right now. This is the only place the page lists them. */
 function buildKeyHints(practice: PracticeState, workbook: WorkbookRow, tts: TtsProvider): KeyHint[] {
@@ -118,7 +128,7 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone 
   const markMessage = reviewSoon ? `△ Marked. Next test in ${REVIEW_SOON_DAYS} days, before other words.` : starMessage;
   const streak = practiceStreak(practice);
   const advice = starred === false ? starAdvice(streak) : null;
-  const statusMessage = markMessage || (advice ? `${streak} in a row. ${STAR_ADVICE[advice]}` : "");
+  const statusMessage = markMessage || streakMessage(streak, advice, workbook.longerWaits);
   // The review shows the streak and star of this session, so its advice matches the message below it.
   const shownEntry = current && { ...current, correctStreak: streak, starred: starred !== null && current.tier === "green" ? starred : current.starred };
   if (practice.phase === "detail" && shownEntry) return <Box flexDirection="column">

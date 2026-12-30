@@ -103,7 +103,7 @@ Esc or Ctrl+S exits edit mode to view mode. When changes exist, choose **Save Ch
 
 Open `/setting` to see **General  Attributes  Tags  Import  Appearance  TTS** across the top. Left/Right changes sections while this row has focus. Down or Enter moves into the section, and Esc returns to the tabs, as does Up from the first row. Lists stop at the ends and scroll when they are long. The line under a list describes the focused row, and the footer lists the keys that apply to it.
 
-- **General** holds the workbook's daily goal.
+- **General** holds the workbook's daily goal, and whether words you keep getting right [wait longer](#longer-waits) (on by default).
 - **Attributes** lists the vocabulary, meanings, language preset, and optional fields, with each one's list column and status.
 - **Tags** lists each tag type with its tags. `/tag` opens this section directly.
 - **Import** holds how `/import` starts: the source (File or Paste), the default import file, and whether changed words keep or reset their test data.
@@ -192,7 +192,7 @@ Run `/test` to begin a practice session. For workbooks with multiple meanings, p
 
 Learning results are saved together when you advance past the final correct answer, after all retries finish. Test Count includes every answer; correct initial answers lower Error Count, wrong answers raise it (up to 3), and correct retries leave it unchanged. Esc or Ctrl+C before completion discards the unfinished session. If saving fails, Enter retries saving and Esc discards the results.
 
-Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15. Words marked to review soon come first once their day arrives, then new entries, followed by entries due today or earlier, then future entries to fill the session, with future starred entries and then marked words still waiting last; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. Entry details show Last tested and Next deadline in Review.
+Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15, and entries answered correctly several sessions in a row [wait longer](#longer-waits) too. Words marked to review soon come first once their day arrives, then new entries, followed by entries due today or earlier, then future entries to fill the session, with future starred entries and then marked words still waiting last; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. Entry details show Last tested and Next deadline in Review.
 
 ### Starred words
 
@@ -201,9 +201,21 @@ Star the words you are almost certain to get right. A starred word waits 60 days
 - On the selected row of the vocabulary list, or in entry details, Ctrl+T adds or removes the star. The next deadline is counted again from Last tested, so removing a star can make the word due at once.
 - During practice, Ctrl+T works after a correct first answer, on the question or in its details, if that answer leaves the word with Error Count 0. The star is saved with the session's results, so cancelling the session discards it.
 
-To help you decide, the app counts how many sessions in a row you answered each word correctly on the first try. From 3 on, practice shows the count after a correct answer and suggests a star; from 5 on, it says that you know the word well. Entry details show the count as **In a row** in Review, with the same advice. The app never adds a star by itself.
+To help you decide, the app counts how many sessions in a row you answered each word correctly on the first try. From 3 on, practice shows the count after a correct answer and suggests a star; from 5 on, it says that you know the word well. Entry details show the count as **In a row** in Review, with the same advice. The app never adds a star by itself. With [longer waits](#longer-waits) on, it no longer suggests a star from 5 on, because the word already waits as long as a starred one.
 
 Any wrong answer in a completed session removes the star. It does not return on its own when Error Count reaches 0 again, but you can add it back. An answer you undo with Tab or Backspace does not count. Resetting test data also removes the star; edits and imports that preserve test data keep it.
+
+### Longer waits
+
+A word that you answer correctly on the first try in several sessions in a row waits longer for its next test, without a star:
+
+| Correct in a row | Next test |
+|---|---|
+| 1 or 2 | 15 days |
+| 3 or 4 | 30 days |
+| 5 or more | 60 days, like a starred word |
+
+A wrong answer starts the count again. So does marking the word to [review soon](#review-soon), because you were not sure of it. To keep every word without a star at 15 days, turn off `/setting` → **General** → **Longer waits**. Each workbook has its own setting. Changing it moves the next deadline of the words it applies to, counted from Last tested, so turning it off can make some of them due at once. Starred words and words marked to review soon keep their deadlines.
 
 ### Review soon
 
@@ -236,6 +248,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
+- Version 3.14.0 upgrades the database to schema 22, which stores whether each workbook uses longer waits. It is on for existing workbooks. Databases upgraded to schema 22 require VocabHelper 3.14.0 or newer.
 - Version 3.12.0 upgrades the database to schema 21, which stores stars, review-soon marks, whether the list shows each of them, and a count of consecutive sessions answered correctly on the first try. Sessions from before the upgrade were not counted, so an older word with Error Count 0 starts at 1: its last session must have gone right. Databases upgraded to schema 21 require VocabHelper 3.12.0 or newer.
 - Version 3.11.0 upgrades the database to schema 16, which stores the default import source and test data choice for each workbook. Existing workbooks start with File and Keep, as before. Databases upgraded to schema 16 require VocabHelper 3.11.0 or newer.
 - Version 3.10.0 upgrades the database to schema 13, which stores the app-wide TTS engine and playback toggle separately. It preserves saved engines and carries forward a legacy Disabled choice as playback off with Windows Japanese SAPI remembered. Databases upgraded to schema 13 require VocabHelper 3.10.0 or newer.

@@ -36,6 +36,8 @@ test("Review shows the correct streak, with advice to star from 3 and 5 on", () 
     "5 correct · you know this well, star it", "9 correct · you know this well, star it",
   ]);
   assert.equal(inARow(5, true), "5 correct");
+  const longerWaits = (correctStreak: number) => buildReviewFields({ ...entry, testCount: 9, tier: "green", correctStreak }, true)[2].value;
+  assert.deepEqual([3, 5].map(longerWaits), ["3 correct · consider a star", "5 correct · you know this well"]);
 });
 
 test("detail sections preserve fields, use an em dash for empty optionals, and filter tags by visibility", () => {

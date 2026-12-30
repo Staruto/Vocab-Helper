@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { EntryRow } from "../../src/data/db.js";
-import { createPracticeSessionState, practiceReviewSoon, practiceStar, updatePracticeSession } from "../../src/state/practice-session.js";
+import { createPracticeSessionState, practiceReviewSoon, practiceStar, practiceStreak, updatePracticeSession } from "../../src/state/practice-session.js";
 
 const context = { completedDay: "2026-11-07" };
 const entry = (id: number): EntryRow => ({
@@ -230,6 +230,12 @@ test("a star can be toggled only after a correct first answer that clears the er
     assert.equal(practiceStar(state), false);
   }
   assert.equal(practiceStar(answer(start(0, true), "word1")), true);
+
+  const streakOf = (values: Partial<EntryRow>) => {
+    const state = start(0);
+    return practiceStreak(answer({ ...state, currentEntry: { ...state.currentEntry!, ...values } }, "word1"));
+  };
+  assert.deepEqual([streakOf({ correctStreak: 2 }), streakOf({ correctStreak: 2, reviewSoon: true })], [3, 1]);
 
   const tooManyErrors = answer(start(2), "word1");
   assert.equal(toggle(tooManyErrors), tooManyErrors);

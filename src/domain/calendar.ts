@@ -1,3 +1,5 @@
+import { LIKELY_KNOWN_STREAK, WELL_KNOWN_STREAK } from "./streak.js";
+
 /** Local calendar dates for review scheduling; date-only values never shift timezone. */
 export function localCalendarDay(date = new Date()): string {
   return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -23,14 +25,22 @@ export function addCalendarDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+export const CORRECT_REVIEW_DAYS = 15;
+export const LONGER_REVIEW_DAYS = 30;
 export const STARRED_REVIEW_DAYS = 60;
 /** Long enough that a marked word is no longer in short-term memory. */
 export const REVIEW_SOON_DAYS = 2;
 
-export function reviewDeadline(lastTested: string, errorCount: number, starred = false): string {
+/** Days until the next test of a word without errors. With longer waits, a word right 5 times in a row waits as long as a starred one. */
+export function correctReviewDays({ starred, correctStreak, longerWaits }: { starred: boolean; correctStreak: number; longerWaits: boolean }): number {
+  if (starred || (longerWaits && correctStreak >= WELL_KNOWN_STREAK)) return STARRED_REVIEW_DAYS;
+  return longerWaits && correctStreak >= LIKELY_KNOWN_STREAK ? LONGER_REVIEW_DAYS : CORRECT_REVIEW_DAYS;
+}
+
+export function reviewDeadline(lastTested: string, errorCount: number, correctDays = CORRECT_REVIEW_DAYS): string {
   const day = calendarDay(lastTested);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(lastTested)) || addCalendarDays(day, 0) !== day) {
     throw new Error("Invalid last-tested date.");
   }
-  return addCalendarDays(day, starred && errorCount === 0 ? STARRED_REVIEW_DAYS : [15, 7, 4, 1][errorCount]);
+  return addCalendarDays(day, [correctDays, 7, 4, 1][errorCount]);
 }

@@ -1,13 +1,13 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { addCalendarDays, localCalendarDay, REVIEW_SOON_DAYS, reviewDeadline } from "../domain/calendar.js";
+import { addCalendarDays, correctReviewDays, localCalendarDay, REVIEW_SOON_DAYS, reviewDeadline } from "../domain/calendar.js";
 import { runSchemaMigrations } from "./schema.js";
 import { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
 import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
-import { knownStreak } from "../domain/streak.js";
+import { knownStreak, LIKELY_KNOWN_STREAK, nextStreak } from "../domain/streak.js";
 export { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
 export type { LanguagePresetDefinition } from "../domain/language-presets.js";
 
@@ -44,6 +44,7 @@ export type WorkbookSettingsChanges = {
   importFilePath?: string | null;
   importDefaults?: ImportDefaults;
   dailyGoal?: number | null;
+  longerWaits?: boolean;
   appearance?: AppearanceSettings;
   tts?: TtsSettings;
 };
@@ -56,6 +57,8 @@ export type WorkbookRow = {
   importDefaults: ImportDefaults;
   listOrder: ListOrder;
   dailyGoal: number | null; todayPracticeCount: number;
+  /** Whether words answered correctly several sessions in a row wait longer for their next test. */
+  longerWaits: boolean;
   meaningAttributes: MeaningAttribute[]; metadataAttributes: MetadataAttribute[];
 };
 /** A workbook in the menu: `dueCount` is tested words whose next test day has come, `newCount` words never tested. The yellow and red counts are tested words in those tiers. */
@@ -324,6 +327,19 @@ export class VocabularyRepository {
       .run(goal, workbookId, localCalendarDay());
   }
 
+  /** Also reschedules, from their last test, the words whose wait depends on this setting. */
+  private writeSetLongerWaits(workbookId: number, longerWaits: boolean): void {
+    this.db.prepare("UPDATE workbooks SET longer_waits = ?, updated_at = ? WHERE id = ?").run(longerWaits ? 1 : 0, new Date().toISOString(), workbookId);
+    const rows = this.db.prepare(`SELECT s.entry_id, s.last_tested, s.correct_streak FROM entry_stats s JOIN entries e ON e.id = s.entry_id
+      WHERE e.workbook_id = ? AND s.last_tested IS NOT NULL AND s.error_count = 0 AND s.is_starred = 0 AND s.review_soon = 0 AND s.correct_streak >= ?`)
+      .all(workbookId, LIKELY_KNOWN_STREAK) as Array<{ entry_id: number; last_tested: string; correct_streak: number }>;
+    const reschedule = this.db.prepare("UPDATE entry_stats SET next_test_deadline = ? WHERE entry_id = ?");
+    for (const row of rows) {
+      const days = correctReviewDays({ starred: false, correctStreak: Number(row.correct_streak), longerWaits });
+      reschedule.run(reviewDeadline(row.last_tested, 0, days), row.entry_id);
+    }
+  }
+
   updateWorkbookSettingsSections(workbookId: number, changes: WorkbookSettingsChanges, confirmDataLoss = false): WorkbookRow {
     this.requireWorkbook(workbookId);
     const tts = changes.tts && { ...changes.tts, providerId: trimRequired(changes.tts.providerId, "TTS provider ID") };
@@ -340,6 +356,7 @@ export class VocabularyRepository {
           .run(changes.importDefaults.source, changes.importDefaults.preserveTestData ? 1 : 0, new Date().toISOString(), workbookId);
       }
       if (changes.dailyGoal !== undefined) this.writeSetWorkbookDailyGoal(workbookId, changes.dailyGoal);
+      if (changes.longerWaits !== undefined) this.writeSetLongerWaits(workbookId, changes.longerWaits);
       if (changes.appearance) {
         this.setTierColorsEnabled(changes.appearance.tierColors);
         this.setTierSelectionEnabled(changes.appearance.tierSelection);
@@ -583,7 +600,7 @@ export class VocabularyRepository {
     return { testCount: entry.testCount, errorCount: entry.errorCount, tier: entry.tier, lastTested: entry.lastTested, nextTestDeadline: entry.nextTestDeadline };
   }
   completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] {
-    this.requireWorkbook(workbookId);
+    const { longerWaits } = this.requireWorkbook(workbookId);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(completedDay) ||
         Number.isNaN(Date.parse(completedDay)) || addCalendarDays(completedDay, 0) !== completedDay) {
       throw new ValidationError("A valid completion day is required.");
@@ -604,10 +621,12 @@ export class VocabularyRepository {
         }
         const starred = (result.starred ?? entry.starred) && errors === 0;
         const reviewSoon = result.reviewSoon === true && !starred;
-        const deadline = reviewSoon ? addCalendarDays(completedDay, REVIEW_SOON_DAYS) : reviewDeadline(completedDay, errors, starred);
+        const correctStreak = nextStreak(entry, result.answers[0], reviewSoon);
+        const deadline = reviewSoon ? addCalendarDays(completedDay, REVIEW_SOON_DAYS)
+          : reviewDeadline(completedDay, errors, correctReviewDays({ starred, correctStreak, longerWaits }));
         this.db.prepare(`UPDATE entry_stats SET test_count = test_count + ?, error_count = ?, last_tested = ?, next_test_deadline = ?,
           is_starred = ?, review_soon = ?, correct_streak = ? WHERE entry_id = ?`)
-          .run(result.answers.length, errors, completedDay, deadline, starred ? 1 : 0, reviewSoon ? 1 : 0, result.answers[0] ? entry.correctStreak + 1 : 0, entry.id);
+          .run(result.answers.length, errors, completedDay, deadline, starred ? 1 : 0, reviewSoon ? 1 : 0, correctStreak, entry.id);
       }
       if (results.length > 0) {
         const goal = this.requireWorkbook(workbookId).dailyGoal;
@@ -618,6 +637,9 @@ export class VocabularyRepository {
       return results.map((result) => this.requireEntry(result.entryId));
     });
   }
+  private correctDays({ workbookId, correctStreak }: EntryRow, starred: boolean): number {
+    return correctReviewDays({ starred, correctStreak, longerWaits: this.requireWorkbook(workbookId).longerWaits });
+  }
   /** Adds or removes the star of a tested, error-free entry and reschedules it from its last test. A new star replaces the review-soon mark. */
   setStarred(entryId: number, starred: boolean): EntryRow {
     const entry = this.requireEntry(entryId);
@@ -626,7 +648,7 @@ export class VocabularyRepository {
     }
     if (entry.starred === starred) return entry;
     this.db.prepare("UPDATE entry_stats SET is_starred = ?, review_soon = 0, next_test_deadline = ? WHERE entry_id = ?")
-      .run(starred ? 1 : 0, reviewDeadline(entry.lastTested, 0, starred), entryId);
+      .run(starred ? 1 : 0, reviewDeadline(entry.lastTested, 0, this.correctDays(entry, starred)), entryId);
     return this.requireEntry(entryId);
   }
   /** Marks a tested entry to be tested first from REVIEW_SOON_DAYS on, or removes the mark and restores the normal deadline. */
@@ -635,7 +657,7 @@ export class VocabularyRepository {
     if (!entry.lastTested) throw new ValidationError("Only tested words can be marked. New words already come first.");
     if (entry.starred) throw new ValidationError("Remove the star before marking this word.");
     if (entry.reviewSoon === reviewSoon) return entry;
-    const deadline = reviewSoon ? addCalendarDays(localCalendarDay(), REVIEW_SOON_DAYS) : reviewDeadline(entry.lastTested, entry.errorCount);
+    const deadline = reviewSoon ? addCalendarDays(localCalendarDay(), REVIEW_SOON_DAYS) : reviewDeadline(entry.lastTested, entry.errorCount, this.correctDays(entry, false));
     this.db.prepare("UPDATE entry_stats SET review_soon = ?, next_test_deadline = ? WHERE entry_id = ?").run(reviewSoon ? 1 : 0, deadline, entryId);
     return this.requireEntry(entryId);
   }
@@ -682,6 +704,7 @@ export class VocabularyRepository {
       importDefaults: { source: row.import_source as ImportSource, preserveTestData: Number(row.import_preserve_test_data) === 1 },
       listOrder: String(row.list_order) as ListOrder,
       dailyGoal: row.daily_goal == null ? null : Number(row.daily_goal), todayPracticeCount: Number(row.today_practice_count ?? 0),
+      longerWaits: Number(row.longer_waits) === 1,
       meaningAttributes: meanings, metadataAttributes: metadata,
     };
   }

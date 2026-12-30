@@ -11,13 +11,15 @@ const STAR_ADVICE = { consider: " · consider a star", recommend: " · you know 
 
 export type DetailField = { key: string; value: string; similarWords?: SimilarWord[]; spans?: StyledTextSpan[] };
 
-export function buildReviewFields(savedEntry: Pick<EntryRow, "testCount" | "errorCount" | "tier" | "correctStreak" | "starred" | "reviewSoon" | "lastTested" | "nextTestDeadline"> | null): DetailField[] {
+export function buildReviewFields(savedEntry: Pick<EntryRow, "testCount" | "errorCount" | "tier" | "correctStreak" | "starred" | "reviewSoon" | "lastTested" | "nextTestDeadline"> | null, longerWaits = false): DetailField[] {
   const entry = savedEntry ?? { testCount: 0, errorCount: 0, tier: "gray", correctStreak: 0, starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null };
   const advice = entry.starred ? null : starAdvice(entry.correctStreak);
+  // With longer waits, a well-known word already waits as long as a starred one.
+  const adviceText = !advice ? "" : advice === "recommend" && longerWaits ? " · you know this well" : STAR_ADVICE[advice];
   return [
     { key: "Tests", value: String(entry.testCount) },
     { key: "Errors", value: String(entry.errorCount) },
-    { key: "In a row", value: `${entry.correctStreak} correct${advice ? STAR_ADVICE[advice] : ""}` },
+    { key: "In a row", value: `${entry.correctStreak} correct${adviceText}` },
     { key: "Tier", value: `${entry.tier[0].toUpperCase()}${entry.tier.slice(1)}${entry.starred ? " ★" : entry.reviewSoon ? " △" : ""}` },
     { key: "Last tested", value: entry.lastTested ? calendarDay(entry.lastTested) : "Never" },
     { key: "Next deadline", value: entry.nextTestDeadline ? calendarDay(entry.nextTestDeadline) : "—" },

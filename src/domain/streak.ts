@@ -13,3 +13,9 @@ export function starAdvice(correctStreak: number): StarAdvice | null {
 export function knownStreak(recorded: number, testCount: number, errorCount: number): number {
   return testCount > 0 && errorCount === 0 ? Math.max(1, recorded) : recorded;
 }
+
+/** The streak after a session. The review-soon mark, whether set before or in this session, means the word is not certain yet, so counting starts again. */
+export function nextStreak(before: { correctStreak: number; reviewSoon: boolean }, firstAnswerCorrect: boolean, markedNow: boolean): number {
+  if (!firstAnswerCorrect) return 0;
+  return before.reviewSoon || markedNow ? 1 : before.correctStreak + 1;
+}

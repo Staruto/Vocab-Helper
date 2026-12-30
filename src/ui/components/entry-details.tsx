@@ -44,7 +44,7 @@ export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary 
   } : entry;
   if (!displayedEntry) return <Box />;
   const sections = buildDetailSections(workbook, displayedEntry, tagTypes);
-  const statusFields = buildReviewFields(entry);
+  const statusFields = buildReviewFields(entry, workbook.longerWaits);
   const editRows = detailEditRows(workbook, tagTypes);
   const selectedRow = editor ? editRows[editor.selected] : null;
   const fields = [...sections.meanings, ...sections.attributes, ...statusFields];

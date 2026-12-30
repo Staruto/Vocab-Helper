@@ -1,4 +1,5 @@
 import type { EntryRow, PracticeSessionResult } from "../data/db.js";
+import { nextStreak } from "../domain/streak.js";
 
 export type PracticeSessionPhase = "empty" | "initial" | "retry" | "detail" | "saving" | "saveFailed" | "done";
 
@@ -85,8 +86,8 @@ export function practiceStar(state: Omit<PracticeSessionState, "phase"> & { phas
 export function practiceStreak(state: Pick<PracticeSessionState, "currentEntry" | "results">): number {
   const entry = state.currentEntry;
   if (!entry) return 0;
-  const firstAnswer = state.results.find((result) => result.entryId === entry.id)?.answers[0];
-  return firstAnswer === undefined ? entry.correctStreak : firstAnswer ? entry.correctStreak + 1 : 0;
+  const result = state.results.find((item) => item.entryId === entry.id);
+  return result ? nextStreak(entry, result.answers[0], result.reviewSoon === true) : entry.correctStreak;
 }
 
 /** Whether the current entry is marked for review soon, or null while it cannot be. A correct first answer qualifies unless the entry is starred. */

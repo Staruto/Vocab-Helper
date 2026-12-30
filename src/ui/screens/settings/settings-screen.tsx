@@ -16,7 +16,7 @@ import { useTerminalSize } from "../../use-terminal-size.js";
 import { usableRows } from "../../viewport.js";
 import { AppearanceSettings } from "./appearance-settings.js";
 import { AttributeSettings } from "./attribute-settings-screen.js";
-import { GeneralSettings } from "./general-settings.js";
+import { GeneralSettings, type GeneralSettingsDraft } from "./general-settings.js";
 import { ImportSettings, type ImportSettingsDraft } from "./import-settings.js";
 import { SETTINGS_SECTIONS, settingsTabLabel, settingsTabWindow, type SettingsSection } from "./settings-navigation.js";
 import { errorText, type SettingsNotice, type SettingsPanel } from "./settings-panel.js";
@@ -36,7 +36,7 @@ type SettingsValues = {
   attributes: WorkbookAttributesDraft;
   types: TagTypeDraft[];
   import: ImportSettingsDraft;
-  goal: string;
+  general: GeneralSettingsDraft;
   appearance: Appearance;
   tts: TtsSettings;
 };
@@ -50,7 +50,7 @@ function readValues(backend: VocabularyBackend, workbook: WorkbookRow, tts: TtsS
     attributes: { vocabularyLabel: workbook.vocabularyLabel, fields: workbook.metadataAttributes.filter((field) => field.role !== "vocabulary") },
     types: backend.listTagTypes(workbook.id).map((type) => ({ id: type.id, name: type.name, visible: type.visible, tags: type.tags.map((tag) => ({ id: tag.id, name: tag.name })) })),
     import: { path: workbook.importFilePath ?? "", ...workbook.importDefaults },
-    goal: workbook.dailyGoal?.toString() ?? "",
+    general: { goal: workbook.dailyGoal?.toString() ?? "", longerWaits: workbook.longerWaits },
     appearance: { tierColors: backend.getTierColorsEnabled(), tierSelection: backend.getTierSelectionEnabled(), listStars: backend.getListStarsEnabled(), listReviewMarks: backend.getListReviewMarksEnabled(), homepageProgress: backend.getWorkbookProgressEnabled() },
     tts,
   };
@@ -85,7 +85,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
   useEffect(() => () => { request.current += 1; }, []);
 
   const changed: Record<SettingsSection, boolean> = {
-    General: draft.goal !== saved.goal,
+    General: differs(draft.general, saved.general),
     Attributes: differs(draft.attributes, saved.attributes),
     Tags: differs(draft.types, saved.types),
     Import: differs(draft.import, saved.import),
@@ -120,7 +120,11 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
         target = "Tags"; changes.tags = { types: draft.types };
         removalWarnings.push(...backend.previewWorkbookTagsUpdate(workbook.id, changes.tags).removals.map((item) => `${item.typeName}${item.tagName ? ` / ${item.tagName}` : ""}: ${item.assignmentCount} assignment(s) across ${item.entryCount} entry/entries`));
       }
-      if (changed.General) { target = "General"; changes.dailyGoal = parseDailyGoalInput(draft.goal); }
+      if (changed.General) {
+        target = "General";
+        if (draft.general.goal !== saved.general.goal) changes.dailyGoal = parseDailyGoalInput(draft.general.goal);
+        if (draft.general.longerWaits !== saved.general.longerWaits) changes.longerWaits = draft.general.longerWaits;
+      }
       if (changed.Import) {
         target = "Import";
         const { path, source, preserveTestData } = draft.import;
@@ -211,7 +215,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
   }
   function renderSection(): JSX.Element {
     switch (section) {
-      case "General": return <GeneralSettings panel={panel} goal={draft.goal} changed={changed.General} onChange={(goal) => change({ goal })} />;
+      case "General": return <GeneralSettings panel={panel} draft={draft.general} saved={saved.general} onChange={(general) => change({ general })} />;
       case "Attributes": return <AttributeSettings panel={panel} draft={draft.attributes} wordsWithField={wordsWithField} onChange={(attributes) => change({ attributes })} />;
       case "Tags": return <TagSettings panel={panel} types={draft.types} wordsWithTags={wordsWithTags} onChange={(types) => change({ types })} />;
       case "Import": return <ImportSettings panel={panel} draft={draft.import} saved={saved.import} onChange={(value) => change({ import: value })} />;
