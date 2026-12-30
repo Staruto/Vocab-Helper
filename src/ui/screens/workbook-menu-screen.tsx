@@ -4,6 +4,7 @@ import type { WorkbookSummary } from "../../data/db.js";
 import { WorkbookPreview } from "../components/workbook-preview.js";
 import { ProgressText } from "../components/progress-text.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
+import { PageTitle } from "../components/page-title.js";
 import { buildWorkbookProgress, reviewSummary, WORKBOOK_MENU_WIDTH, workbookDetail, workbookMenuLayout, workbookPreviewLayout } from "../display/workbook-display.js";
 import { centerLine, displayWidth, padLine, truncate } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_ROW_AUXILIARY_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR } from "../theme.js";
@@ -101,7 +102,7 @@ export function WorkbookMenuScreen({
     else if (key.return) { if (selected) onOpenWorkbook(selected); else onCreateWorkbook(); }
   });
 
-  const title = <Text color="cyan" bold>{centerLine(TITLE, width)}</Text>;
+  const title = <PageTitle text={TITLE} width={width} />;
   const summary = <Text color={AUXILIARY_TEXT_COLOR}>{centerLine(reviewSummary(workbooks), width)}</Text>;
   const blank = <Text>{" "}</Text>;
 

@@ -1,7 +1,7 @@
 import React from "react";
 import { Box, Text } from "ink";
 import { displayWidth } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, FOCUS_BAR_TEXT_COLOR } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, FOCUS_BAR_CARET_COLOR, FOCUS_BAR_TEXT_COLOR } from "../theme.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 import { HintBar, type KeyHint } from "./hint-bar.js";
 import { CaretInputLine } from "./text-input.js";
@@ -30,7 +30,7 @@ export function SettingEditRow({ before = "", value, onChange, inputWidth, after
   const start = rowMarker(true) + before;
   // Direct colors instead of inverse, which would also swap the caret's colors.
   return <Text wrap="truncate-end" color={FOCUS_BAR_TEXT_COLOR} backgroundColor={ACCENT_COLOR}>
-    {start}<CaretInputLine value={value} onChange={onChange} width={inputWidth} inputKey={inputKey} caretColor="#ffffff" />{after}
+    {start}<CaretInputLine value={value} onChange={onChange} width={inputWidth} inputKey={inputKey} caretColor={FOCUS_BAR_CARET_COLOR} />{after}
     {" ".repeat(Math.max(0, width - displayWidth(start) - inputWidth - displayWidth(after)))}
   </Text>;
 }

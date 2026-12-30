@@ -6,10 +6,11 @@ import { similarWordLines } from "../../domain/similar-words.js";
 import { wrapStyledText } from "../../domain/styled-text.js";
 import { detailEditRows, detailRowChanged, detailRowValue, DetailEditRow, DetailEditorState } from "../../state/detail-editor.js";
 import { CaretInputLine } from "./text-input.js";
+import { PageTitle, TitleText } from "./page-title.js";
 import { ScrollRows } from "./scroll-rows.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
-import { displayWidth, padLine, centerLine, wrapText } from "../text-layout.js";
-import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR, YELLOW_TIER_COLOR, TAG_BADGE_COLOR, tierColor } from "../theme.js";
+import { displayWidth, padLine, wrapText } from "../text-layout.js";
+import { AUXILIARY_TEXT_COLOR, HIGHLIGHT_COLOR, SELECTED_TEXT_COLOR, TAG_BADGE_COLOR, YELLOW_TIER_COLOR, tierColor } from "../theme.js";
 
 function detailFieldLines(field: DetailField, width: number, keyWidth: number, valueColor = "white", keyColor = AUXILIARY_TEXT_COLOR): JSX.Element[] {
   const valueWidth = Math.max(1, width - keyWidth - 1);
@@ -20,7 +21,7 @@ function detailFieldLines(field: DetailField, width: number, keyWidth: number, v
       const keyPart = padLine(index === 0 ? `${field.key}:` : "", keyWidth);
       const content = spans.map((span) => span.text).join("");
       const remaining = Math.max(0, width - displayWidth(keyPart) - 1 - displayWidth(content));
-      return <Text key={`${field.key}-${index}`}><Text color={keyColor}>{keyPart}</Text>{" "}{spans.map((span, spanIndex) => <Text key={spanIndex} color={span.translation ? AUXILIARY_TEXT_COLOR : span.highlight ? "cyan" : valueColor} italic={span.translation} bold={span.highlight}>{span.text}</Text>)}{" ".repeat(remaining)}</Text>;
+      return <Text key={`${field.key}-${index}`}><Text color={keyColor}>{keyPart}</Text>{" "}{spans.map((span, spanIndex) => <Text key={spanIndex} color={span.translation ? AUXILIARY_TEXT_COLOR : span.highlight ? HIGHLIGHT_COLOR : valueColor} italic={span.translation} bold={span.highlight}>{span.text}</Text>)}{" ".repeat(remaining)}</Text>;
     });
   }
   return wrapText(field.value, valueWidth).map((chunk, index) => {
@@ -53,7 +54,7 @@ export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary 
   const lines: Array<{ id: string; element: JSX.Element; selected?: boolean }> = [];
   function line(id: string, element: JSX.Element, selected = false): void { lines.push({ id, element, selected }); }
   function blank(id: string): void { line(id, <Text>{padLine("", width)}</Text>); }
-  function heading(id: string, label: string): void { blank(`${id}-space`); line(id, <Text color="cyan" bold>{padLine(label, width)}</Text>); }
+  function heading(id: string, label: string): void { blank(`${id}-space`); line(id, <TitleText>{padLine(label, width)}</TitleText>); }
   function fieldLines(id: string, field: DetailField, row?: DetailEditRow, valueColor = "white"): void {
     const changed = Boolean(editor && row && detailRowChanged(editor, row, tagTypes));
     const selected = Boolean(editor && row && row.id === selectedRow?.id);
@@ -68,15 +69,15 @@ export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary 
       detailFieldLines({ ...displayField, key: label }, width, keyWidth, valueColor, keyColor).forEach((element, index) => line(`${id}-${index}`, element));
     }
   }
-  wrapText(entry?.vocabulary ?? "New Vocabulary", Math.max(1, width - 2)).forEach((text, index) => line(`title-${index}`, <Text color="cyan" bold>{centerLine(text, width)}</Text>));
+  wrapText(entry?.vocabulary ?? "New Vocabulary", Math.max(1, width - 2)).forEach((text, index) => line(`title-${index}`, <PageTitle text={text} width={width} />));
   blank("title-space");
   if (showVocabulary) {
-    line("vocabulary-heading", <Text color="cyan" bold>{padLine("Vocabulary", width)}</Text>);
+    line("vocabulary-heading", <TitleText>{padLine("Vocabulary", width)}</TitleText>);
     fieldLines("vocabulary", { key: workbook.vocabularyLabel, value: displayedEntry.vocabulary || "—" }, editRows[0]);
     blank("vocabulary-space");
   }
   if (sections.meanings.length) {
-    line("meanings", <Text color="cyan" bold>{padLine("Meanings", width)}</Text>);
+    line("meanings", <TitleText>{padLine("Meanings", width)}</TitleText>);
     sections.meanings.forEach((field, index) => fieldLines(`meaning-${index}`, field, editRows.find((row) => row.kind === "meaning" && row.index === index)));
   }
   if (sections.attributes.length) {

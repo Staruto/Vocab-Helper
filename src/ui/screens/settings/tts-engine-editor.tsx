@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { HintBar, type KeyHint } from "../../components/hint-bar.js";
+import { TitleText } from "../../components/page-title.js";
 import { CaretInputLine } from "../../components/text-input.js";
 import { createTtsVoicePreview } from "../../../tts/tts-catalog.js";
 import {
@@ -10,6 +11,7 @@ import {
 import { checkedAge, ttsStatusDisplay, type TtsStatus } from "../../../tts/tts-status.js";
 import { listVoicevoxCharacters, type VoicevoxCharacter } from "../../../tts/providers/voicevox-ja-tts.js";
 import { displayWidth, truncate } from "../../text-layout.js";
+import { AUXILIARY_TEXT_COLOR, ERROR_COLOR, SELECTED_TEXT_COLOR, SUCCESS_COLOR, TTS_STATUS_COLORS } from "../../theme.js";
 
 export type TtsEngineEditing = {
   store: TtsEngineConfigStore;
@@ -39,9 +41,7 @@ type TextRow = "endpoint" | "region" | "azure-voice";
 type EditorRow = TextRow | "voicevox-voice" | "speed" | "test";
 const voicevoxRows: EditorRow[] = ["endpoint", "voicevox-voice", "speed", "test"];
 const azureRows: EditorRow[] = ["region", "azure-voice", "test"];
-const auxiliary = "#8a8a8a";
 const MIN_FULL_HEIGHT = 20;
-const selectedColor = "#c5a8ff";
 
 function isTextRow(row: EditorRow): row is TextRow {
   return row === "endpoint" || row === "region" || row === "azure-voice";
@@ -251,7 +251,7 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
     const marker = active ? "> " : "  ";
     const label = row === "endpoint" ? "Endpoint" : row === "region" ? "Region" : row === "speed" ? "Speed" : row === "test" ? "Test voice" : "Voice";
     const prefix = `${marker}${(label + (changed[row] ? " *" : "")).padEnd(12)} `;
-    const color = active ? selectedColor : row === "test" && testBlock ? auxiliary : undefined;
+    const color = active ? SELECTED_TEXT_COLOR : row === "test" && testBlock ? AUXILIARY_TEXT_COLOR : undefined;
     if (active && buffer !== undefined) {
       return <CaretInputLine key={row} prefix={prefix} width={width} value={buffer} color={color} onChange={setBuffer} />;
     }
@@ -265,15 +265,15 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
   if (picker) {
     const pageSize = Math.max(1, height - 3);
     return <Box width={width} flexDirection="column">
-      {picker.kind === "loading" || picker.kind === "error" ? <Text color="cyan" bold>VOICE · choose character</Text> : null}
+      {picker.kind === "loading" || picker.kind === "error" ? <TitleText>VOICE · choose character</TitleText> : null}
       {picker.kind === "loading" ? <Text>Loading voices…</Text> : null}
-      {picker.kind === "error" ? <Text color="red" wrap="truncate-end">{picker.message}</Text> : null}
+      {picker.kind === "error" ? <Text color={ERROR_COLOR} wrap="truncate-end">{picker.message}</Text> : null}
       {picker.kind === "character" || picker.kind === "style" ? <VoiceChoices picker={picker} pageSize={pageSize} /> : null}
       <HintBar hints={[...(picker.kind === "loading" ? [] : picker.kind === "error" ? ["Enter retry"] : [["↑↓ choose", "↑↓"] as const, "Enter select"]), "Esc back"]} width={width} />
     </Box>;
   }
   if (confirmDiscard) return <Box width={width} flexDirection="column">
-    <Text color="cyan" bold>{title}</Text>
+    <TitleText>{title}</TitleText>
     <Text>Discard engine changes?</Text>
     <HintBar hints={["Enter discard", ["Esc continue editing", "Esc continue"]]} width={width} />
   </Box>;
@@ -283,7 +283,7 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
   const badge = inUse ? "✓ in use" : "○ not in use";
   const compactHeading = width < 48;
   const heading = truncate(`${title}${dirty ? " · modified" : ""}`, Math.max(1, compactHeading ? width : width - displayWidth(badge) - 1));
-  const badgeText = <Text color={inUse ? "green" : auxiliary}>{badge}</Text>;
+  const badgeText = <Text color={inUse ? SUCCESS_COLOR : AUXILIARY_TEXT_COLOR}>{badge}</Text>;
   const statusStyle = status && ttsStatusDisplay[status.state];
   const age = status?.checkedAt === undefined ? "" : ` · ${checkedAge(status.checkedAt)}`;
   const statusLine = statusStyle
@@ -296,28 +296,28 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
     ...(dirty ? ["Ctrl+D discard", ["Esc save & back", "Esc save"] as const] : ["Esc back"]),
   ];
   return <Box width={width} flexDirection="column">
-    <Text color="cyan" bold wrap="truncate-end">{heading}
+    <TitleText>{heading}
       {compactHeading ? null : <>{" ".repeat(Math.max(1, width - displayWidth(heading) - displayWidth(badge)))}{badgeText}</>}
-    </Text>
+    </TitleText>
     {compactHeading ? badgeText : null}
-    {dirty ? <Text color={auxiliary} wrap="truncate-end">
+    {dirty ? <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">
       Settings changed. They will be checked when you leave.
     </Text> : null}
     {blank}
     {compactRows ? null : <Text bold>Status</Text>}
-    <Text color={statusStyle?.color ?? auxiliary} wrap="truncate-end">
+    <Text color={status ? TTS_STATUS_COLORS[status.state].text : AUXILIARY_TEXT_COLOR} wrap="truncate-end">
       {"  "}{truncate(statusLine, Math.max(1, width - 2 - displayWidth(age)))}{age}
     </Text>
-    {status?.state === "configured" ? <Text color={auxiliary} wrap="truncate-end">
+    {status?.state === "configured" ? <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">
       {"  "}{testBlock ? "Press R on the table to check." : "Press R on the table, or play a sample."}
     </Text> : null}
     {blank}
     {engine === "azure" ? <>
       {compactRows ? null : <Text bold>Credentials</Text>}
-      <Text color={auxiliary} wrap="truncate-end">
+      <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">
         {"  Key          "}{hasAzureKey ? "● set in environment" : width < 64 ? "○ not set" : `○ ${AZURE_KEY_ENV} not set`}
       </Text>
-      {!hasAzureKey && width < 64 ? <Text color={auxiliary} wrap="truncate-end">{"  "}{AZURE_KEY_ENV}</Text> : null}
+      {!hasAzureKey && width < 64 ? <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{"  "}{AZURE_KEY_ENV}</Text> : null}
       {renderRow("region")}
     </> : <>
       {compactRows ? null : <Text bold>Connection</Text>}
@@ -337,11 +337,11 @@ function VoiceChoices({ picker, pageSize }: { picker: Extract<Picker, { kind: "c
   const choices = picker.kind === "character" ? picker.characters : picker.characters[picker.characterIndex].styles;
   const start = Math.max(0, Math.min(picker.index - Math.floor(pageSize / 2), choices.length - pageSize));
   return <>
-    <Text color="cyan" bold wrap="truncate-end">{title}{"  "}({picker.index + 1}/{choices.length})</Text>
+    <TitleText>{title}{"  "}({picker.index + 1}/{choices.length})</TitleText>
     {choices.slice(start, start + pageSize).map(({ name }, offset) => {
       const index = start + offset;
       const active = index === picker.index;
-      return <Text key={index} color={active ? selectedColor : undefined} bold={active} wrap="truncate-end">{active ? "> " : "  "}{name}</Text>;
+      return <Text key={index} color={active ? SELECTED_TEXT_COLOR : undefined} bold={active} wrap="truncate-end">{active ? "> " : "  "}{name}</Text>;
     })}
   </>;
 }

@@ -3,7 +3,7 @@ import { formatImportIssue } from "../../domain/import.js";
 import { diffWords } from "../../domain/text-diff.js";
 import { changedWordCount, includedImportRows, type ImportPreviewMode, type ImportPreviewRow } from "../../state/import-preview.js";
 import { displayWidth, graphemeWidth, padLine, splitGraphemes, truncate } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, DIFF_ADDED_COLOR, DIFF_ADDED_WORD_COLOR, DIFF_CHANGED_COLOR, DIFF_REMOVED_COLOR, DIFF_REMOVED_WORD_COLOR, DIFF_TEXT_COLOR, SHOWN_TEXT_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, DIFF_ADDED_COLOR, DIFF_ADDED_WORD_COLOR, DIFF_CHANGED_COLOR, DIFF_REMOVED_COLOR, DIFF_REMOVED_WORD_COLOR, DIFF_TEXT_COLOR, ERROR_COLOR, SHOWN_TEXT_COLOR, SUCCESS_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { usableRows } from "../viewport.js";
 
 export type ImportLine = { text: string; color?: string };
@@ -50,10 +50,10 @@ export const plural = (count: number, noun: string) => `${count} ${noun}${count 
 const clearsAnything = (row: ImportPreviewRow) => row.changes.some((change) => change.cleared.length > 0);
 
 export function importRowStatus(row: ImportPreviewRow): ImportLine {
-  if (row.status === "skipped") return { text: "Skipped !", color: "red" };
+  if (row.status === "skipped") return { text: "Skipped !", color: ERROR_COLOR };
   const flag = row.record.issues.length ? " !" : "";
   if (row.excluded) return { text: `Left out${flag}`, color: AUXILIARY_TEXT_COLOR };
-  if (row.status === "new") return { text: `New${flag}`, color: "green" };
+  if (row.status === "new") return { text: `New${flag}`, color: SUCCESS_COLOR };
   if (row.status === "unchanged") return { text: `Unchanged${flag}`, color: AUXILIARY_TEXT_COLOR };
   return clearsAnything(row) ? { text: `Changed, clears${flag}`, color: DANGER_COLOR } : { text: `Changed${flag}`, color: YELLOW_TIER_COLOR };
 }
@@ -135,8 +135,8 @@ function keptHeading(changes: ImportFieldChange[], isNew: boolean): string {
 
 /** Explains one record, with the rows that matter most first. */
 export function importDetailRows(row: ImportPreviewRow, width: number): ImportDetailRow[] {
-  const issues = row.record.issues.map((issue): ImportLine => ({ text: formatImportIssue(issue), color: issue.kind === "invalid" ? "red" : YELLOW_TIER_COLOR }));
-  if (row.status === "skipped") return importTextRows(issues.sort((left, right) => Number(right.color === "red") - Number(left.color === "red")), width);
+  const issues = row.record.issues.map((issue): ImportLine => ({ text: formatImportIssue(issue), color: issue.kind === "invalid" ? ERROR_COLOR : YELLOW_TIER_COLOR }));
+  if (row.status === "skipped") return importTextRows(issues.sort((left, right) => Number(right.color === ERROR_COLOR) - Number(left.color === ERROR_COLOR)), width);
   const isNew = row.status === "new";
   const labelWidth = Math.min(Math.max(0, ...row.changes.map((change) => displayWidth(change.label))) + 4, Math.max(8, Math.floor(width * 0.35)));
   const group = (heading: ImportLine, changes: ImportFieldChange[]) => changes.length
@@ -175,7 +175,7 @@ export function importSummaryLines(mode: ImportPreviewMode, short = false): Impo
   return [
     { text: `Ctrl+S adds ${plural(count("new"), "word")}, updates ${count("changed")}, and leaves ${count("unchanged")} unchanged.` },
     ...(clears ? [{ text: `Updates clear ${clears} missing from the ${mode.pasted ? "text" : "file"}. See Changed.`, color: DANGER_COLOR }] : []),
-    ...(skipped ? [{ text: `Skips ${plural(skipped, "record")} that cannot be read. See Problems.`, color: "red" }] : []),
+    ...(skipped ? [{ text: `Skips ${plural(skipped, "record")} that cannot be read. See Problems.`, color: ERROR_COLOR }] : []),
     ...(fields || unknownTags ? [{ text: `Ignores ${[fields ? plural(fields, "field") : "", unknownTags ? plural(unknownTags, "tag") : ""].filter(Boolean).join(" and ")}. See Problems.`, color: YELLOW_TIER_COLOR }] : []),
     ...(mode.excluded.length ? [{ text: `Leaves out ${plural(mode.excluded.length, "record")}.`, color: AUXILIARY_TEXT_COLOR }] : []),
   ];

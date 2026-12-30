@@ -51,6 +51,8 @@ test/             Tests by area; screens/ runs the real TUI in a child process
 
 Every page shows its keys with `HintBar` from `ui/components/hint-bar.tsx`: one gray italic line below the page, such as `↑↓ choose · Enter open · Esc back`, lined up with the content. Screens only list the keys that work right now; the bar shortens them for narrow terminals and always keeps the last one.
 
+Page titles come from `PageTitle` in `ui/components/page-title.tsx`, which also has `TitleText` for headings at the left edge. All colors are named in `ui/theme.ts`, so changing one there changes it on every page.
+
 Run `npm run check` to build, type-check, and run all tests.
 
 ## Vocabulary list ordering

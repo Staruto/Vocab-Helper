@@ -1,11 +1,12 @@
 import { addCalendarDays, localCalendarDay } from "../../domain/calendar.js";
 import type { DailyPracticeRow } from "../../data/db.js";
+import { practiceColor } from "../theme.js";
 
 export type PracticeDayCell = {
   day: string;
   practiceCount: number;
   symbol: "·" | "█" | " ";
-  color: "#777777" | "#e5c65f" | "green";
+  color: string;
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -47,7 +48,7 @@ export function buildPracticeProfile(history: DailyPracticeRow[], width: number,
       return {
         day, practiceCount,
         symbol: day > today ? " " : practiceCount === 0 ? "·" : "█",
-        color: practiceCount === 0 ? "#777777" : goal !== null && practiceCount < goal ? "#e5c65f" : "green",
+        color: practiceColor(practiceCount, goal),
       };
     }),
   }));

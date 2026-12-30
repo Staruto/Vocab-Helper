@@ -6,14 +6,14 @@ import type { TtsSynthesisOutcome } from "./tts.js";
 
 export type TtsStatusState = "checking" | "configured" | "ready" | TtsFailureState;
 
-export const ttsStatusDisplay: Record<TtsStatusState, { icon: string; label: string; color: string }> = {
-  checking: { icon: "…", label: "checking", color: "#8a8a8a" },
-  "not-configured": { icon: "○", label: "not configured", color: "#8a8a8a" },
-  configured: { icon: "◐", label: "Unchecked", color: "cyan" },
-  ready: { icon: "●", label: "ready", color: "green" },
-  unreachable: { icon: "✗", label: "unreachable", color: "red" },
-  rejected: { icon: "✗", label: "rejected", color: "red" },
-  error: { icon: "!", label: "error", color: "yellow" },
+export const ttsStatusDisplay: Record<TtsStatusState, { icon: string; label: string }> = {
+  checking: { icon: "…", label: "checking" },
+  "not-configured": { icon: "○", label: "not configured" },
+  configured: { icon: "◐", label: "Unchecked" },
+  ready: { icon: "●", label: "ready" },
+  unreachable: { icon: "✗", label: "unreachable" },
+  rejected: { icon: "✗", label: "rejected" },
+  error: { icon: "!", label: "error" },
 };
 
 export function checkedAge(checkedAt: number, now = Date.now()): string {

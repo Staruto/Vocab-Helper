@@ -7,10 +7,11 @@ import { providerIdForEditor } from "../../../tts/tts-catalog.js";
 import type { ConfigurableEngine } from "../../../tts/tts-engine-config.js";
 import { ScrollRows } from "../../components/scroll-rows.js";
 import { HintBar } from "../../components/hint-bar.js";
+import { PageTitle } from "../../components/page-title.js";
 import { CaretInputLine } from "../../components/text-input.js";
 import { parseDailyGoalInput } from "../../display/workbook-display.js";
 import { padLine } from "../../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, SELECTED_TEXT_COLOR } from "../../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, ERROR_COLOR, SELECTED_TEXT_COLOR, SUCCESS_COLOR } from "../../theme.js";
 import { useTerminalSize } from "../../use-terminal-size.js";
 import { usableRows } from "../../viewport.js";
 import { AppearanceSettings } from "./appearance-settings.js";
@@ -40,7 +41,7 @@ type SettingsValues = {
   tts: TtsSettings;
 };
 const EXIT_CHOICES = ["Save changes", "Discard changes", "Continue editing"];
-const noticeColors: Record<SettingsNotice["tone"], string> = { error: DANGER_COLOR, success: "green", hint: AUXILIARY_TEXT_COLOR };
+const noticeColors: Record<SettingsNotice["tone"], string> = { error: DANGER_COLOR, success: SUCCESS_COLOR, hint: AUXILIARY_TEXT_COLOR };
 /** Title, rule, tabs, and message line. */
 const SHELL_ROWS = 4;
 
@@ -230,19 +231,19 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
         setNotice(engineSaved ? { text: "Saved.", tone: "success" } : undefined);
       }} /> : null}
     {mode !== "edit" ? <Box flexDirection="column">
-      <Box justifyContent="center"><Text color="cyan" bold>{mode === "exit" ? "Unsaved settings changes" : "Confirm data removal"}</Text></Box>
+      <PageTitle text={mode === "exit" ? "Unsaved settings changes" : "Confirm data removal"} width={width} />
       <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{`Changed: ${SETTINGS_SECTIONS.filter((name) => changed[name]).join(", ")}`}</Text>
       <Text>{" "}</Text>
       {mode === "exit" ? EXIT_CHOICES.map((label, index) => <Text key={label} inverse={choice === index}>{padLine(`${index === choice ? ">" : " "} ${label}`, width)}</Text>) : <>
         <Text color={AUXILIARY_TEXT_COLOR}>Saving will permanently remove:</Text>
-        <ScrollRows rows={warnings.map((line, index) => ({ id: String(index), element: <Text color="red" wrap="truncate-end">{line}</Text> }))} maxRows={usableRows(height) - 7} width={width} active={!saving} />
+        <ScrollRows rows={warnings.map((line, index) => ({ id: String(index), element: <Text color={ERROR_COLOR} wrap="truncate-end">{line}</Text> }))} maxRows={usableRows(height) - 7} width={width} active={!saving} />
         <CaretInputLine prefix="Type yes: " value={confirm} onChange={setConfirm} focus={!saving} width={width} inputKey="settings-confirm" />
       </>}
       <Text color={notice ? noticeColors[notice.tone] : AUXILIARY_TEXT_COLOR} wrap="truncate-end">{notice?.text || (saving ? "Validating settings..." : " ")}</Text>
       <HintBar hints={saving ? ["Esc cancel"] : [...(mode === "exit" ? [["↑↓ choose", "↑↓"] as const] : []), "Enter confirm", ["Esc continue editing", "Esc continue"]]} width={width} />
     </Box> : null}
     <Box flexDirection="column" display={mode === "edit" && !editingEngine ? "flex" : "none"}>
-      <Box justifyContent="center"><Text color="cyan" bold wrap="truncate-end">{`Settings - ${workbook.name}`}</Text></Box>
+      <PageTitle text={`Settings - ${workbook.name}`} width={width} />
       <Text wrap="truncate-end">{settingsTabWindow(width, sectionIndex, changedTabs).map((index, position) => {
         const selected = index === sectionIndex;
         const active = selected && focus === "sections";

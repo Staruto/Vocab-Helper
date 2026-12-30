@@ -14,6 +14,7 @@ import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, normal
 import { buildTableLayout, clampPageIndex, getPageCount, VocabularyTableBorder, VocabularyTableHeader, VocabularyTableRow } from "../components/vocabulary-table.js";
 import { ProgressText } from "../components/progress-text.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
+import { PageTitle, TitleText } from "../components/page-title.js";
 import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { ImportScreen } from "./import-screen.js";
 import { ImportTextScreen } from "./import-text-screen.js";
@@ -61,7 +62,7 @@ function ScreenHeader({ workbook, showProgress, width }: { workbook: WorkbookRow
   const title = centerLine(workbook.name, width).trimEnd();
   const space = width - displayWidth(title);
   const progress = showProgress ? [...(bar.trim() ? [`${label} ${bar}`] : []), label].find((text) => displayWidth(text) + 2 <= space) ?? "" : "";
-  return <Text><Text color="cyan" bold>{title}</Text>{" ".repeat(space - displayWidth(progress))}<ProgressText text={progress} color={color} /></Text>;
+  return <Text><TitleText>{title}</TitleText>{" ".repeat(space - displayWidth(progress))}<ProgressText text={progress} color={color} /></Text>;
 }
 
 export function VocabularyScreen({ workbook, initialListContext, importDraft, onBackToMenu, onQuit, onOpenSettings, onOpenTags, onOpenProfile, onAddEntry, onViewEntry, onStartPractice }: VocabularyScreenProps): JSX.Element {
@@ -455,7 +456,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
 
   if (mode.kind === "help") {
     return <Box flexDirection="column">
-      <Text color="cyan" bold>{centerLine(`Help - ${workbook.name}`, width)}</Text>
+      <PageTitle text={`Help - ${workbook.name}`} width={width} />
       <Text>{padLine("", width)}</Text>
       {helpLines.slice(safeHelpOffset, safeHelpOffset + helpRows).map((line) => <Text key={line}>{padLine(line, width)}</Text>)}
       <HintBar hints={maxHelpOffset > 0 ? ["↑↓ scroll", "Esc close"] : ["Esc close"]} width={width} />

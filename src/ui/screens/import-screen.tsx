@@ -3,10 +3,11 @@ import type { WorkbookRow } from "../../data/db.js";
 import { canRememberImportPath, changedWordCount, filterImportRows, IMPORT_FILTERS, selectedImportIndex, visibleImportRows, type ImportFilter, type ImportFocus, type ImportPreviewMode, type ImportPreviewRow } from "../../state/import-preview.js";
 import type { Intent } from "../../state/orchestration.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
+import { PageTitle } from "../components/page-title.js";
 import { ScrollRows } from "../components/scroll-rows.js";
 import { rowMarker, SettingEditRow, SettingRow } from "../components/setting-rows.js";
 import { fitImportRows, importDetailRows, importRowColors, importRowStatus, importScreenLayout, importSummaryLines, importTextRows, testDataDescription, type ImportDetailRow, type ImportLine } from "../display/import-display.js";
-import { centerLine, displayWidth, padLine } from "../text-layout.js";
+import { displayWidth, padLine } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, DIFF_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, GRAY_TIER_COLOR } from "../theme.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 
@@ -87,7 +88,7 @@ export function ImportScreen({ mode, workbook, width, rows: terminalRows, dispat
     else if (key.return) dispatch({ type: "importDetailToggled" });
   });
 
-  const title = <Text color="cyan" bold>{centerLine(`Import - ${workbook.name}`, width)}</Text>;
+  const title = <PageTitle text={`Import - ${workbook.name}`} width={width} />;
   const message: ImportLine[] = mode.pending ? [{ text: mode.pending === "saving" ? "Importing entries..." : "Reading the file...", color: AUXILIARY_TEXT_COLOR }]
     : mode.error ? [{ text: mode.error, color: DANGER_COLOR }] : [];
 

@@ -10,10 +10,11 @@ import { useTerminalSize } from "../use-terminal-size.js";
 import { firstVisibleIndex, moreIndicator, usableRows } from "../viewport.js";
 import { backend } from "../services.js";
 import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
-import { padLine, centerLine, truncate } from "../text-layout.js";
-import { AUXILIARY_TEXT_COLOR } from "../theme.js";
+import { padLine, truncate } from "../text-layout.js";
+import { AUXILIARY_TEXT_COLOR, ERROR_COLOR } from "../theme.js";
 import { EntryDetails } from "../components/entry-details.js";
 import { HintBar } from "../components/hint-bar.js";
+import { PageTitle } from "../components/page-title.js";
 import { playHints } from "../entry-hints.js";
 
 export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCreated, onNavigate, onCancel, onQuit }: { workbook: WorkbookRow; entryId: number | null; editing?: boolean; tts: TtsProvider; onCreated: (entryId: number) => void; onNavigate: (entryId: number) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
@@ -73,11 +74,11 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       else { stopAudio(); setBoundaryMessage(""); onNavigate(adjacent); }
     }
   });
-  if (!editor) return <Box flexDirection="column"><Text color="red">{padLine("This vocabulary is no longer available.", width)}</Text><HintBar hints={["Esc back"]} width={width} /></Box>;
+  if (!editor) return <Box flexDirection="column"><Text color={ERROR_COLOR}>{padLine("This vocabulary is no longer available.", width)}</Text><HintBar hints={["Esc back"]} width={width} /></Box>;
   const entry = editor.original;
   if (editor.mode === "confirm") {
     return <Box flexDirection="column">
-      <Text color="cyan" bold>{centerLine("Unsaved vocabulary changes", width)}</Text>
+      <PageTitle text="Unsaved vocabulary changes" width={width} />
       <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Choose what to do with your staged changes.", width)}</Text>
       <Text>{padLine("", width)}</Text>
       {detailExitChoices(editor).map((choice, index) => <Text key={choice.label} color={index === editor.exitChoice ? "black" : "white"} backgroundColor={index === editor.exitChoice ? "white" : undefined}>{padLine(`${index === editor.exitChoice ? ">" : " "} ${choice.label}`, width)}</Text>)}
@@ -91,7 +92,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
     const viewport = Math.max(1, height - 6);
     const first = firstVisibleIndex(type.tags.length, picker.cursor, viewport);
     return <Box flexDirection="column">
-      <Text color="cyan" bold>{centerLine(`${entry?.vocabulary ?? "New Vocabulary"} — ${type.name}`, width)}</Text>
+      <PageTitle text={`${entry?.vocabulary ?? "New Vocabulary"} — ${type.name}`} width={width} />
       <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Select tags. Changes remain staged until saved.", width)}</Text>
       <Text>{padLine("", width)}</Text>
       {type.tags.length ? type.tags.slice(first, first + viewport).map((tag, index) => <Text key={tag.id} color={first + index === picker.cursor ? "black" : "white"} backgroundColor={first + index === picker.cursor ? "white" : undefined}>{padLine(`${first + index === picker.cursor ? ">" : " "} [${picker.tagIds.includes(tag.id) ? "●" : " "}] ${tag.name}`, width)}</Text>) : <Text color={AUXILIARY_TEXT_COLOR}>{padLine("No tags configured for this type.", width)}</Text>}
@@ -101,7 +102,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   }
   if (editor.mode === "edit") return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary editor={editor} onChange={(value) => dispatch({ type: "change", value })} maxRows={usableRows(height) - 2} />
-    <Text color="red">{padLine(editor.error, width)}</Text>
+    <Text color={ERROR_COLOR}>{padLine(editor.error, width)}</Text>
     <HintBar hints={[["↑↓ choose", "↑↓"], "Enter edit tags", "Esc/Ctrl+S exit"]} width={width} />
   </Box>;
   if (!entry) return <Box />;
@@ -114,7 +115,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
   return <Box flexDirection="column">
     <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary maxRows={usableRows(height) - 2 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}
-    {audioMessage ? <Text color="red">{padLine(audioMessage, width)}</Text> : null}
+    {audioMessage ? <Text color={ERROR_COLOR}>{padLine(audioMessage, width)}</Text> : null}
     <HintBar hints={[...playHints(workbook, tts), ...entryMarkHints(entry), "Ctrl+E edit", "Esc back"]} width={width} />
     <Box width={width} justifyContent="space-between"><Text>{previousLabel}</Text><Text>{nextLabel}</Text></Box>
   </Box>;

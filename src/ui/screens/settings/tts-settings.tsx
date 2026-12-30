@@ -6,7 +6,7 @@ import { effectiveAzure, effectiveVoicevox, type ConfigurableEngine, type Engine
 import { checkedAge, ttsStatusDisplay, type TtsEngineStatusStore, type TtsStatus } from "../../../tts/tts-status.js";
 import { HintBar, type KeyHint } from "../../components/hint-bar.js";
 import { displayWidth, padLine, truncate } from "../../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR } from "../../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, SELECTED_TEXT_COLOR, TTS_STATUS_COLORS } from "../../theme.js";
 import { handlePanelKey, panelHints, type SettingsPanel } from "./settings-panel.js";
 import type { TtsEngineEditing } from "./tts-engine-editor.js";
 
@@ -16,15 +16,6 @@ const ttsColumnGap = "   ";
 const ttsModelIndent = "    ";
 const ttsInUseLabel = " in use";
 const MIN_FULL_TTS_HEIGHT = 20;
-const ttsFocusBackground: Record<TtsStatus["state"], string> = {
-  ready: "#16c60c",
-  configured: "#3a96dd",
-  checking: "#767676",
-  "not-configured": "#767676",
-  unreachable: "#c50f1f",
-  rejected: "#c50f1f",
-  error: "#f9f1a5",
-};
 
 function engineVoiceLabel(id: string, width: number, preferences?: Readonly<EnginePreferences>): string {
   if (id === WINDOWS_SAPI_JA_PROVIDER_ID) return truncate("automatic", width);
@@ -161,19 +152,19 @@ export function TtsSettingsPanel({ panel, draft, saved, changed, ttsStatus, engi
       const modelPadding = " ".repeat(ttsNameWidth - displayWidth(modelName + inUseLabel) + ttsModelGapWidth);
       const cursor = focused ? `>${ttsModelIndent.slice(1)}` : ttsModelIndent;
       const state = option.status.state;
-      const { icon, label, color } = ttsStatusDisplay[state];
+      const { icon, label } = ttsStatusDisplay[state];
+      const colors = TTS_STATUS_COLORS[state];
       const status = padLine(`${icon} ${label}`, ttsStatusWidth);
       const voiceAndHosting = wideTtsTable ? `${ttsColumnGap}${padLine(ttsVoices[index], ttsVoiceWidth)}${ttsColumnGap}${option.hosting}` : "";
       const rowPadding = focused ? " ".repeat(Math.max(0, width - displayWidth(cursor + modelName + inUseLabel + modelPadding + status + voiceAndHosting))) : "";
       // ANSI inverse swaps these colors, so the foreground becomes the bar.
-      const focusText = state === "ready" || state === "configured" || state === "error" ? FOCUS_BAR_TEXT_COLOR : "#f2f2f2";
       return <Text key={option.id} wrap="truncate-end" inverse={focused}
-        color={focused ? ttsFocusBackground[state] : draft.enabled ? undefined : AUXILIARY_TEXT_COLOR}
-        backgroundColor={focused ? focusText : undefined}>
+        color={focused ? colors.bar : draft.enabled ? undefined : AUXILIARY_TEXT_COLOR}
+        backgroundColor={focused ? colors.barText : undefined}>
         {cursor}<Text bold={inUse}>{modelName}</Text>
         {inUseLabel && <Text color={!focused && draft.enabled ? SELECTED_TEXT_COLOR : undefined}>{inUseLabel}</Text>}
         {modelPadding}
-        <Text color={!focused && draft.enabled ? color : undefined} dimColor={option.rechecking}>{status}</Text>
+        <Text color={!focused && draft.enabled ? colors.text : undefined} dimColor={option.rechecking}>{status}</Text>
         {voiceAndHosting}{rowPadding}
       </Text>;
     })}
