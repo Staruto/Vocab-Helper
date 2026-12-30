@@ -7,6 +7,7 @@ import { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
 import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
+import { knownStreak } from "../domain/streak.js";
 export { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
 export type { LanguagePresetDefinition } from "../domain/language-presets.js";
 
@@ -63,7 +64,7 @@ export type EntryRow = {
   id: number; workbookId: number; vocabulary: string; meaning: string; meanings: string[];
   kanaText: string | null; attributes: Record<string, string>; tags: Tag[];
   createdAt: string; updatedAt: string; testCount: number; errorCount: number;
-  tier: "gray" | "green" | "yellow" | "red"; starred: boolean; reviewSoon: boolean; lastTested: string | null; nextTestDeadline: string | null;
+  tier: "gray" | "green" | "yellow" | "red"; /** Sessions in a row whose first answer was correct. */ correctStreak: number; starred: boolean; reviewSoon: boolean; lastTested: string | null; nextTestDeadline: string | null;
 };
 /** Without `starred`, the entry keeps its star; a mistake always removes it. Without `reviewSoon`, the review-soon mark is cleared. */
 export type PracticeSessionResult = { entryId: number; answers: boolean[]; starred?: boolean; reviewSoon?: boolean };
@@ -362,7 +363,7 @@ export class VocabularyRepository {
   }
 
   getEntry(entryId: number): EntryRow | null {
-    const row = this.db.prepare("SELECT e.*, s.test_count, s.error_count, s.last_tested, s.next_test_deadline, s.is_starred, s.review_soon FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.id = ?").get(entryId) as Record<string, unknown> | undefined;
+    const row = this.db.prepare("SELECT e.*, s.test_count, s.error_count, s.last_tested, s.next_test_deadline, s.is_starred, s.review_soon, s.correct_streak FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.id = ?").get(entryId) as Record<string, unknown> | undefined;
     if (!row) return null;
     const workbookId = Number(row.workbook_id);
     const fields = this.db.prepare(`SELECT f.field_key, f.role, f.position, f.preset_key, v.value FROM workbook_fields f
@@ -378,7 +379,7 @@ export class VocabularyRepository {
       id: Number(row.id), workbookId, vocabulary: String(row.vocabulary), meaning: meanings[0] ?? "", meanings,
       kanaText: String(fields.find((field) => field.preset_key === "kana")?.value ?? "") || null, attributes,
       tags: tags.map((tag) => ({ id: Number(tag.id), tagTypeId: Number(tag.tag_type_id), name: String(tag.name) })),
-      createdAt: String(row.created_at), updatedAt: String(row.updated_at), testCount, errorCount, tier: tierFor(testCount, errorCount), starred: Number(row.is_starred) === 1, reviewSoon: Number(row.review_soon) === 1,
+      createdAt: String(row.created_at), updatedAt: String(row.updated_at), testCount, errorCount, tier: tierFor(testCount, errorCount), correctStreak: knownStreak(Number(row.correct_streak), testCount, errorCount), starred: Number(row.is_starred) === 1, reviewSoon: Number(row.review_soon) === 1,
       lastTested: row.last_tested == null ? null : String(row.last_tested), nextTestDeadline: row.next_test_deadline == null ? null : String(row.next_test_deadline),
     };
   }
@@ -605,8 +606,8 @@ export class VocabularyRepository {
         const reviewSoon = result.reviewSoon === true && !starred;
         const deadline = reviewSoon ? addCalendarDays(completedDay, REVIEW_SOON_DAYS) : reviewDeadline(completedDay, errors, starred);
         this.db.prepare(`UPDATE entry_stats SET test_count = test_count + ?, error_count = ?, last_tested = ?, next_test_deadline = ?,
-          is_starred = ?, review_soon = ?, correct_streak = CASE WHEN ? THEN correct_streak + 1 ELSE 0 END WHERE entry_id = ?`)
-          .run(result.answers.length, errors, completedDay, deadline, starred ? 1 : 0, reviewSoon ? 1 : 0, result.answers[0] ? 1 : 0, entry.id);
+          is_starred = ?, review_soon = ?, correct_streak = ? WHERE entry_id = ?`)
+          .run(result.answers.length, errors, completedDay, deadline, starred ? 1 : 0, reviewSoon ? 1 : 0, result.answers[0] ? entry.correctStreak + 1 : 0, entry.id);
       }
       if (results.length > 0) {
         const goal = this.requireWorkbook(workbookId).dailyGoal;

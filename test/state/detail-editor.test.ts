@@ -20,7 +20,7 @@ const tagTypes: TagType[] = [
 ];
 const entry: EntryRow = {
   id: 1, workbookId: 1, vocabulary: "near", meaning: "not far", meanings: ["not far", ""], kanaText: null, attributes: { usage: "Lives {nearby}.", inactive: " preserved " }, tags: [tagTypes[0].tags[0], tagTypes[1].tags[0]],
-  createdAt: "", updatedAt: "", testCount: 5, errorCount: 1, tier: "yellow", starred: false, reviewSoon: false, lastTested: "2026-10-30", nextTestDeadline: "2026-11-06",
+  createdAt: "", updatedAt: "", testCount: 5, errorCount: 1, correctStreak: 0, tier: "yellow", starred: false, reviewSoon: false, lastTested: "2026-10-30", nextTestDeadline: "2026-11-06",
 };
 const rows = detailEditRows(workbook, tagTypes);
 const act = (state: DetailEditorState, action: DetailEditorAction) => updateDetailEditor(state, action, workbook, tagTypes);

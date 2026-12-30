@@ -7,7 +7,7 @@ const context = { completedDay: "2026-11-07" };
 const entry = (id: number): EntryRow => ({
   id, workbookId: 1, vocabulary: `word${id}`, meaning: `meaning${id}`, meanings: [`meaning${id}`],
   attributes: {}, tags: [], kanaText: null, createdAt: "", updatedAt: "", testCount: 0,
-  errorCount: 2, tier: "yellow", starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null,
+  errorCount: 2, correctStreak: 0, tier: "yellow", starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null,
 });
 
 function apply(state: ReturnType<typeof createPracticeSessionState>, intent: Parameters<typeof updatePracticeSession>[1]) {

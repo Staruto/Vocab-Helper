@@ -12,7 +12,7 @@ const workbook = {
 const entry = {
   id: 2, workbookId: 1, vocabulary: "travel", meaning: "to travel", meanings: ["to travel"], kanaText: null,
   attributes: { note: "" }, tags: [{ id: 10, tagTypeId: 1, name: "verb" }], createdAt: "2026-01-01", updatedAt: "2026-01-01",
-  testCount: 0, errorCount: 0, tier: "gray", starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null,
+  testCount: 0, errorCount: 0, tier: "gray", correctStreak: 0, starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null,
 } satisfies EntryRow;
 
 test("Review shows date-only deadlines and missing learning dates", () => {
@@ -26,6 +26,16 @@ test("Review shows date-only deadlines and missing learning dates", () => {
   ]);
   const legacyDate = new Date(2026, 9, 25, 23, 30).toISOString();
   assert.equal(buildReviewFields({ ...entry, nextTestDeadline: legacyDate }).at(-1)?.value, "2026-10-25");
+});
+
+test("Review shows the correct streak, with advice to star from 3 and 5 on", () => {
+  const inARow = (correctStreak: number, starred = false) =>
+    buildReviewFields({ ...entry, testCount: 9, tier: "green", correctStreak, starred }).find((field) => field.key === "In a row")?.value;
+  assert.deepEqual([0, 2, 3, 4, 5, 9].map((streak) => inARow(streak)), [
+    "0 correct", "2 correct", "3 correct · consider a star", "4 correct · consider a star",
+    "5 correct · you know this well, star it", "9 correct · you know this well, star it",
+  ]);
+  assert.equal(inARow(5, true), "5 correct");
 });
 
 test("detail sections preserve fields, use an em dash for empty optionals, and filter tags by visibility", () => {

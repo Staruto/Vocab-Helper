@@ -4,8 +4,9 @@ import { WorkbookRow } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import { CaretInputLine } from "../components/text-input.js";
 import { createInitialState, type PracticeState } from "../../state/orchestration.js";
-import { practiceReviewSoon, practiceStar } from "../../state/practice-session.js";
+import { practiceReviewSoon, practiceStar, practiceStreak } from "../../state/practice-session.js";
 import { REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
+import { starAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
 import { type TtsProvider } from "../../tts/tts.js";
 import { ttsTargetForKey } from "../../tts/tts-target.js";
@@ -21,6 +22,7 @@ import { PageTitle } from "../components/page-title.js";
 import { markHints, playHints } from "../entry-hints.js";
 
 const QUESTION_FIXED_ROWS = 9;
+const STAR_ADVICE = { consider: "If it felt easy, star it with Ctrl+T.", recommend: "You know this word well. Star it with Ctrl+T." };
 
 /** The keys that work right now. This is the only place the page lists them. */
 function buildKeyHints(practice: PracticeState, workbook: WorkbookRow, tts: TtsProvider): KeyHint[] {
@@ -114,13 +116,18 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone 
   const starMessage = starred ? `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.` : starred === false && current?.starred ? "Star removed." : "";
   const reviewSoon = practiceReviewSoon(practice);
   const markMessage = reviewSoon ? `△ Marked. Next test in ${REVIEW_SOON_DAYS} days, before other words.` : starMessage;
-  if (practice.phase === "detail" && current) return <Box flexDirection="column">
-    <EntryDetails workbook={workbook} entry={current} tagTypes={tagTypes} width={width} maxRows={usableRows(height) - 1 - (markMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
-    {markMessage ? <Text color={SUCCESS_COLOR}>{padLine(markMessage, width)}</Text> : null}
+  const streak = practiceStreak(practice);
+  const advice = starred === false ? starAdvice(streak) : null;
+  const statusMessage = markMessage || (advice ? `${streak} in a row. ${STAR_ADVICE[advice]}` : "");
+  // The review shows the streak and star of this session, so its advice matches the message below it.
+  const shownEntry = current && { ...current, correctStreak: streak, starred: starred !== null && current.tier === "green" ? starred : current.starred };
+  if (practice.phase === "detail" && shownEntry) return <Box flexDirection="column">
+    <EntryDetails workbook={workbook} entry={shownEntry} tagTypes={tagTypes} width={width} maxRows={usableRows(height) - 1 - (statusMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
+    {statusMessage ? <Text color={SUCCESS_COLOR}>{padLine(statusMessage, width)}</Text> : null}
     {audioMessage ? <Text color={ERROR_COLOR}>{padLine(audioMessage, width)}</Text> : null}
     {hintBar}
   </Box>;
   const roundLabel = practice.phase === "retry" ? `Retry round ${practice.retryNumber} - Question ${practice.index + 1}/${practice.retryRound.length}` : `Question ${practice.index + 1}/${practice.candidates.length}`;
   const visibleTagGroups = current ? visibleAssignedTagGroups(current, tagTypes).slice(0, Math.max(0, usableRows(height) - QUESTION_FIXED_ROWS)) : [];
-  return <Box flexDirection="column"><PageTitle text={`Practice - ${workbook.name}`} width={width} /><Text color={AUXILIARY_TEXT_COLOR}>{padLine(roundLabel, width)}</Text><Text>{padLine("", width)}</Text><Text>{padLine(`${workbook.meaningAttributes[practice.meaningIndex]?.label ?? "Primary Meaning"}: ${current?.meanings[practice.meaningIndex] || "-"}`, width)}</Text>{visibleTagGroups.map((group) => <PracticeTagLine key={group.typeId} typeName={group.typeName} tagNames={group.tagNames} width={width} />)}<Text>{padLine("", width)}</Text><CaretInputLine key={`${practice.phase}-${practice.index}-${practice.retryNumber}`} prefix="Answer: " value={orchestration.commandBuffer} onChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })} width={width} focus={practice.feedback === null} inputKey={`${practice.phase}-${practice.index}-${practice.retryNumber}`} /><Text>{padLine("", width)}</Text><Text color={practice.error || practice.feedback === "Incorrect!" ? ERROR_COLOR : SUCCESS_COLOR}>{padLine(practice.error ?? [practice.feedback, markMessage].filter(Boolean).join(" "), width)}</Text>{hintBar}</Box>;
+  return <Box flexDirection="column"><PageTitle text={`Practice - ${workbook.name}`} width={width} /><Text color={AUXILIARY_TEXT_COLOR}>{padLine(roundLabel, width)}</Text><Text>{padLine("", width)}</Text><Text>{padLine(`${workbook.meaningAttributes[practice.meaningIndex]?.label ?? "Primary Meaning"}: ${current?.meanings[practice.meaningIndex] || "-"}`, width)}</Text>{visibleTagGroups.map((group) => <PracticeTagLine key={group.typeId} typeName={group.typeName} tagNames={group.tagNames} width={width} />)}<Text>{padLine("", width)}</Text><CaretInputLine key={`${practice.phase}-${practice.index}-${practice.retryNumber}`} prefix="Answer: " value={orchestration.commandBuffer} onChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })} width={width} focus={practice.feedback === null} inputKey={`${practice.phase}-${practice.index}-${practice.retryNumber}`} /><Text>{padLine("", width)}</Text><Text color={practice.error || practice.feedback === "Incorrect!" ? ERROR_COLOR : SUCCESS_COLOR}>{padLine(practice.error ?? [practice.feedback, statusMessage].filter(Boolean).join(" "), width)}</Text>{hintBar}</Box>;
 }

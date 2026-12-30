@@ -18,7 +18,7 @@ function entry(id: number): EntryRow {
     id, workbookId: 1, vocabulary: `word${id}`, meaning: `meaning${id}`,
     meanings: [`meaning${id}`], attributes: {}, tags: [], kanaText: null,
     createdAt: "", updatedAt: "", testCount: 0, errorCount: 2,
-    tier: "yellow", starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null,
+    tier: "yellow", correctStreak: 0, starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null,
   };
 }
 const unexpected = (): never => { throw new Error("Unexpected capability call"); };

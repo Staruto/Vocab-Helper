@@ -201,6 +201,8 @@ Star the words you are almost certain to get right. A starred word waits 60 days
 - On the selected row of the vocabulary list, or in entry details, Ctrl+T adds or removes the star. The next deadline is counted again from Last tested, so removing a star can make the word due at once.
 - During practice, Ctrl+T works after a correct first answer, on the question or in its details, if that answer leaves the word with Error Count 0. The star is saved with the session's results, so cancelling the session discards it.
 
+To help you decide, the app counts how many sessions in a row you answered each word correctly on the first try. From 3 on, practice shows the count after a correct answer and suggests a star; from 5 on, it says that you know the word well. Entry details show the count as **In a row** in Review, with the same advice. The app never adds a star by itself.
+
 Any wrong answer in a completed session removes the star. It does not return on its own when Error Count reaches 0 again, but you can add it back. An answer you undo with Tab or Backspace does not count. Resetting test data also removes the star; edits and imports that preserve test data keep it.
 
 ### Review soon
@@ -234,7 +236,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
-- Version 3.12.0 upgrades the database to schema 21, which stores stars, review-soon marks, whether the list shows each of them, and a count of consecutive sessions answered correctly on the first try. The count starts at 0 for every entry and is not displayed yet. Databases upgraded to schema 21 require VocabHelper 3.12.0 or newer.
+- Version 3.12.0 upgrades the database to schema 21, which stores stars, review-soon marks, whether the list shows each of them, and a count of consecutive sessions answered correctly on the first try. Sessions from before the upgrade were not counted, so an older word with Error Count 0 starts at 1: its last session must have gone right. Databases upgraded to schema 21 require VocabHelper 3.12.0 or newer.
 - Version 3.11.0 upgrades the database to schema 16, which stores the default import source and test data choice for each workbook. Existing workbooks start with File and Keep, as before. Databases upgraded to schema 16 require VocabHelper 3.11.0 or newer.
 - Version 3.10.0 upgrades the database to schema 13, which stores the app-wide TTS engine and playback toggle separately. It preserves saved engines and carries forward a legacy Disabled choice as playback off with Windows Japanese SAPI remembered. Databases upgraded to schema 13 require VocabHelper 3.10.0 or newer.
 - Version 3.9.0 upgrades the database to schema 11, making the primary meaning optional.

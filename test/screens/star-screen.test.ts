@@ -50,6 +50,39 @@ test("Ctrl+T stars a word during practice, and only a finished session saves it"
   });
 });
 
+test("practice and entry details suggest a star after 3 and 5 correct sessions in a row", { timeout: 30_000 }, async () => {
+  await withTui(40, (repository) => {
+    const workbook = repository.createWorkbook("Stars");
+    const entry = repository.addEntry(workbook.id, "word", "meaning");
+    for (const day of ["01", "02"]) repository.completePracticeSession(workbook.id, [{ entryId: entry.id, answers: [true] }], `2026-10-${day}`);
+  }, async ({ key }) => {
+    await key(ENTER, /Page 1\/1/);
+    const practice = async (answer: string, expected: RegExp) => {
+      await key("/test 1", /\/test 1/);
+      await key(ENTER, /Question 1\/1/);
+      await key(answer, new RegExp(`Answer:.*${answer}`));
+      return key(ENTER, expected);
+    };
+    const finish = async () => { await key(ENTER, /Final initial-round score/); await key(ENTER, /Page 1\/1/); };
+    await practice("word", /Correct! 3 in a row\. If it felt easy, star it with Ctrl\+T\./);
+    await key("\t", /In a row:\s+3 correct · consider a star/);
+    await key(ENTER, /Final initial-round score/);
+    await key(ENTER, /Page 1\/1/);
+    await practice("word", /Correct! 4 in a row\./);
+    await finish();
+    assert.match(await practice("word", /Correct! 5 in a row\. You know this word well\. Star it with Ctrl\+T\./), /Ctrl\+T star/);
+    assert.doesNotMatch(await key(CTRL_T, /★ Starred\./), /in a row/);
+    await key(CTRL_T, /Correct! 5 in a row\./);
+    await finish();
+    await key("/view 1", /\/view 1/);
+    await key(ENTER, /In a row:\s+5 correct · you know this well, star it/);
+    await key(CTRL_T, /In a row:\s+5 correct\n/);
+    await key(ESC, /Page 1\/1/);
+    assert.doesNotMatch(await practice("wrong", /Incorrect!/), /in a row/);
+    await key(ENTER, /In a row:\s+0 correct/);
+  });
+});
+
 test("the Appearance setting hides stars in the list but not in entry details", { timeout: 30_000 }, async () => {
   await withTui(40, (repository) => {
     const workbook = repository.createWorkbook("Stars");

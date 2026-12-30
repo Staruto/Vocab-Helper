@@ -96,6 +96,21 @@ test("the correct streak counts sessions answered correctly on the first try", (
   });
 });
 
+test("a word without errors counts as answered correctly once, even when no streak was recorded", () => {
+  withRepository((repository, db, workbookId) => {
+    const add = (name: string, answers?: boolean[]) => {
+      const { id } = repository.addEntry(workbookId, name, "meaning");
+      if (answers) repository.completePracticeSession(workbookId, [{ entryId: id, answers }], "2026-10-01");
+      return id;
+    };
+    const green = add("green", [true]); const yellow = add("yellow", [false, true]); const untested = add("untested");
+    db.exec("UPDATE entry_stats SET correct_streak = 0"); // As left by the upgrade that added streaks.
+    assert.deepEqual([green, yellow, untested].map((id) => repository.getEntry(id)!.correctStreak), [1, 0, 0]);
+    const [saved] = repository.completePracticeSession(workbookId, [{ entryId: green, answers: [true] }], "2026-10-16");
+    assert.equal(saved.correctStreak, 2);
+  });
+});
+
 test("starred entries that are not due are picked last, and due ones compete normally", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 9, 25, 12) });
   withRepository((repository, _db, workbookId) => {

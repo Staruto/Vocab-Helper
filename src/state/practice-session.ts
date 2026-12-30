@@ -81,6 +81,14 @@ export function practiceStar(state: Omit<PracticeSessionState, "phase"> & { phas
   return state.results.find((result) => result.entryId === entry.id)?.starred ?? entry.starred;
 }
 
+/** The current entry's correct sessions in a row, counting this one once it is answered. */
+export function practiceStreak(state: Pick<PracticeSessionState, "currentEntry" | "results">): number {
+  const entry = state.currentEntry;
+  if (!entry) return 0;
+  const firstAnswer = state.results.find((result) => result.entryId === entry.id)?.answers[0];
+  return firstAnswer === undefined ? entry.correctStreak : firstAnswer ? entry.correctStreak + 1 : 0;
+}
+
 /** Whether the current entry is marked for review soon, or null while it cannot be. A correct first answer qualifies unless the entry is starred. */
 export function practiceReviewSoon(state: Omit<PracticeSessionState, "phase"> & { phase: string }): boolean | null {
   const entry = state.currentEntry;
