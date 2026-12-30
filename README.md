@@ -61,7 +61,7 @@ Results of an action, questions, and errors appear above the command input: ques
 
 Pages hold up to 20 entries and shrink to fit shorter terminals, so the title, column headers, and selected row stay visible down to 14 rows. Resizing keeps the selected entry on the visible page. Command suggestions and the list-order picker may temporarily cover part of the page. The selected word stays in view.
 
-The other pages also fit terminals down to 14 rows. Long lists, including the workbook menu, follow the selection. Entry details, the practice review, and data-loss warnings scroll with Up/Down when they do not fit. Short terminals drop blank rows and secondary headings, and the TTS section also hides its Cache area.
+The other pages also fit terminals down to 14 rows. Long lists follow the selection. The workbook menu is a centered list that gives up its blank rows before it scrolls; below 20 rows it shows one line per workbook, without the word counts. Entry details, the practice review, and data-loss warnings scroll with Up/Down when they do not fit. Short terminals drop blank rows and secondary headings, and the TTS section also hides its Cache area.
 
 With the command input focused, Esc first clears any typed text and closes the suggestions. Otherwise it clears an active search, wherever the focus is, or returns to the workbook menu when there is none. `/help` opens a full-page command list; Up/Down scrolls it when it does not fit, and Esc or Enter closes it.
 
@@ -168,7 +168,7 @@ Saving through `/edit` lets you preserve test data or reset its test count, erro
 
 ## Practice
 
-The home workbook list shows **Today / Goal** for each workbook. Inside a workbook, today's count and progress bar are at the right end of the first line, and narrow terminals leave out the bar. Without a goal, only the count is shown. Toggle the homepage progress through `/setting` → **Appearance** → **Workbook homepage progress** (↑↓ selects, Space toggles, Ctrl+S saves). This app-wide preference is saved and defaults to on. Set or clear a workbook's daily goal through `/setting` → **General** → **Daily goal**. Goals are optional positive whole numbers; an empty value means no goal. Tracking works even without a goal, and totals can exceed the goal.
+The workbook menu lists each workbook with today's count and progress bar. Below the name are its number of words, how many are due **to review** (tested words whose next test day has come), and how many are **new** (never tested). The line under the title adds up the reviews of all workbooks. Inside a workbook, today's count and progress bar are at the right end of the first line, and narrow terminals leave out the bar. Without a goal, only the count is shown. Toggle the homepage progress through `/setting` → **Appearance** → **Workbook homepage progress** (↑↓ selects, Space toggles, Ctrl+S saves). This app-wide preference is saved and defaults to on. Set or clear a workbook's daily goal through `/setting` → **General** → **Daily goal**. Goals are optional positive whole numbers; an empty value means no goal. Tracking works even without a goal, and totals can exceed the goal.
 
 Daily practice counts each word once per completed session, excluding retries. Practicing the same word in another completed session counts again. Cancelled or failed sessions add nothing; a successful save retry counts the session once. Sessions count on their local completion day, including sessions that cross midnight. The home page refreshes when you return and checks for a new day every 30 seconds while open.
 

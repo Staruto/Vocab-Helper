@@ -11,7 +11,7 @@ import { createOrchestrationController } from "../../src/state/ink-orchestration
 import { createOrchestrationCapabilities } from "../../src/state/orchestration-runner.js";
 import { createInitialState } from "../../src/state/orchestration.js";
 import { assertDatabaseIntegrity, runSchemaMigrations, SCHEMA_MIGRATIONS } from "../../src/data/schema.js";
-import { buildWorkbookMenuLines, buildWorkbookProgress, parseDailyGoalInput } from "../../src/ui/display/workbook-display.js";
+import { buildWorkbookProgress, parseDailyGoalInput, reviewSummary, workbookDetail, workbookMenuLayout } from "../../src/ui/display/workbook-display.js";
 
 function fixture() {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-daily-"));
@@ -174,67 +174,58 @@ test("workbook progress labels retain counts and share goal colors and bars", ()
     { count: 8, goal: null, label: "Today 8 words", bar: "          ", color: "green" },
   ];
   for (const { count, goal, label, bar, color } of cases) {
-    assert.deepEqual(buildWorkbookProgress({ todayPracticeCount: count, dailyGoal: goal }), {
-      label, bar, color, value: `${count} / ${goal ?? "No goal"}`,
-    });
+    assert.deepEqual(buildWorkbookProgress({ todayPracticeCount: count, dailyGoal: goal }), { label, bar, color });
   }
 });
 
-test("home table keeps goals readable and excludes creation from workbook rows", () => {
-  const repository = new VocabularyRepository(":memory:");
+test("the menu counts words due for review and words never tested", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 9, 5, 12) });
+  const temp = fixture();
+  const repository = new VocabularyRepository(temp.path);
+  const db = new DatabaseSync(temp.path);
   try {
-    const workbook = repository.createWorkbook("A very long workbook name that must be clipped");
-    const workbooks = [
-      { ...workbook, todayPracticeCount: 8, dailyGoal: null },
-      { ...workbook, todayPracticeCount: 0, dailyGoal: 15 },
-      { ...workbook, todayPracticeCount: 8, dailyGoal: 15 },
-      { ...workbook, todayPracticeCount: 15, dailyGoal: 15 },
-      { ...workbook, todayPracticeCount: 20, dailyGoal: 15 },
-      { ...workbook, todayPracticeCount: 0, dailyGoal: null },
-    ];
-    const pad = (value: string, width: number) => value.slice(0, width).padEnd(width);
-    for (const width of [56, 80, 120]) {
-      const table = buildWorkbookMenuLines(workbooks, width, workbooks.length, pad);
-      assert.match(table.header, /Today \/ Goal/);
-      assert.ok(table.header.indexOf("Today / Goal") < table.header.indexOf("Words"));
-      const colors = ["green", "#777777", "#e5c65f", "green", "green", "#777777"];
-      const bars = ["          ", "──────────", "━━━━━─────", "━━━━━━━━━━", "━━━━━━━━━━"];
-      for (const [index, progress] of ["8 / No goal", "0 / 15", "8 / 15", "15 / 15", "20 / 15"].entries()) {
-        assert.equal(table.rows[index].progress, ` ${bars[index]}  ${progress.padStart(16)} `);
-        assert.equal(table.rows[index].selected, false);
-      }
-      for (const [index, color] of colors.entries()) {
-        assert.equal(table.rows[index].progressColor, color);
-        const selected = buildWorkbookMenuLines(workbooks, width, index, pad).rows[index];
-        assert.equal(selected.selected, true);
-        assert.equal(selected.progressColor, color);
-        assert.equal(selected.progress, table.rows[index].progress);
-      }
-      assert.equal(table.rows.length, workbooks.length);
-      assert.ok(table.rows.every((row) => !row.selected && !row.line.includes("+ Create new workbook")));
-      for (const line of [table.border, table.header, ...table.rows.map((row) => row.line)]) assert.equal(line.length, width);
-    }
-    const empty = buildWorkbookMenuLines([], 80, 0, pad);
-    assert.equal(empty.rows.length, 0);
-    assert.equal(empty.border.length, 80);
-    assert.equal(empty.header.length, 80);
-    const ratios = [
-      { today: 0, goal: 1, bar: "──────────" },
-      { today: 1, goal: 3, bar: "━━━───────" },
-      { today: 2, goal: 3, bar: "━━━━━━────" },
-      { today: 9, goal: 10, bar: "━━━━━━━━━─" },
-      { today: 1, goal: 1, bar: "━━━━━━━━━━" },
-      { today: 12, goal: 10, bar: "━━━━━━━━━━" },
-      { today: 999, goal: 1000, bar: "━━━━━━━━━─" },
-    ];
-    const ratioTable = buildWorkbookMenuLines(ratios.map(({ today, goal }) => ({ ...workbook, todayPracticeCount: today, dailyGoal: goal })), 80, 0, pad);
-    for (const [index, ratio] of ratios.entries()) {
-      assert.equal(ratioTable.rows[index].progress.slice(1, 11), ratio.bar);
-      assert.equal(ratioTable.rows[index].progress.length, 30);
-      assert.equal(ratioTable.rows[index].progress.slice(13), `${`${ratio.today} / ${ratio.goal}`.padStart(16)} `);
-    }
-    const large = buildWorkbookMenuLines([{ ...workbook, dailyGoal: Number.MAX_SAFE_INTEGER, todayPracticeCount: Number.MAX_SAFE_INTEGER }], 120, 0, pad);
-    assert.ok(large.rows[0].line.includes(`${Number.MAX_SAFE_INTEGER} / ${Number.MAX_SAFE_INTEGER}`));
-    assert.equal(large.rows[0].line.length, 120);
-  } finally { repository.close(); }
+    const workbook = repository.createWorkbook("Reviews");
+    repository.createWorkbook("Empty");
+    const [missed, known, soon] = ["missed", "known", "soon", "new"].map((word) => repository.addEntry(workbook.id, word, "meaning"));
+    const counts = () => repository.listWorkbooks().map(({ wordCount, dueCount, newCount }) => [wordCount, dueCount, newCount]);
+    assert.deepEqual(counts(), [[4, 0, 4], [0, 0, 0]]);
+    repository.completePracticeSession(workbook.id, [
+      { entryId: missed.id, answers: [false, false, false, true] }, { entryId: known.id, answers: [true] }, { entryId: soon.id, answers: [true], reviewSoon: true },
+    ], "2026-10-05");
+    assert.deepEqual(counts(), [[4, 0, 1], [0, 0, 0]]);
+    const dueOn = (day: number) => { t.mock.timers.setTime(new Date(2026, 9, day, 12).getTime()); return counts()[0][1]; };
+    assert.deepEqual([5, 6, 7, 19, 20].map(dueOn), [0, 1, 2, 2, 3]); // 1 day after three mistakes, 2 when marked, 15 without mistakes.
+    db.prepare("UPDATE entry_stats SET next_test_deadline = ? WHERE entry_id = ?").run(new Date(2026, 9, 25, 0, 30).toISOString(), known.id);
+    assert.deepEqual([24, 25].map(dueOn), [2, 3]); // An old timestamp counts by its local day.
+  } finally { db.close(); repository.close(); temp.cleanup(); }
+});
+
+test("menu lines describe each workbook in words", () => {
+  const detail = (wordCount: number, dueCount: number, newCount: number) => {
+    const { words, due, rest } = workbookDetail({ wordCount, dueCount, newCount });
+    return [words, due, rest].filter(Boolean).join(" · ");
+  };
+  assert.equal(detail(741, 38, 96), "741 words · 38 to review · 96 new");
+  assert.equal(detail(684, 17, 0), "684 words · 17 to review");
+  assert.equal(detail(320, 0, 206), "320 words · nothing to review · 206 new");
+  assert.equal(detail(1, 0, 1), "1 word · 1 new");
+  assert.equal(detail(0, 0, 0), "No words yet");
+  assert.equal(reviewSummary([{ dueCount: 38 }, { dueCount: 0 }, { dueCount: 17 }]), "55 words to review today");
+  assert.equal(reviewSummary([{ dueCount: 1 }]), "1 word to review today");
+  assert.equal(reviewSummary([{ dueCount: 0 }]), "Nothing to review today");
+});
+
+test("the menu gives up blank rows before it scrolls, and details only in short terminals", () => {
+  assert.deepEqual(workbookMenuLayout(40, 4), { topRows: 4, compact: false, spacious: true, viewport: 15 });
+  assert.deepEqual(workbookMenuLayout(24, 5), { topRows: 0, compact: false, spacious: true, viewport: 7 });
+  assert.deepEqual(workbookMenuLayout(24, 6), { topRows: 0, compact: false, spacious: false, viewport: 7 });
+  assert.deepEqual(workbookMenuLayout(14, 4), { topRows: 0, compact: true, spacious: false, viewport: 8 });
+  assert.equal(workbookMenuLayout(4, 4).viewport, 1);
+});
+
+test("progress bars fill only as far as the goal is met", () => {
+  const ratios: Array<[number, number, string]> = [
+    [0, 1, "──────────"], [1, 3, "━━━───────"], [2, 3, "━━━━━━────"], [9, 10, "━━━━━━━━━─"], [1, 1, "━━━━━━━━━━"], [12, 10, "━━━━━━━━━━"], [999, 1000, "━━━━━━━━━─"],
+  ];
+  for (const [todayPracticeCount, dailyGoal, bar] of ratios) assert.equal(buildWorkbookProgress({ todayPracticeCount, dailyGoal }).bar, bar);
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "ink";
-import { CreateWorkbookInput, WorkbookConfigurationInput, WorkbookRow } from "../data/db.js";
+import { CreateWorkbookInput, WorkbookConfigurationInput, WorkbookRow, WorkbookSummary } from "../data/db.js";
 import { SettingsScreen } from "./screens/settings/settings-screen.js";
 import { type VocabularyListContext } from "../state/list-navigation.js";
 import { localCalendarDay } from "../domain/calendar.js";
@@ -41,7 +41,7 @@ let tts = createTtsRouter();
 export function App(): JSX.Element {
   const { exit } = useApp();
   const [screen, setScreen] = useState<AppScreen>(() => ({ kind: "menu" }));
-  const [workbooks, setWorkbooks] = useState<WorkbookRow[]>(() => backend.listWorkbooks());
+  const [workbooks, setWorkbooks] = useState<WorkbookSummary[]>(() => backend.listWorkbooks());
   const [selectedIndex, setSelectedIndex] = useState(0);
   // Pasted import text outlives the vocabulary screen, but not the open workbook.
   const importDraft = useRef("");

@@ -50,7 +50,7 @@ test("primary meaning visibility toggles in settings and blank meanings remain u
     return key("\r", expected);
   }
   try {
-    await frame(/Selected: Optional meaning test/);
+    await frame(/> Optional meaning test/);
     let rendered = await key("\r", /Page 1\/1/);
     assert.match(rendered, /Primary Meaning/);
     await command("/setting", /General +Attributes +Tags/);
@@ -128,7 +128,7 @@ test("promoting a meaning keeps list columns and search paired with their values
     return key("\r", expected);
   }
   try {
-    await frame(/Selected: Optional meaning test/);
+    await frame(/> Optional meaning test/);
     let rendered = await key("\r", /Page 1\/1/);
     assert.match(rendered, /│ cat +│/);
     await command("/setting", /General +Attributes +Tags/);

@@ -56,7 +56,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     return text;
   }
   try {
-    await frame(/Selected: Height test/);
+    await frame(/> Height test/);
     let text = assertFits(await key("\r"), 24);
     assert.match(text, /^ {34}Height test +Today 0 words\n[^]*25 words · oldest first · ← Page 1\/3 →$/m);
     assert.match(text, /│ ID +│ Word /);
@@ -134,7 +134,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
     for (let index = 0; index < 8; index++) rendered = await key("\x1b[B", /Esc close/); // 20 help lines in 12 rows.
     assert.match(assertFits(rendered, 16), /Esc clears a command or search/);
     await key("\x1b", /Page 7\/9/);
-    await key("\x1b", /Create new workbook/); // The short menu omits its selection summary.
+    await key("\x1b", /New workbook/);
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       const closed = once(child, "close"); child.kill(); await closed;
