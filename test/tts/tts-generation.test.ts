@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { TtsCache } from "../../src/tts/tts-cache.js";
 import { TtsRouter, type TtsProvider, type TtsRequest, type TtsSessionToken } from "../../src/tts/tts.js";
 import type { TtsAudio } from "../../src/tts/tts-audio.js";
@@ -33,9 +34,17 @@ class FakePlayer implements AudioPlayer {
 }
 
 async function release(directory: string): Promise<void> { await rm(directory, { recursive: true, force: true }); }
+/** Waits until the router asks for audio. The cache reads a file first, which can take a moment. */
+async function waitForRequest(provider: FakeSynthesizer): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (provider.pending.length === 0) {
+    if (Date.now() > deadline) assert.fail("The router never asked for audio");
+    await delay(1);
+  }
+}
 async function resolvePending(provider: FakeSynthesizer): Promise<void> {
-  for (let attempt = 0; attempt < 100 && provider.pending.length === 0; attempt += 1) await new Promise<void>((resolve) => setImmediate(resolve));
-  provider.pending.shift()?.();
+  await waitForRequest(provider);
+  provider.pending.shift()!();
 }
 
 test("generation replacement prevents stale synthesis from writing or playing", async () => {
@@ -46,7 +55,7 @@ test("generation replacement prevents stale synthesis from writing or playing", 
     const player = new FakePlayer();
     const router = new TtsRouter([{ id: "fake", label: "Fake", provider }], "fake", { cache, audioPlayer: player });
     const first = router.speak({ languageCode: "JP", text: "first" });
-    for (let attempt = 0; attempt < 100 && provider.pending.length === 0; attempt += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+    await waitForRequest(provider);
     const second = router.speak({ languageCode: "JP", text: "second" });
     await resolvePending(provider);
     await resolvePending(provider);
@@ -82,6 +91,7 @@ test("stop aborts the current generation and removes temporary cache output", as
     const player = new FakePlayer();
     const router = new TtsRouter([{ id: "fake", label: "Fake", provider }], "fake", { cache, audioPlayer: player });
     const speaking = router.speak({ languageCode: "JP", text: "cancel" });
+    await waitForRequest(provider);
     router.stop();
     await resolvePending(provider);
     await speaking;

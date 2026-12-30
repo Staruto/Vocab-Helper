@@ -46,7 +46,7 @@ src/
   state/          State transitions and effects for the list, editor, and practice
   tts/            Playback, cache, and engine status; engines live in providers/
   ui/             App shell, shared helpers, components/, display/, and screens/
-test/             Tests by area; screens/ runs the real TUI in a child process
+test/             Tests by area, in the same folders as src/; screens/ runs the real TUI in a child process
 ```
 
 Every page shows its keys with `HintBar` from `ui/components/hint-bar.tsx`: one gray italic line below the page, such as `↑↓ choose · Enter open · Esc back`, lined up with the content. Screens only list the keys that work right now; the bar shortens them for narrow terminals and always keeps the last one.
@@ -55,7 +55,15 @@ Page titles come from `PageTitle` in `ui/components/page-title.tsx`, which also 
 
 A selected row has a dark violet background and a bold violet name, and its other texts keep their colors. Lists use `ChoiceRow` from `ui/components/choice-row.tsx`, and settings use `SettingRow` from `ui/components/setting-rows.tsx`. Rows with several colors take `SELECTED_ROW_COLOR` as their background and pass their own colors through `selectedRowTextColor`, which lightens the ones that would be hard to read. Two lists differ: the vocabulary table has no `>` marker, and import records keep a bright bar, because every row there already has a dark background.
 
-Run `npm run check` to build, type-check, and run all tests.
+Run the tests that fit the change:
+
+| When | Command | Runs |
+| --- | --- | --- |
+| After a small change | `npm run test:quick` | Everything except the page tests, in a few seconds |
+| After changing a page | `npm run test:screen -- star` | The page tests whose path contains `star`; `settings` runs all settings pages. Without a name, it lists the page tests |
+| Before a commit | `npm run check` | Build, type check, and all tests |
+
+`npm test` runs all tests without building. The page tests take most of the time, because each one starts the real app and presses keys. Test files run at the same time, but the tests inside one file wait for each other, so split a page's tests into more files when they get slow. `test/run.ts` picks the files, and ends any test that runs longer than 90 seconds.
 
 ## Vocabulary list ordering
 
