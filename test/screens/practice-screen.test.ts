@@ -66,7 +66,7 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
     await frame(expected);
   }
   try {
-    await frame(/Selected: Practice keyboard test/);
+    await frame(/> Practice keyboard test/);
     await key("\r", /Page 1\/1/);
     await key("/view 1", /\/view 1/);
     await key("\r", /P vocabulary/);

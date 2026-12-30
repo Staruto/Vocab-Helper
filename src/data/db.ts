@@ -57,6 +57,8 @@ export type WorkbookRow = {
   dailyGoal: number | null; todayPracticeCount: number;
   meaningAttributes: MeaningAttribute[]; metadataAttributes: MetadataAttribute[];
 };
+/** A workbook in the menu: `dueCount` is tested words whose next test day has come, `newCount` words never tested. */
+export type WorkbookSummary = WorkbookRow & { dueCount: number; newCount: number };
 export type EntryRow = {
   id: number; workbookId: number; vocabulary: string; meaning: string; meanings: string[];
   kanaText: string | null; attributes: Record<string, string>; tags: Tag[];
@@ -99,6 +101,8 @@ function tierFor(testCount: number, errorCount: number): EntryRow["tier"] {
   if (errorCount <= 0) return "green";
   return errorCount <= 2 ? "yellow" : "red";
 }
+/** The local day of an entry's next test. Old databases may hold a timestamp instead of a date. */
+const DEADLINE_DAY_SQL = "(CASE WHEN length(s.next_test_deadline) = 10 THEN s.next_test_deadline ELSE date(s.next_test_deadline, 'localtime') END)";
 function transaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try { const result = work(); db.exec("COMMIT"); return result; }
@@ -122,12 +126,15 @@ export class VocabularyRepository {
   close(): void { if (!this.closed) this.db.close(); this.closed = true; }
   initialize(): void { runSchemaMigrations(this.db); }
 
-  listWorkbooks(): WorkbookRow[] {
-    const rows = this.db.prepare(`SELECT w.*, COUNT(e.id) AS word_count, COALESCE(p.practice_count, 0) AS today_practice_count
-      FROM workbooks w LEFT JOIN entries e ON e.workbook_id = w.id
+  listWorkbooks(): WorkbookSummary[] {
+    const today = localCalendarDay();
+    const rows = this.db.prepare(`SELECT w.*, COUNT(e.id) AS word_count, COALESCE(p.practice_count, 0) AS today_practice_count,
+        COUNT(CASE WHEN s.last_tested IS NOT NULL AND ${DEADLINE_DAY_SQL} <= ? THEN 1 END) AS due_count,
+        COUNT(CASE WHEN s.entry_id IS NOT NULL AND s.last_tested IS NULL THEN 1 END) AS new_count
+      FROM workbooks w LEFT JOIN entries e ON e.workbook_id = w.id LEFT JOIN entry_stats s ON s.entry_id = e.id
       LEFT JOIN workbook_daily_practice p ON p.workbook_id = w.id AND p.practice_day = ?
-      GROUP BY w.id ORDER BY w.id`).all(localCalendarDay()) as Record<string, unknown>[];
-    return rows.map((row) => this.hydrateWorkbook(row));
+      GROUP BY w.id ORDER BY w.id`).all(today, today) as Record<string, unknown>[];
+    return rows.map((row) => ({ ...this.hydrateWorkbook(row), dueCount: Number(row.due_count), newCount: Number(row.new_count) }));
   }
   getWorkbook(workbookId: number): WorkbookRow | null {
     const row = this.db.prepare(`SELECT w.*, COUNT(e.id) AS word_count, COALESCE(p.practice_count, 0) AS today_practice_count
@@ -638,8 +645,7 @@ export class VocabularyRepository {
     const rows = this.db.prepare(`SELECT e.id FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.workbook_id = ?
       ORDER BY CASE WHEN s.review_soon = 1 THEN CASE WHEN s.next_test_deadline <= ? THEN 0 ELSE 5 END
         WHEN s.last_tested IS NULL THEN 1
-        WHEN (CASE WHEN length(s.next_test_deadline) = 10 THEN s.next_test_deadline
-          ELSE date(s.next_test_deadline, 'localtime') END) <= ? THEN 2 WHEN s.is_starred = 0 THEN 3 ELSE 4 END,
+        WHEN ${DEADLINE_DAY_SQL} <= ? THEN 2 WHEN s.is_starred = 0 THEN 3 ELSE 4 END,
       CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM() LIMIT ?`).all(workbookId, today, today, Math.max(0, Math.floor(count))) as Array<{ id: number }>;
     return rows.map((row) => this.getEntry(Number(row.id))!);
   }

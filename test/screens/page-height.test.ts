@@ -27,13 +27,16 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       for (let index = 1; index <= 20; index++) repository.createWorkbook(`Book${String(index).padStart(2, "0")}`);
       repository.setCurrentWorkbookId(repository.listWorkbooks()[0].id);
     }, async ({ key }) => {
-      let text = await key(UP, /more above/); // Wraps to the create button.
+      let text = await key(UP, /more above/); // Wraps to the create row.
       assert.match(text, /VocabHelper/);
-      assert.match(text, /\+ Create new workbook/);
-      assert.match(text, /Enter open/);
-      for (let index = 0; index < 21; index++) {
-        text = await key(UP, /Enter open/);
-        assert.equal((text.match(/^\|> /gm) ?? []).length, index < 20 ? 1 : 0, text);
+      assert.match(text, /^ +> \+ New workbook/m);
+      assert.match(text, /Enter create/);
+      for (let index = 20; index >= 0; index--) {
+        const row = index ? `Book${String(index).padStart(2, "0")}` : "\\+ New workbook";
+        text = await key(UP, new RegExp(`> ${row}`));
+        assert.equal((text.match(/^ +> /gm) ?? []).length, 1, text);
+        assert.match(text, index ? /Enter open/ : /Enter create/);
+        assert.equal(/No words yet/.test(text), rows >= 20);
       }
     }));
 

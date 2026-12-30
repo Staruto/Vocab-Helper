@@ -85,7 +85,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
   }
   const down = "\x1b[B"; const up = "\x1b[A";
   try {
-    await frame(/Selected: Detail keyboard test/);
+    await frame(/> Detail keyboard test/);
     await key("\r", /Page 1\/1/);
     await key("/edit", /\/edit/);
     await key("\r", /or type its ID here/);

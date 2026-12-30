@@ -214,7 +214,7 @@ async function app(width: number, ttsOptions?: readonly TestEngine[], invalidOnS
   }
   async function open(): Promise<string> {
     if (ttsOptions) return frame(/General +Attributes/);
-    await frame(/Selected: Settings keyboard test/);
+    await frame(/> Settings keyboard/); // 40 columns clip the name.
     await press("\r", /Page 1\/1/);
     await press("/setting", /\/setting/);
     return press("\r", /General +Attributes/);
@@ -383,7 +383,7 @@ test("Ctrl+S saves every changed section in place", { timeout: 30_000 }, async (
 test("/tag opens the Tags section, where tags can be added, renamed and removed", { timeout: 30_000 }, async () => {
   const a = await app(80);
   try {
-    await a.frame(/Selected: Settings keyboard test/); await a.press("\r", /Page 1\/1/);
+    await a.frame(/> Settings keyboard test/); await a.press("\r", /Page 1\/1/);
     await a.press("/tag", /\/tag/);
     selectedTab(await a.press("\r", /> +Topic/), "Tags", false);
     await a.press("a", /New tag in Topic/); await a.press("tag 00", /> +tag 00/);
@@ -415,7 +415,7 @@ test("an inactive preset shows no list column until it is activated", { timeout:
       r.setCurrentWorkbookId(workbook.id);
     });
     await a.restart();
-    await a.frame(/Selected: Preset test/); await a.press("\r", /Page 1\/1/);
+    await a.frame(/> Preset test/); await a.press("\r", /Page 1\/1/);
     await a.press("/setting", /\/setting/); await a.press("\r", /General +Attributes/); await a.press(right, /Fields that every word/);
     for (let i = 0; i < 5; i++) await a.press(down);
     await a.frame(/> Example Sentence 1 +○ hidden/);
@@ -441,7 +441,7 @@ test("tier-colored selection highlights each row in its own color once saved", {
       r.completePracticeSession(a.workbook.id, [{ entryId: mixed.id, answers: [false, true] }], "2020-01-01");
       assert.equal(r.getEntry(mixed.id)?.tier, "yellow");
     });
-    await a.frame(/Selected: Settings keyboard test/); await a.press("\r", /Page 1\/1/);
+    await a.frame(/> Settings keyboard test/); await a.press("\r", /Page 1\/1/);
     await a.press(up); assert.doesNotMatch(bar(await a.press(up)), /\x1b\[[34]8;2;/); // White by default.
     await a.press("/", /> \//); await a.press("setting", /\/setting/); await a.press("\r", /General +Attributes/);
     await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
@@ -459,7 +459,7 @@ test("tier-colored selection highlights each row in its own color once saved", {
     assert.match(gray, /38;2;119;119;119m/); assert.doesNotMatch(gray, /38;2;95;215;215m/);
     a.read((r) => r.setTierColorsEnabled(false)); // Without tier colors the text is white, so the bar is too.
     await a.restart();
-    await a.frame(/Selected: Settings keyboard test/); await a.press("\r", /Page 1\/1/);
+    await a.frame(/> Settings keyboard test/); await a.press("\r", /Page 1\/1/);
     await a.press(up); assert.doesNotMatch(bar(await a.press(up)), /\x1b\[[34]8;2;/);
   } finally { await a.close(); }
 });

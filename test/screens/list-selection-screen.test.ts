@@ -71,7 +71,7 @@ test("inverse row selection opens details and restores the search, the command d
   }
   const up = "\x1b[A"; const down = "\x1b[B"; const left = "\x1b[D"; const right = "\x1b[C";
   try {
-    await frame(/Selected: Selection keyboard test/);
+    await frame(/> Selection keyboard test/);
     assertSelection(await key("\r"), null);
     await key(up, /Esc leave search/);
     let rendered = await key("mat", /25 of 26 match “mat”/); // Results follow the typing.
@@ -134,7 +134,7 @@ test("inverse row selection opens details and restores the search, the command d
     for (let index = 0; index < 19; index++) rendered = await key(up);
     assertSelection(rendered, 1);
     await key("\x1b", /26 words · oldest first/); // Clear search, then leave and reopen to verify a fresh command focus.
-    await key("\x1b", /Selected: Selection keyboard test/);
+    await key("\x1b", /> Selection keyboard test/);
     assertSelection(await key("\r"), null);
   } finally {
     if (child.exitCode === null && child.signalCode === null) {

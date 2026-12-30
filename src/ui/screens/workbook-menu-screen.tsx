@@ -1,18 +1,45 @@
-import { useMemo } from "react";
+import React from "react";
 import { Box, Text, useInput } from "ink";
-import { WorkbookRow } from "../../data/db.js";
+import type { WorkbookSummary } from "../../data/db.js";
 import { ProgressText } from "../components/progress-text.js";
-import { buildWorkbookMenuLines } from "../display/workbook-display.js";
-import { padLine, centerLine, sliceToWidth, displayWidth, rightLine } from "../text-layout.js";
+import { hintLines } from "../components/setting-rows.js";
+import { buildWorkbookProgress, reviewSummary, workbookDetail, workbookMenuLayout } from "../display/workbook-display.js";
+import { centerLine, displayWidth, padLine, truncate } from "../text-layout.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_ROW_AUXILIARY_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR } from "../theme.js";
 import { TITLE } from "../title.js";
-import { AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR } from "../theme.js";
 import { useTerminalSize } from "../use-terminal-size.js";
-import { firstVisibleIndex, moreIndicator, usableRows } from "../viewport.js";
+import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 
-const WORKBOOK_MENU_HINT = "↑↓ select | Enter open | Ctrl+E edit | Del delete | Esc exit";
-const FULL_FIXED_ROWS = 14;
-const COMPACT_FIXED_ROWS = 10; // Without the subtitle, blank rows, and selection summary.
-const MIN_FULL_HEIGHT = 20;
+const MENU_WIDTH = 84;
+const MIN_NAME_WIDTH = 16;
+const WORKBOOK_HINTS = ["↑↓ choose", "Enter open", "Ctrl+E edit", "Del delete", "Esc exit"];
+const CREATE_HINTS = ["↑↓ choose", "Enter create", "Esc exit"];
+const FIRST_START_HINTS = ["Enter create", "Esc exit"];
+
+const marker = (selected: boolean): string => selected ? " > " : "   ";
+
+/** A workbook's name and today's progress, with its word counts below. Narrow terminals drop the bar first, then the count. */
+function WorkbookItem({ workbook, selected, showDetail, width }: { workbook: WorkbookSummary; selected: boolean; showDetail: boolean; width: number }): JSX.Element {
+  const { bar, label, color } = buildWorkbookProgress(workbook);
+  const progress = [...(bar.trim() ? [`${label} ${bar}`] : []), label].find((text) => displayWidth(text) + MIN_NAME_WIDTH + 5 <= width) ?? "";
+  const { words, due, rest } = workbookDetail(workbook);
+  const detail = [words, due, rest].filter(Boolean).join(" · ");
+  const background = selected ? SELECTED_ROW_COLOR : undefined;
+  const nameWidth = width - 4 - displayWidth(progress); // The marker, and one space at the right end.
+  return <>
+    <Text backgroundColor={background}>
+      <Text color={selected ? SELECTED_TEXT_COLOR : "white"} bold={selected}>{marker(selected)}{padLine(truncate(workbook.name, nameWidth - (progress ? 1 : 0)), nameWidth)}</Text>
+      <ProgressText text={progress} color={color} />{" "}
+    </Text>
+    {showDetail ? <Text backgroundColor={background} color={selected ? SELECTED_ROW_AUXILIARY_COLOR : AUXILIARY_TEXT_COLOR} wrap="truncate-end">
+      {"   "}{words}{due ? <> · <Text color="white">{due}</Text></> : null}{rest ? ` · ${rest}` : ""}{" ".repeat(Math.max(0, width - 3 - displayWidth(detail)))}
+    </Text> : null}
+  </>;
+}
+
+function CreateRow({ selected, width }: { selected: boolean; width: number }): JSX.Element {
+  return <Text color={selected ? SELECTED_TEXT_COLOR : ACCENT_COLOR} bold={selected} backgroundColor={selected ? SELECTED_ROW_COLOR : undefined}>{padLine(`${marker(selected)}+ New workbook`, width)}</Text>;
+}
 
 export function WorkbookMenuScreen({
   workbooks,
@@ -24,109 +51,62 @@ export function WorkbookMenuScreen({
   onDeleteWorkbook,
   onQuit,
 }: {
-  workbooks: WorkbookRow[];
+  workbooks: WorkbookSummary[];
   selectedIndex: number;
   onSelectedIndexChange: (index: number) => void;
-  onOpenWorkbook: (workbook: WorkbookRow) => void;
+  onOpenWorkbook: (workbook: WorkbookSummary) => void;
   onCreateWorkbook: () => void;
-  onEditWorkbook: (workbook: WorkbookRow) => void;
-  onDeleteWorkbook: (workbook: WorkbookRow) => void;
+  onEditWorkbook: (workbook: WorkbookSummary) => void;
+  onDeleteWorkbook: (workbook: WorkbookSummary) => void;
   onQuit: () => void;
 }): JSX.Element {
   const { width, height } = useTerminalSize();
-  const compact = height < MIN_FULL_HEIGHT;
-  const viewport = Math.max(1, usableRows(height) - (compact ? COMPACT_FIXED_ROWS : FULL_FIXED_ROWS));
+  const menuWidth = Math.max(1, Math.min(MENU_WIDTH, width - 4));
+  const { topRows, compact, spacious, viewport } = workbookMenuLayout(height, workbooks.length);
   const firstRow = firstVisibleIndex(workbooks.length, selectedIndex, viewport);
-
-  const displayRows = useMemo(() => buildWorkbookMenuLines(workbooks, width, selectedIndex, padLine), [workbooks, selectedIndex, width]);
+  const selected: WorkbookSummary | undefined = workbooks[selectedIndex]; // The row after the last workbook creates one.
 
   useInput((input, key) => {
-    if (key.ctrl && input === "c") {
-      onQuit();
-      return;
-    }
-
-    if (key.escape) {
-      onQuit();
-      return;
-    }
-
-    if (key.upArrow) {
-      onSelectedIndexChange(selectedIndex <= 0 ? Math.max(0, workbooks.length) : selectedIndex - 1);
-      return;
-    }
-
-    if (key.downArrow) {
-      onSelectedIndexChange(selectedIndex >= Math.max(0, workbooks.length) ? 0 : selectedIndex + 1);
-      return;
-    }
-
-    if (key.delete) {
-      const selected = selectedIndex < workbooks.length ? workbooks[selectedIndex] : null;
-      if (selected) {
-        onDeleteWorkbook(selected);
-      }
-      return;
-    }
-
-    if (key.ctrl && input.toLowerCase() === "e") {
-      const selected = selectedIndex < workbooks.length ? workbooks[selectedIndex] : null;
-      if (selected) onEditWorkbook(selected);
-      return;
-    }
-
-    if (key.return) {
-      const selected = selectedIndex < workbooks.length ? workbooks[selectedIndex] : null;
-      if (selected) {
-        onOpenWorkbook(selected);
-        return;
-      }
-      onCreateWorkbook();
-    }
+    if (key.escape || (key.ctrl && input === "c")) onQuit();
+    else if (key.upArrow) onSelectedIndexChange(selectedIndex <= 0 ? workbooks.length : selectedIndex - 1);
+    else if (key.downArrow) onSelectedIndexChange(selectedIndex >= workbooks.length ? 0 : selectedIndex + 1);
+    else if (key.delete) { if (selected) onDeleteWorkbook(selected); }
+    else if (key.ctrl && input.toLowerCase() === "e") { if (selected) onEditWorkbook(selected); }
+    else if (key.return) { if (selected) onOpenWorkbook(selected); else onCreateWorkbook(); }
   });
 
-  return (
-    <Box flexDirection="column">
-      <Text color="cyan" bold>
-        {centerLine(TITLE, width)}
-      </Text>
-      {compact ? null : <>
-        <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Select a workbook.", width)}</Text>
-        <Text>{padLine("", width)}</Text>
-      </>}
-      <Text wrap="truncate">{displayRows.border}</Text>
-      <Text wrap="truncate">{displayRows.header}</Text>
-      <Text wrap="truncate">{displayRows.border}</Text>
-      {displayRows.rows.slice(firstRow, firstRow + viewport).map((row, index) => {
-        const color = row.selected ? SELECTED_TEXT_COLOR : "white";
-        const beforeProgress = sliceToWidth(row.beforeProgress, width);
-        const progress = sliceToWidth(row.progress, Math.max(0, width - displayWidth(beforeProgress)));
-        const afterProgress = sliceToWidth(row.afterProgress, Math.max(0, width - displayWidth(beforeProgress) - displayWidth(progress)));
-        return (
-          <Text key={`${firstRow + index}-${row.line}`} color={color}>
-            {beforeProgress}<ProgressText text={progress} color={row.progressColor} />{afterProgress}
-          </Text>
-        );
-      })}
-      <Text wrap="truncate">{displayRows.border}</Text>
-      <Box width={width} borderStyle="single" borderColor={selectedIndex === workbooks.length ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR} justifyContent="center">
-        <Text color={selectedIndex === workbooks.length ? SELECTED_TEXT_COLOR : AUXILIARY_TEXT_COLOR}>
-          {centerLine("+ Create new workbook", Math.max(0, width - 2))}
-        </Text>
-      </Box>
-      <Text color={AUXILIARY_TEXT_COLOR}>{padLine(moreIndicator(firstRow, viewport, workbooks.length), width)}</Text>
-      <Text color={AUXILIARY_TEXT_COLOR}>{rightLine(WORKBOOK_MENU_HINT, width)}</Text>
-      {compact ? null : <>
-        <Text>{padLine("", width)}</Text>
-        <Text color={AUXILIARY_TEXT_COLOR}>
-          {padLine(
-            selectedIndex < workbooks.length
-              ? `Selected: ${workbooks[selectedIndex].name}`
-              : "Create new workbook.",
-            width,
-          )}
-        </Text>
-      </>}
-    </Box>
-  );
+  const title = <Text color="cyan" bold>{centerLine(TITLE, width)}</Text>;
+  const blank = <Text>{" "}</Text>;
+  const hints = (items: string[]) => <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{hintLines(items, menuWidth, 1, " · ")[0]}</Text>;
+
+  if (workbooks.length === 0) return <Box flexDirection="column">
+    {compact ? null : blank}
+    {title}
+    {blank}
+    <Box width={width} justifyContent="center"><Box width={menuWidth} flexDirection="column">
+      <Text>A workbook holds the words you want to learn for one language or topic.</Text>
+      {blank}
+      <CreateRow selected width={menuWidth} />
+      <Text color={SELECTED_ROW_AUXILIARY_COLOR} backgroundColor={SELECTED_ROW_COLOR}>{padLine("   Four short questions: name, language, meanings, extra fields", menuWidth)}</Text>
+      {blank}
+      {hints(FIRST_START_HINTS)}
+    </Box></Box>
+  </Box>;
+
+  return <Box flexDirection="column">
+    {Array.from({ length: topRows }, (_, index) => <React.Fragment key={index}>{blank}</React.Fragment>)}
+    {title}
+    {compact ? null : <><Text color={AUXILIARY_TEXT_COLOR}>{centerLine(reviewSummary(workbooks), width)}</Text>{blank}</>}
+    <Box width={width} justifyContent="center"><Box width={menuWidth} flexDirection="column">
+      {workbooks.slice(firstRow, firstRow + viewport).map((workbook, index) => <React.Fragment key={workbook.id}>
+        {spacious && index > 0 ? blank : null}
+        <WorkbookItem workbook={workbook} selected={workbook === selected} showDetail={!compact} width={menuWidth} />
+      </React.Fragment>)}
+      <Text color={AUXILIARY_TEXT_COLOR}>{`   ${moreIndicator(firstRow, viewport, workbooks.length).trim()}`}</Text>
+      <Text color={TABLE_LINE_COLOR}>{"─".repeat(menuWidth)}</Text>
+      <CreateRow selected={!selected} width={menuWidth} />
+      {compact ? null : blank}
+      {hints(selected ? WORKBOOK_HINTS : CREATE_HINTS)}
+    </Box></Box>
+  </Box>;
 }

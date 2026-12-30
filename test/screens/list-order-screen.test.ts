@@ -56,7 +56,7 @@ test("list picker uses the palette, remembers choices, and direct commands prese
     try { return verify.getWorkbook(workbook.id)!.listOrder; } finally { verify.close(); }
   }
   try {
-    await frame(/Selected: List keyboard test/);
+    await frame(/> List keyboard test/);
     await key("\r", /Page 1\/1/);
     let rendered = await command("/list", /> Added: oldest first/);
     assert.match(rendered, /matchAlpha/);
@@ -88,7 +88,7 @@ test("list picker uses the palette, remembers choices, and direct commands prese
     rendered = await key("\x1b", /2 of 3 match/); // Clears the rejected command and keeps the search.
     assert.doesNotMatch(rendered, /\/list wrong/);
     await key("\x1b", /3 words · most errors first/);
-    await key("\x1b", /Selected: List keyboard test/);
+    await key("\x1b", /> List keyboard test/);
     await key("\r", /Page 1\/1/);
     await command("/list", /> Error count: descending/);
   } finally {
