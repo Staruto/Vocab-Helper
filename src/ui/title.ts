@@ -1,1 +1,1 @@
-export const TITLE = "VocabHelper 3.13.0";
+export const TITLE = "VocabHelper 3.14.0";
