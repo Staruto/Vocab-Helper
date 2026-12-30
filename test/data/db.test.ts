@@ -710,3 +710,27 @@ test("tag drafts reject cross-workbook IDs and moving a tag between types", () =
     assert.throws(() => repository!.updateWorkbookTags(first.id, { types: [{ id: firstType.id, name: firstType.name, visible: firstType.visible, tags: [] }, { name: "Other", visible: false, tags: [{ id: firstType.tags[0].id, name: firstType.tags[0].name }] }] }), /does not belong/);
   } finally { repository?.close(); temp.cleanup(); }
 });
+
+test("related entries are found by name or by their verb pair, only among words of the same language", () => {
+  const repository = new VocabularyRepository(":memory:");
+  try {
+    const [n4, n5, english, plain] = [["N4", "JP"], ["N5", "JP"], ["English", "EN"], ["Plain", null]].map(([name, code]) => repository.createWorkbook(name!, "Word", code));
+    const key = (workbook: typeof n4, preset: string) => workbook.metadataAttributes.find((field) => field.presetKey === preset)!.key;
+    const entry = repository.addEntry(n4.id, "閉まる", "to close");
+    const pair = repository.addEntry(n5.id, "閉める", "to close it", undefined, { [key(n5, "kana")]: "しめる", [key(n5, "verb_pair")]: "{閉まる}", [key(n5, "common_collocations")]: "窓を閉める" });
+    const decomposed = repository.addEntry(n5.id, "か\u3099", "ga");
+    const own = repository.addEntry(n4.id, "終わる", "to end");
+    repository.addEntry(n5.id, "終わる", "to end");
+    repository.addEntry(english.id, "終わる", "another language");
+    const found = repository.listRelatedEntries(entry.id, ["終わる", "が"]);
+    assert.deepEqual(found.map(({ id }) => id).slice(0, 3), [own.id, pair.id, decomposed.id]); // Its own workbook comes first.
+    assert.equal(found.length, 4);
+    assert.deepEqual(found[1], { id: pair.id, workbookId: n5.id, vocabulary: "閉める", meaning: "to close it", kana: "しめる", collocations: "窓を閉める", verbPair: "{閉まる}" });
+    assert.deepEqual(repository.listRelatedEntries(own.id, []), []);
+    // A workbook without a language only knows its own words.
+    const word = repository.addEntry(plain.id, "word", "meaning");
+    const other = repository.addEntry(plain.id, "other", "meaning");
+    repository.addEntry(repository.createWorkbook("Plain 2").id, "other", "meaning");
+    assert.deepEqual(repository.listRelatedEntries(word.id, ["other"]).map(({ id }) => id), [other.id]);
+  } finally { repository.close(); }
+});

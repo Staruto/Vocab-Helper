@@ -119,11 +119,13 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key(down, /> Save Changes \(Reset Test Data\)/);
     await key(down, /> Discard Changes/);
     rendered = await key("\r", /Ctrl\+E edit/);
-    assert.match(stripVTControlCharacters(rendered), /\nVocabulary\s*\nWord:/);
+    assert.match(stripVTControlCharacters(rendered), /← +猫 +second →/);
+    assert.match(stripVTControlCharacters(rendered), /\nLabels +\[one\] *\n[ \n]*Meaning +primary *\nOther meaning +secondary/);
+    assert.doesNotMatch(stripVTControlCharacters(rendered), /Word:|Note 1/); // Only the form lists the word again and empty fields.
     await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("\x1b", /Ctrl\+E edit/); // An unchanged exit skips confirmation.
-    await key("\x1b[C", /Word:\s+second/);
-    await key("\x1b[D", /Word:\s+猫/);
+    await key("\x1b[C", /← 猫 +second +→/);
+    await key("\x1b[D", /← +猫 +second →/);
     await key("\x1b", /Page 1\/1/);
     await key("/view 1", /\/view 1/);
     await key("\r", /Ctrl\+E edit/);
@@ -153,20 +155,15 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key("\x13", /Unsaved vocabulary changes/);
     await key("\r", /↑↓ scroll/); // Details scroll in a short terminal, so enlarge it to read every field.
     output = ""; child.send({ width: 34, height: 60 });
-    rendered = await frame(/Next deadline:/);
-    assert.match(stripVTControlCharacters(rendered), /Tests:\s+2/);
-    assert.match(stripVTControlCharacters(rendered), /Errors:\s+1/);
-    assert.match(stripVTControlCharacters(rendered), /Tier:\s+Yellow/);
-    assert.match(stripVTControlCharacters(rendered), /Last tested:\s+2026-10-30/);
-    assert.match(stripVTControlCharacters(rendered), /Next deadline:\s+2026-11-06/);
+    rendered = await frame(/Review +Yellow/);
+    assert.match(stripVTControlCharacters(rendered).replace(/\s+/g, " "), /Review Yellow · (?:next test|due since) Nov 6.* · last tested Oct 30/);
     assert.doesNotMatch(stripVTControlCharacters(output), /Hidden:/);
     await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("?", /Word:\s+猫!\?/);
     await key("\x13", /Unsaved vocabulary changes/);
     await key(down, /> Save Changes \(Reset Test Data\)/);
     rendered = await key("\r", /Ctrl\+E edit/);
-    assert.match(stripVTControlCharacters(rendered), /Tests:\s+0/);
-    assert.match(stripVTControlCharacters(rendered), /Tier:\s+Gray/);
+    assert.match(stripVTControlCharacters(rendered).replace(/\s+/g, " "), /Review New · not tested yet/);
     // Creation uses the same editor and does not insert on blank exit or discard.
     await key("\x1b", /Page 1\/1/);
     output = ""; child.send({ width: 80, height: 40 });
@@ -191,7 +188,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     stdin.write("\x1b[C"); await delay(70); // Entry navigation stays disabled without repainting.
     await key("\x13", /Unsaved vocabulary changes/);
     rendered = await key("\r", /Ctrl\+E edit/);
-    assert.match(stripVTControlCharacters(rendered), /Word:\s+created/);
+    assert.match(stripVTControlCharacters(rendered), /← second +created +→/);
     await key("\x05", /Esc\/Ctrl\+S exit/);
     rendered = await key(down, /Meaning:/);
     assertSelectedRow(rendered, "Meaning", true);
@@ -211,15 +208,15 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     assertSelectedRow(rendered, "Labels", false);
     await key("\x13", /Unsaved vocabulary changes/);
     rendered = await key("\r", /Ctrl\+E edit/);
-    assert.match(stripVTControlCharacters(rendered), /Word:\s+created/);
-    assert.match(stripVTControlCharacters(rendered), /Other meaning:\s+alternate/);
+    assert.match(stripVTControlCharacters(rendered), /← second +created +→/);
+    assert.match(stripVTControlCharacters(rendered), /Other meaning +alternate/);
     await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("!", /Word:\s+created!/);
     rendered = await key("\x13", /Unsaved vocabulary changes/);
     assert.match(stripVTControlCharacters(rendered), /Save Changes \(Preserve Test Data\)/);
     await key("\r", /Ctrl\+E edit/); // The created entry is updated rather than inserted again.
-    await key("\x1b[D", /Word:\s+second/);
-    await key("\x1b[C", /Word:\s+created!/);
+    await key("\x1b[D", /← 猫!\? +second +created! →/);
+    await key("\x1b[C", /← second +created! +→/);
     await key("\x1b", /Page 1\/1/);
     assert.equal(stderr, "");
     const verify = new VocabularyRepository(path);

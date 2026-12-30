@@ -13,17 +13,17 @@ test("Ctrl+T stars a green entry and removes the star in entry details", { timeo
   }, async ({ key }) => {
     assert.doesNotMatch(await key(ENTER, /Page 1\/1/), /★/);
     await key("/view 1", /\/view 1/);
-    assert.match(await key(ENTER, /Tier:\s+Green/), /Ctrl\+T star/);
-    const starred = await key(CTRL_T, /Tier:\s+Green ★/);
-    assert.match(starred, /Next deadline:\s+2026-11-30/);
+    assert.match(await key(ENTER, /Review +Green · /), /Ctrl\+T star/);
+    const starred = await key(CTRL_T, /Review +Green ★ · /);
+    assert.match(starred, /(?:next test|due since) Nov 30/);
     assert.match(starred, /Starred\. Next test: 2026-11-30\. A mistake removes the star\./);
     assert.match(starred, /Ctrl\+T unstar/);
-    assert.doesNotMatch(await key(RIGHT, /Tier:\s+Gray/), /Ctrl\+T/);
-    assert.match(await key(CTRL_T, /Only tested words with no errors/), /Tier:\s+Gray/);
+    assert.doesNotMatch(await key(RIGHT, /Review +New · not tested yet/), /Ctrl\+T/);
+    assert.match(await key(CTRL_T, /Only tested words with no errors/), /Review +New · not tested yet/);
     assert.match(await key(ESC, /Page 1\/1/), /#1 +│ green-word ★/);
     await key("/view 1", /\/view 1/);
-    await key(ENTER, /Tier:\s+Green ★/);
-    assert.match(await key(CTRL_T, /Star removed\./), /Next deadline:\s+2026-10-16/);
+    await key(ENTER, /Review +Green ★ · /);
+    assert.match(await key(CTRL_T, /Star removed\./), /Green · (?:next test|due since) Oct 16/);
   });
 });
 
@@ -65,7 +65,7 @@ test("practice and entry details suggest a star after 3 and 5 correct sessions i
     };
     const finish = async () => { await key(ENTER, /Final initial-round score/); await key(ENTER, /Page 1\/1/); };
     await practice("word", /Correct! 3 in a row\. Next test in 30 days\. If it felt easy, star it for 60\./);
-    await key("\t", /In a row:\s+3 correct · consider a star/);
+    await key("\t", /Green · 3 right in a row, consider a star ·/);
     await key(ENTER, /Final initial-round score/);
     await key(ENTER, /Page 1\/1/);
     await practice("word", /Correct! 4 in a row\./);
@@ -75,11 +75,11 @@ test("practice and entry details suggest a star after 3 and 5 correct sessions i
     await key(CTRL_T, /Correct! 5 in a row\./);
     await finish();
     await key("/view 1", /\/view 1/);
-    await key(ENTER, /In a row:\s+5 correct · you know this well\n/);
-    await key(CTRL_T, /In a row:\s+5 correct\n/);
+    await key(ENTER, /5 right in a row, you\s+know this well ·/);
+    await key(CTRL_T, /5 right in a row ·/);
     await key(ESC, /Page 1\/1/);
     assert.doesNotMatch(await practice("wrong", /Incorrect!/), /in a row/);
-    await key(ENTER, /In a row:\s+0 correct/);
+    assert.doesNotMatch(await key(ENTER, /Review +Green/), /in a row/);
   });
 });
 
@@ -104,6 +104,6 @@ test("the Appearance setting hides stars in the list but not in entry details", 
     assert.match(list, /#1 +│ word/);
     assert.doesNotMatch(list, /★/);
     await key("/view 1", /\/view 1/);
-    await key(ENTER, /Tier:\s+Green ★/);
+    await key(ENTER, /Review +Green ★ · /);
   });
 });

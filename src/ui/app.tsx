@@ -17,6 +17,7 @@ import { WorkbookWizard } from "./screens/workbook-wizard.js";
 import { WorkbookDeleteConfirmScreen } from "./screens/workbook-delete-screen.js";
 import { WorkbookMenuScreen } from "./screens/workbook-menu-screen.js";
 
+type TrailStop = { workbook: WorkbookRow; entryId: number };
 type AppScreen =
   | { kind: "menu" }
   | { kind: "create-workbook" }
@@ -24,7 +25,7 @@ type AppScreen =
   | { kind: "delete-workbook"; workbook: WorkbookRow; confirm: string }
   | { kind: "settings"; workbook: WorkbookRow; section?: SettingsSection }
   | { kind: "add"; workbook: WorkbookRow }
-  | { kind: "view"; workbook: WorkbookRow; entryId: number; editing?: boolean; listContext?: VocabularyListContext }
+  | { kind: "view"; workbook: WorkbookRow; entryId: number; editing?: boolean; listContext?: VocabularyListContext; /** The entries whose links led here, the first one opened from the list. */ trail?: TrailStop[] }
   | { kind: "profile"; workbook: WorkbookRow }
   | { kind: "practice"; workbook: WorkbookRow; count: number }
   | { kind: "vocab"; workbook: WorkbookRow; listContext?: VocabularyListContext };
@@ -179,7 +180,26 @@ export function App(): JSX.Element {
       createPreview: (engine, draft) => createTtsVoicePreview(engine, draft, undefined, ttsStatus),
     }} />;
   }
-  if (screen.kind === "view" || screen.kind === "add") return <EntryViewScreen key={screen.kind === "add" ? "new" : screen.entryId} workbook={screen.workbook} entryId={screen.kind === "add" ? null : screen.entryId} editing={screen.kind === "view" && screen.editing} tts={tts} onCreated={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId })} onNavigate={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing: false, listContext: screen.kind === "view" ? screen.listContext : undefined })} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id), listContext: screen.kind === "view" ? screen.listContext : undefined })} onQuit={quit} />;
+  if (screen.kind === "add") {
+    return <EntryViewScreen key="new" workbook={screen.workbook} entryId={null} tts={tts} onCreated={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId })}
+      onNavigate={() => {}} onOpenLink={() => {}} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
+  }
+
+  if (screen.kind === "view") {
+    const { workbook, entryId, listContext, trail = [] } = screen;
+    const previous = trail.at(-1);
+    return <EntryViewScreen key={entryId} workbook={workbook} entryId={entryId} editing={screen.editing} tts={tts}
+      openedFrom={previous ? backend.getEntry(previous.entryId)?.vocabulary : null} otherWorkbook={trail.length > 0 && trail[0].workbook.id !== workbook.id}
+      onCreated={() => {}}
+      onNavigate={(nextId) => setScreen({ kind: "view", workbook, entryId: nextId, listContext, trail })}
+      onOpenLink={(target) => {
+        // Going to an entry that is already on the trail goes back to it, so two linked words do not pile up.
+        const visited = trail.findIndex((stop) => stop.entryId === target.id);
+        const nextTrail = visited >= 0 ? trail.slice(0, visited) : [...trail, { workbook, entryId }];
+        setScreen({ kind: "view", workbook: refreshWorkbook(target.workbookId), entryId: target.id, listContext, trail: nextTrail });
+      }}
+      onCancel={() => setScreen(previous ? { kind: "view", ...previous, listContext, trail: trail.slice(0, -1) } : { kind: "vocab", workbook: refreshWorkbook(workbook.id), listContext })} onQuit={quit} />;
+  }
 
   if (screen.kind === "create-workbook") {
     return <WorkbookWizard onSave={(input) => handleCreateWorkbook(input)} onCancel={backToMenu} onQuit={quit} />;

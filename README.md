@@ -91,7 +91,9 @@ Use `/list add asc`, `/list add desc`, `/list error asc`, or `/list error desc` 
 
 Use `/add` to open a blank **New Vocabulary** draft in the detail editor, starting on the vocabulary row. Fill in the vocabulary; all meanings, active optional attributes, and tags are optional. The primary meaning is shown on the workbook homepage by default; use Space in attribute settings to show or hide its column. Nothing is written until you confirm saving. Esc or Ctrl+S offers **Save Changes**, **Discard Changes**, or **Continue Editing** when the draft has changes. An unchanged blank draft or discarded draft returns to the vocabulary list. Saving opens the new entry in detail view; validation or save errors keep the draft available for correction.
 
-Press Enter on a word to open its details, or use `/view`. The vocabulary appears as both the title and the first labeled row under a Vocabulary section heading. Left/Right opens the previous/next entry; Ctrl+E enters edit mode. `/edit` opens details directly in edit mode, and `/delete` deletes the word and its test history after you confirm with **Y**. `/view`, `/edit`, and `/delete` act on the selected word, or on the one whose ID you add, as in `/edit 12`.
+Press Enter on a word to open its details, or use `/view`. The word is the title, with the previous and next words at both sides; Left/Right opens them. Below it come the reading and tags, the meanings with the primary one in bold, the examples, the related words, your own fields, and one line about the [review](#practice). Empty fields are left out, and so is a reading that only repeats a word written in kana. Ctrl+E enters edit mode, which lists every field. `/edit` opens details directly in edit mode, and `/delete` deletes the word and its test history after you confirm with **Y**. `/view`, `/edit`, and `/delete` act on the selected word, or on the one whose ID you add, as in `/edit 12`.
+
+Related words that you have in a workbook are underlined. Tab selects one, Shift+Tab goes the other way, and Enter opens it. Esc returns to the word you came from, and from there to the list. A word can open from any workbook of the same language, with the open workbook first; the title then names the other workbook, and Left/Right moves through that one.
 
 In edit mode, Up/Down selects vocabulary, meaning, optional attribute, or tag-type rows. Review fields are read-only. The selected row starts with `>` and uses the selected text color for both key and value on the normal terminal background. Its text value is immediately editable with a white block caret initially at the end. Left/Right moves the caret instead of changing entries. Changed keys receive a `*`; they use the selected text color while selected and yellow otherwise. Restoring the original value clears the marker. Changes remain staged until saved.
 
@@ -136,20 +138,28 @@ Existing supported-language workbooks are upgraded automatically, including work
 
 ### Example Sentences
 
-In any Example Sentence 1-5 preset, surround keywords with `{...}` and translations with `(...)`. Keywords display in cyan bold and translations display in auxiliary gray italics in entry details and practice review, with both kinds of brackets hidden. For example, `She lives {near the station}. (translation)` highlights the keyword and styles the translation. Multiple and adjacent pairs are supported; surrounding text keeps its normal style. Empty pairs disappear. Unmatched or nested groups stay literal while independent valid pairs still format.
+In any Example Sentence 1-5 preset, surround keywords with `{...}` and translations with `(...)`. Entry details and practice review list the sentences under **Examples**, numbered with the keys that play them. Keywords display in cyan bold and translations in auxiliary gray italics, with both kinds of brackets hidden. For example, `She lives {near the station}. (translation)` highlights the keyword and puts the translation on its own line below. A sentence without `{...}` highlights the word where it appears exactly as you saved it, except a single kana. Multiple and adjacent pairs are supported; surrounding text keeps its normal style. Empty pairs disappear. Unmatched or nested groups stay literal while independent valid pairs still format.
 
 This works with `/add`, `/edit`, and `/import`, including renamed presets. The original text, including braces, is kept for editing. Workbook list columns keep their compact display.
 
 ### Similar Words and Verb Pair
 
-In `/add`, `/edit`, or an import field, enter `{word} (explanation)`. Explanations are optional: `{word}` also works. Separate multiple items with spaces or commas, for example:
+In `/add`, `/edit`, or an import field, enter `{word} (explanation)`. Explanations are optional: `{word}` also works. Separate multiple items with a space, `,`, `;`, `/`, or their Japanese forms. An explanation can start with the word's reading in kana. In a verb pair, 自動詞 or 他動詞 comes next, and a usage can follow a colon at the end:
 
 ```text
-Similar Words: {near} (short distance), {close} (little separation), {adjacent}
-Verb Pair: {開く}(intransitive), {開ける}(transitive)
+Similar Words: {閉じる}(とじる, to shut things like books and eyes) {終わる}(to end)
+Verb Pair: {閉まる}(しまる, 自動詞, to close by itself: ドアが閉まる)
 ```
 
-Entry details and practice review show each item on a separate line, with the word in cyan bold followed by two spaces and its explanation in normal text. Braces and enclosing parentheses are hidden. Spaces and commas inside words or explanations are preserved; explanations may contain balanced parentheses. Renaming the preset does not change this behavior; imports use its current label. Existing plain text and values that do not fully match the format display unchanged. Workbook list columns keep their compact display.
+Entry details and practice review show one item per line, with the parts lined up: 自 or 他, the word in cyan bold, its reading in gray, the explanation, and the usage. All parts are optional. A missing reading comes from the word's own entry, if you have one. In details, words that you have in a workbook are [links](#adding-viewing-and-editing-entries).
+
+A verb pair starts with the word itself, so both verbs are together, with one of its collocations as the usage. Naming the pair in one of the two entries is enough: the other one shows it too, with the meaning and first collocation of the verb that names it. Nothing of this is written into your entries.
+
+Braces and enclosing parentheses are hidden. Separators inside words or explanations are preserved, and explanations may contain balanced parentheses. Renaming the preset does not change this behavior; imports use its current label. Existing plain text and values that do not fully match the format display unchanged. Workbook list columns keep their compact display.
+
+### Common Collocations
+
+Separate phrases with `、`, `,`, `;`, or ` / `. Entry details and practice review show them all in the same way, whichever you used. Separators inside parentheses, and a `/` without spaces as in `until/till`, belong to the phrase.
 
 ## Import
 
@@ -192,7 +202,7 @@ Run `/test` to begin a practice session. For workbooks with multiple meanings, p
 
 Learning results are saved together when you advance past the final correct answer, after all retries finish. Test Count includes every answer; correct initial answers lower Error Count, wrong answers raise it (up to 3), and correct retries leave it unchanged. Esc or Ctrl+C before completion discards the unfinished session. If saving fails, Enter retries saving and Esc discards the results.
 
-Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15, and entries answered correctly several sessions in a row [wait longer](#longer-waits) too. Words marked to review soon come first once their day arrives, then new entries, followed by entries due today or earlier, then future entries to fill the session, with future starred entries and then marked words still waiting last; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. Entry details show Last tested and Next deadline in Review.
+Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15, and entries answered correctly several sessions in a row [wait longer](#longer-waits) too. Words marked to review soon come first once their day arrives, then new entries, followed by entries due today or earlier, then future entries to fill the session, with future starred entries and then marked words still waiting last; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. The **Review** line in entry details shows the tier, the next test or since when it is due, how many sessions in a row went right, and the day of the last test. After an answer in practice it leaves out the next test, which is only set when the session ends. Edit mode also shows Test Count and Error Count.
 
 ### Starred words
 
@@ -201,7 +211,7 @@ Star the words you are almost certain to get right. A starred word waits 60 days
 - On the selected row of the vocabulary list, or in entry details, Ctrl+T adds or removes the star. The next deadline is counted again from Last tested, so removing a star can make the word due at once.
 - During practice, Ctrl+T works after a correct first answer, on the question or in its details, if that answer leaves the word with Error Count 0. The star is saved with the session's results, so cancelling the session discards it.
 
-To help you decide, the app counts how many sessions in a row you answered each word correctly on the first try. From 3 on, practice shows the count after a correct answer and suggests a star; from 5 on, it says that you know the word well. Entry details show the count as **In a row** in Review, with the same advice. The app never adds a star by itself. With [longer waits](#longer-waits) on, it no longer suggests a star from 5 on, because the word already waits as long as a starred one.
+To help you decide, the app counts how many sessions in a row you answered each word correctly on the first try. From 3 on, practice shows the count after a correct answer and suggests a star; from 5 on, it says that you know the word well. The Review line in entry details shows the count too, with the same advice. The app never adds a star by itself. With [longer waits](#longer-waits) on, it no longer suggests a star from 5 on, because the word already waits as long as a starred one.
 
 Any wrong answer in a completed session removes the star. It does not return on its own when Error Count reaches 0 again, but you can add it back. An answer you undo with Tab or Backspace does not count. Resetting test data also removes the star; edits and imports that preserve test data keep it.
 

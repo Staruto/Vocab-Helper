@@ -61,3 +61,25 @@ export function wrapStyledText(spans: StyledTextSpan[], width: number, measure: 
   lines.push(line);
   return lines;
 }
+
+/** Highlights the word where a sentence uses it as it is, for sentences without `{...}` around it. */
+export function highlightWord(spans: StyledTextSpan[], vocabulary: string): StyledTextSpan[] {
+  // A suffix such as ~便 is written without its mark in a sentence.
+  const word = vocabulary.replace(/^[~～〜]|[~～〜]$/g, "").trim();
+  // A single kana, such as a particle, also appears inside other words.
+  if (!word || /^[ぁ-ヿ]$/.test(word) || spans.some((span) => span.highlight)) return spans;
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = /^[\p{Script=Latin}\d]/u.test(word) ? new RegExp(`(?<![\\p{L}\\d])(${escaped})(?![\\p{L}\\d])`, "giu") : new RegExp(`(${escaped})`, "gu");
+  return spans.flatMap((span) => span.translation ? [span]
+    : span.text.split(pattern).flatMap((text, index) => text ? [{ text, highlight: index % 2 === 1 }] : []));
+}
+
+/** An example sentence for reading: the word stands out, and a translation at the end is taken out of the sentence. */
+export function exampleSentence(value: string, vocabulary: string): { sentence: StyledTextSpan[]; translation: string } {
+  const spans = highlightWord(parseExampleSentence(value) ?? [{ text: value, highlight: false }], vocabulary);
+  const translation = spans.at(-1)?.translation ? spans.pop()!.text.trim() : "";
+  const last = spans.at(-1);
+  // Without a sentence before it, text in parentheses is all there is.
+  if (!last) return { sentence: [{ text: translation, highlight: false }], translation: "" };
+  return { sentence: [...spans.slice(0, -1), { ...last, text: last.text.trimEnd() }], translation };
+}

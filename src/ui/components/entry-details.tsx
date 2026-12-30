@@ -1,104 +1,57 @@
-import React from "react";
 import { Box, Text } from "ink";
-import { EntryRow, TagType, WorkbookRow } from "../../data/db.js";
-import { buildDetailSections, buildReviewFields, DetailField } from "../display/detail-display.js";
-import { similarWordLines } from "../../domain/similar-words.js";
-import { wrapStyledText } from "../../domain/styled-text.js";
-import { detailEditRows, detailRowChanged, detailRowValue, DetailEditRow, DetailEditorState } from "../../state/detail-editor.js";
-import { CaretInputLine } from "./text-input.js";
-import { PageTitle, TitleText } from "./page-title.js";
+import type { EntryPage, EntrySpan } from "../display/entry-rows.js";
+import { centerLine, displayWidth, padLine, truncate, wrapText } from "../text-layout.js";
+import { AUXILIARY_TEXT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, TITLE_COLOR } from "../theme.js";
+import { PageTitle } from "./page-title.js";
 import { ScrollRows } from "./scroll-rows.js";
-import { firstVisibleIndex, moreIndicator } from "../viewport.js";
-import { displayWidth, padLine, wrapText } from "../text-layout.js";
-import { AUXILIARY_TEXT_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, TAG_BADGE_COLOR, YELLOW_TIER_COLOR, tierColor } from "../theme.js";
 
-function detailFieldLines(field: DetailField, width: number, keyWidth: number, valueColor = "white", keyColor = AUXILIARY_TEXT_COLOR): JSX.Element[] {
-  const valueWidth = Math.max(1, width - keyWidth - 1);
-  const styledLines = field.similarWords ? similarWordLines(field.similarWords, valueWidth, displayWidth)
-    : field.spans ? wrapStyledText(field.spans, valueWidth, displayWidth) : null;
-  if (styledLines) {
-    return styledLines.map((spans, index) => {
-      const keyPart = padLine(index === 0 ? `${field.key}:` : "", keyWidth);
-      const content = spans.map((span) => span.text).join("");
-      const remaining = Math.max(0, width - displayWidth(keyPart) - 1 - displayWidth(content));
-      return <Text key={`${field.key}-${index}`}><Text color={keyColor}>{keyPart}</Text>{" "}{spans.map((span, spanIndex) => <Text key={spanIndex} color={span.translation ? AUXILIARY_TEXT_COLOR : span.highlight ? HIGHLIGHT_COLOR : valueColor} italic={span.translation} bold={span.highlight}>{span.text}</Text>)}{" ".repeat(remaining)}</Text>;
-    });
+/** Columns that a word beside the title needs to be recognized. With fewer, the neighbors get a row of their own. */
+const MIN_NEIGHBOR_WIDTH = 8;
+
+type Title = { vocabulary: string; /** Where the word is, when that is not the list the reader came from. */ note?: string; /** The words before and after it, on a page that can move to them. */ neighbors?: readonly [previous: string, next: string] };
+
+function titleRows({ vocabulary, note, neighbors }: Title, width: number): JSX.Element[] {
+  const noteText = note ? `  ${note}` : "";
+  const titleWidth = displayWidth(vocabulary + noteText);
+  const left = Math.floor((width - titleWidth) / 2);
+  if (neighbors && left - 2 >= MIN_NEIGHBOR_WIDTH) {
+    const next = truncate(neighbors[1], left - 2);
+    return [<Text key="title">
+      <Text color={AUXILIARY_TEXT_COLOR}>{padLine(truncate(neighbors[0], left - 2), left)}</Text>
+      <Text color={TITLE_COLOR} bold>{vocabulary}</Text>
+      <Text color={AUXILIARY_TEXT_COLOR}>{noteText}{" ".repeat(width - left - titleWidth - displayWidth(next))}{next}</Text>
+    </Text>];
   }
-  return wrapText(field.value, valueWidth).map((chunk, index) => {
-    const key = index === 0 ? `${field.key}:` : "";
-    const keyPart = padLine(key, keyWidth);
-    const remaining = Math.max(0, width - displayWidth(keyPart) - 1 - displayWidth(chunk));
-    return <Text key={`${field.key}-${index}`}><Text color={keyColor}>{keyPart}</Text>{" "}<Text color={valueColor}>{chunk}</Text>{" ".repeat(remaining)}</Text>;
-  });
+  const half = Math.max(1, Math.floor(width / 2) - 1);
+  const next = neighbors ? truncate(neighbors[1], half) : "";
+  return [
+    ...(neighbors ? [<Text key="neighbors" color={AUXILIARY_TEXT_COLOR}>{padLine(truncate(neighbors[0], half), width - displayWidth(next))}{next}</Text>] : []),
+    ...wrapText(vocabulary, width).map((line, index) => <PageTitle key={index} text={line} width={width} />),
+    ...(note ? [<Text key="note" color={AUXILIARY_TEXT_COLOR}>{centerLine(note, width)}</Text>] : []),
+  ];
 }
 
-export function EntryDetails({ workbook, entry, tagTypes, width, showVocabulary = false, editor, onChange, maxRows }: {
-  workbook: WorkbookRow; entry: EntryRow | null; tagTypes: TagType[]; width: number;
-  showVocabulary?: boolean; editor?: DetailEditorState; onChange?: (value: string) => void;
-  /** Rows available, including the scroll indicator. */
-  maxRows: number;
+function SpanText({ span, selectedLink }: { span: EntrySpan; selectedLink: number | null | undefined }): JSX.Element {
+  const linked = selectedLink !== undefined && span.link !== undefined;
+  const selected = linked && span.link === selectedLink;
+  return <Text color={selected ? SELECTED_TEXT_COLOR : span.color} backgroundColor={selected ? SELECTED_ROW_COLOR : undefined} bold={span.bold} italic={span.italic} underline={linked}>{span.text}</Text>;
+}
+
+/** An entry as it is read: its title, then what `buildEntryPage` made of its fields. */
+export function EntryDetails({ title, page, width, maxRows, selectedLink }: {
+  title: Title; page: EntryPage; width: number; /** Rows available, including the title and the scroll indicator. */ maxRows: number;
+  /** The linked word that Enter opens, or null for none. Leave it out where links cannot be opened; they are then not underlined. */
+  selectedLink?: number | null;
 }): JSX.Element {
-  const displayedEntry = editor ? {
-    ...entry, vocabulary: editor.draft.vocabulary, meanings: editor.draft.meanings, attributes: editor.draft.attributes,
-    tags: tagTypes.flatMap((type) => type.tags).filter((tag) => editor.draft.tagIds.includes(tag.id)),
-  } : entry;
-  if (!displayedEntry) return <Box />;
-  const sections = buildDetailSections(workbook, displayedEntry, tagTypes);
-  const statusFields = buildReviewFields(entry, workbook.longerWaits);
-  const editRows = detailEditRows(workbook, tagTypes);
-  const selectedRow = editor ? editRows[editor.selected] : null;
-  const fields = [...sections.meanings, ...sections.attributes, ...statusFields];
-  const labels = [...fields.map((field) => field.key), ...(showVocabulary ? [workbook.vocabularyLabel] : []), ...(editor ? tagTypes.map((type) => type.name) : [])];
-  const reviewKeyWidth = Math.max(...statusFields.map((field) => displayWidth(`${field.key}:`)));
-  const keyWidth = Math.min(Math.max(12, ...labels.map((label) => displayWidth(`${editor ? "> *" : ""}${label}:`))), Math.max(1, Math.min(width - 2, Math.max(reviewKeyWidth, Math.floor(width * 0.4)))));
-  const lines: Array<{ id: string; element: JSX.Element; selected?: boolean }> = [];
-  function line(id: string, element: JSX.Element, selected = false): void { lines.push({ id, element, selected }); }
-  function blank(id: string): void { line(id, <Text>{padLine("", width)}</Text>); }
-  function heading(id: string, label: string): void { blank(`${id}-space`); line(id, <TitleText>{padLine(label, width)}</TitleText>); }
-  function fieldLines(id: string, field: DetailField, row?: DetailEditRow, valueColor = "white"): void {
-    const changed = Boolean(editor && row && detailRowChanged(editor, row, tagTypes));
-    const selected = Boolean(editor && row && row.id === selectedRow?.id);
-    const keyColor = changed ? YELLOW_TIER_COLOR : AUXILIARY_TEXT_COLOR;
-    const label = `${editor && row ? `${selected ? "> " : "  "}${changed ? "*" : " "}` : ""}${field.key}`;
-    if (selected && row && row.kind !== "tags" && editor && onChange) {
-      line(id, <CaretInputLine prefix={`${padLine(`${label}:`, keyWidth)} `} value={detailRowValue(editor, row)} onChange={onChange} width={width} selectedRow inputKey={`${entry?.id ?? "new"}-${row.id}`} />, true);
-    } else if (selected) {
-      line(id, <Text backgroundColor={SELECTED_ROW_COLOR}><Text bold color={SELECTED_TEXT_COLOR}>{padLine(`${label}:`, keyWidth)}</Text>{" "}<Text color={valueColor}>{padLine(field.value, Math.max(1, width - keyWidth - 1))}</Text></Text>, true);
-    } else {
-      const displayField = editor ? { ...field, spans: undefined } : field;
-      detailFieldLines({ ...displayField, key: label }, width, keyWidth, valueColor, keyColor).forEach((element, index) => line(`${id}-${index}`, element));
-    }
-  }
-  wrapText(entry?.vocabulary ?? "New Vocabulary", Math.max(1, width - 2)).forEach((text, index) => line(`title-${index}`, <PageTitle text={text} width={width} />));
-  blank("title-space");
-  if (showVocabulary) {
-    line("vocabulary-heading", <TitleText>{padLine("Vocabulary", width)}</TitleText>);
-    fieldLines("vocabulary", { key: workbook.vocabularyLabel, value: displayedEntry.vocabulary || "—" }, editRows[0]);
-    blank("vocabulary-space");
-  }
-  if (sections.meanings.length) {
-    line("meanings", <TitleText>{padLine("Meanings", width)}</TitleText>);
-    sections.meanings.forEach((field, index) => fieldLines(`meaning-${index}`, field, editRows.find((row) => row.kind === "meaning" && row.index === index)));
-  }
-  if (sections.attributes.length) {
-    heading("attributes", "Attributes");
-    const attributeRows = editRows.filter((row) => row.kind === "attribute");
-    sections.attributes.forEach((field, index) => fieldLines(`attribute-${index}`, field, attributeRows[index]));
-  }
-  const tagGroups = editor ? tagTypes.map((type) => ({ typeId: type.id, typeName: type.name, tagNames: type.tags.filter((tag) => editor.draft.tagIds.includes(tag.id)).map((tag) => tag.name) })) : sections.tags;
-  if (tagGroups.length) {
-    heading("tags", "Tags");
-    tagGroups.forEach((group) => fieldLines(`tags-${group.typeId}`, { key: group.typeName, value: group.tagNames.map((name) => `[${name}]`).join(" ") || "—" }, editRows.find((row) => row.kind === "tags" && row.typeId === group.typeId), TAG_BADGE_COLOR));
-  }
-  heading("review", "Review");
-  statusFields.forEach((field, index) => fieldLines(`review-${index}`, field, undefined, field.key === "Tier" ? tierColor(entry ?? { tier: "gray", starred: false }) : "white"));
-  blank("end-space");
-  if (!editor) return <Box flexDirection="column"><ScrollRows rows={lines} maxRows={maxRows} width={width} /></Box>;
-  const viewport = Math.max(1, maxRows - 1);
-  const focusedLine = Math.max(0, lines.findIndex((item) => item.selected));
-  const firstLine = firstVisibleIndex(lines.length, focusedLine, viewport);
+  const heading = titleRows(title, width);
+  const rows = [...page.rows, []].map((spans, index) => ({
+    id: String(index),
+    element: <Text wrap="truncate-end">{spans.length ? spans.map((span, spanIndex) => <SpanText key={spanIndex} span={span} selectedLink={selectedLink} />) : " "}</Text>,
+  }));
+  const focusedRow = selectedLink == null ? undefined : page.rows.findIndex((spans) => spans.some(({ link }) => link === selectedLink));
   return <Box flexDirection="column">
-    {lines.slice(firstLine, firstLine + viewport).map((item) => <React.Fragment key={item.id}>{item.element}</React.Fragment>)}
-    <Text color={AUXILIARY_TEXT_COLOR}>{padLine(moreIndicator(firstLine, viewport, lines.length), width)}</Text>
+    {heading}
+    <Text> </Text>
+    <ScrollRows rows={rows} maxRows={Math.max(1, maxRows - heading.length - 1)} width={width} focusedRow={focusedRow} />
   </Box>;
 }

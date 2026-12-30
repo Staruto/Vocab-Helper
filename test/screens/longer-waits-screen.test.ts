@@ -10,7 +10,7 @@ test("turning off longer waits in Settings brings a word back to 15 days", { tim
   }, async ({ key }) => {
     await key(ENTER, /Page 1\/1/);
     await key("/view 1", /\/view 1/);
-    await key(ENTER, /Next deadline:\s+2026-11-02/);
+    await key(ENTER, /(?:next test|due since) Nov 2\b/);
     await key(ESC, /Page 1\/1/);
     await key("/setting", /\/setting/);
     await key(ENTER, /Daily goal/);
@@ -21,7 +21,7 @@ test("turning off longer waits in Settings brings a word back to 15 days", { tim
     await key(ESC, /←→ tabs/);
     await key(ESC, /Page 1\/1/);
     await key("/view 1", /\/view 1/);
-    await key(ENTER, /Next deadline:\s+2026-10-18/);
+    await key(ENTER, /(?:next test|due since) Oct 18/);
     await key(ESC, /Page 1\/1/);
     await key("/test 1", /\/test 1/);
     await key(ENTER, /Question 1\/1/);

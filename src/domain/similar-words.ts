@@ -2,7 +2,12 @@ import { StyledTextSpan, wrapStyledText } from "./styled-text.js";
 
 export type SimilarWord = { word: string; explanation?: string };
 
-// Parse the whole value so malformed or legacy text can be displayed unchanged.
+const SEPARATORS = ",;/、，；／";
+
+/**
+ * Reads `{word} (explanation)` items, separated by a space or by one of the separators. Text that does not fit as a whole gives null,
+ * so malformed or legacy text can be displayed unchanged.
+ */
 export function parseSimilarWords(value: string): SimilarWord[] | null {
   const text = value.trim();
   const items: SimilarWord[] = [];
@@ -34,7 +39,7 @@ export function parseSimilarWords(value: string): SimilarWord[] | null {
     if (cursor === text.length) break;
     const separatorStart = cursor;
     while (/\s/.test(text[cursor] ?? "") && cursor < text.length) cursor++;
-    if (text[cursor] === ",") {
+    if (cursor < text.length && SEPARATORS.includes(text[cursor])) {
       cursor++;
       while (/\s/.test(text[cursor] ?? "") && cursor < text.length) cursor++;
       if (cursor === text.length) return null;

@@ -114,7 +114,7 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
       await key("\r", /Tab view details/);
       await key("\t", /Enter\/Esc back/);
       assert.match(stripVTControlCharacters(output), /^\s*word\s*$/m);
-      assert.match(stripVTControlCharacters(output), retry ? /P vocabulary/ : /P\/1-5 play · S stop · Ctrl\+T star · Ctrl\+R review soon · Enter/);
+      assert.match(stripVTControlCharacters(output), retry ? /P vocabulary/ : /P vocabulary · S stop · Ctrl\+T star · Ctrl\+R review soon · Enter/);
       await key("p", /Choose a voice first\./);
       await key(retry ? "\r" : "\x1b", retry ? /Final initial-round score: 0\/1/ : /Final initial-round score: 1\/1/);
       await key("\r", /Page 1\/1/);

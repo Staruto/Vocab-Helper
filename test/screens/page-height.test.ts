@@ -44,16 +44,16 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       await key(ENTER, /Page 1\//);
       await key("/view 1", /view 1/);
       let text = await key(ENTER, /↑↓ scroll/);
-      assert.match(text, /word1/);
+      assert.match(text, /← +word1 +word2 →/);
       assert.match(text, /Esc back|Ctrl\+E edit/);
-      assert.doesNotMatch(text, /Next deadline/);
+      assert.doesNotMatch(text, /Review/);
       text = await key(DOWN, /more above/);
       for (let index = 0; index < 60 && /more below/.test(text); index++) text = await key(DOWN, /↑↓ scroll/);
-      assert.match(text, /Next deadline/);
-      assert.match(text, /word2 →/);
-      text = await resize(60, /Next deadline/);
+      assert.match(text, /Review +New/);
+      assert.match(text, /word2 →/); // The title stays while the rest scrolls.
+      text = await resize(60, /Review +New/);
       assert.doesNotMatch(text, /↑↓ scroll/);
-      assert.match(text, /Meaning:/);
+      assert.match(text, /Meaning +first/);
       await resize(rows, /↑↓ scroll/);
       await key("\x05", /Esc\/Ctrl\+S exit/);
       await key(ESC, /↑↓ scroll/);

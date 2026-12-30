@@ -1,24 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { WorkbookRow } from "../../data/db.js";
+import { RelatedEntry, WorkbookRow } from "../../data/db.js";
 import { adjacentEntryId, detailNavigationLabel } from "../display/detail-display.js";
 import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
 import { type TtsProvider } from "../../tts/tts.js";
 import { ttsTargetForKey } from "../../tts/tts-target.js";
 import { useTtsPlayback } from "../use-tts-playback.js";
+import { useEntryPage } from "../use-entry-page.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 import { firstVisibleIndex, moreIndicator, usableRows } from "../viewport.js";
 import { backend } from "../services.js";
 import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
-import { padLine, truncate } from "../text-layout.js";
+import { padLine } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, ERROR_COLOR } from "../theme.js";
 import { ChoiceRow } from "../components/choice-row.js";
 import { EntryDetails } from "../components/entry-details.js";
-import { HintBar } from "../components/hint-bar.js";
+import { EntryEditor } from "../components/entry-editor.js";
+import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
 import { playHints } from "../entry-hints.js";
 
-export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCreated, onNavigate, onCancel, onQuit }: { workbook: WorkbookRow; entryId: number | null; editing?: boolean; tts: TtsProvider; onCreated: (entryId: number) => void; onNavigate: (entryId: number) => void; onCancel: () => void; onQuit: () => void }): JSX.Element {
+export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom = null, otherWorkbook = false, tts, onCreated, onNavigate, onOpenLink, onCancel, onQuit }: {
+  workbook: WorkbookRow; entryId: number | null; editing?: boolean;
+  /** The word whose link led here. Esc returns to it. */
+  openedFrom?: string | null;
+  /** Whether links led to another workbook than the one whose list is open. */
+  otherWorkbook?: boolean;
+  tts: TtsProvider; onCreated: (entryId: number) => void; onNavigate: (entryId: number) => void; onOpenLink: (target: RelatedEntry) => void; onCancel: () => void; onQuit: () => void;
+}): JSX.Element {
   const { width, height } = useTerminalSize();
   const [boundaryMessage, setBoundaryMessage] = useState("");
   const { message: audioMessage, stop: stopAudio, play: playAudio } = useTtsPlayback(tts);
@@ -30,6 +39,10 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
     return entry && entry.workbookId === workbook.id ? createDetailEditor(entry, editing) : null;
   });
   const editorRef = useRef(editor);
+  const page = useEntryPage(workbook, editor?.mode === "view" ? editor.original : null, tagTypes, width);
+  const [selectedLink, setSelectedLink] = useState<number | null>(null);
+  const selectedLinkRef = useRef(selectedLink);
+  function selectLink(next: number | null): void { selectedLinkRef.current = next; setSelectedLink(next); }
   function replaceEditor(next: DetailEditorState): void { editorRef.current = next; setEditor(next); if (next.mode === "cancelled") onCancel(); }
   function dispatch(action: import("../../state/detail-editor.js").DetailEditorAction): void {
     if (editorRef.current) replaceEditor(updateDetailEditor(editorRef.current, action, workbook, tagTypes));
@@ -58,7 +71,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
       } else dispatch({ type: choice.action });
       return;
     }
-    if (action) { setBoundaryMessage(""); dispatch(action); return; }
+    if (action) { setBoundaryMessage(""); selectLink(null); dispatch(action); return; }
     if (current.mode !== "view" || entryId === null) return;
     if (!key.ctrl && input.toLowerCase() === "s") { stopAudio(); return; }
     if (!key.ctrl && current.original && workbook.vocabularyLanguageCode && tts.supports(workbook.vocabularyLanguageCode)) {
@@ -68,6 +81,14 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
     if (key.ctrl && input === "t" && current.original) { applyMark(toggleStar(current.original)); return; }
     if (key.ctrl && input === "r" && current.original) { applyMark(toggleReviewSoon(current.original)); return; }
     if (key.escape) { onCancel(); return; }
+    const links = page?.links ?? [];
+    if (key.tab && links.length) {
+      const last = links.length - 1;
+      const selected = selectedLinkRef.current;
+      selectLink(key.shift ? (selected ? selected - 1 : last) : selected === null || selected === last ? 0 : selected + 1);
+      return;
+    }
+    if (key.return && selectedLinkRef.current !== null) { stopAudio(); onOpenLink(links[selectedLinkRef.current]); return; }
     if (key.leftArrow || key.rightArrow) {
       const direction = key.leftArrow ? "previous" : "next";
       const adjacent = adjacentEntryId(entries, entryId, direction);
@@ -102,22 +123,22 @@ export function EntryViewScreen({ workbook, entryId, editing = false, tts, onCre
     </Box>;
   }
   if (editor.mode === "edit") return <Box flexDirection="column">
-    <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary editor={editor} onChange={(value) => dispatch({ type: "change", value })} maxRows={usableRows(height) - 2} />
+    <EntryEditor workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} editor={editor} onChange={(value) => dispatch({ type: "change", value })} maxRows={usableRows(height) - 2} />
     <Text color={ERROR_COLOR}>{padLine(editor.error, width)}</Text>
     <HintBar hints={[["↑↓ choose", "↑↓"], "Enter edit tags", "Esc/Ctrl+S exit"]} width={width} />
   </Box>;
-  if (!entry) return <Box />;
+  if (!entry || !page) return <Box />;
   const currentIndex = entries.findIndex((item) => item.id === entry.id);
-  const previousEntry = currentIndex > 0 ? entries[currentIndex - 1] : null;
-  const nextEntry = currentIndex >= 0 && currentIndex + 1 < entries.length ? entries[currentIndex + 1] : null;
-  const navigationHalfWidth = Math.max(1, Math.floor(width / 2) - 2);
-  const previousLabel = previousEntry ? `← ${truncate(previousEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))}` : detailNavigationLabel(null, "previous");
-  const nextLabel = nextEntry ? `${truncate(nextEntry.vocabulary, Math.max(1, navigationHalfWidth - 2))} →` : detailNavigationLabel(null, "next");
+  const neighbors = [
+    detailNavigationLabel(entries[currentIndex - 1] ?? null, "previous"),
+    detailNavigationLabel(currentIndex >= 0 ? entries[currentIndex + 1] ?? null : null, "next"),
+  ] as const;
+  const linkHints: KeyHint[] = !page.links.length ? [] : selectedLink === null ? [["Tab linked words", "Tab links"]]
+    : [...(page.links.length > 1 ? ["Tab next link"] : []), [`Enter open ${page.links[selectedLink].vocabulary}`, "Enter open"]];
   return <Box flexDirection="column">
-    <EntryDetails workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} showVocabulary maxRows={usableRows(height) - 2 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
+    <EntryDetails title={{ vocabulary: entry.vocabulary, neighbors, note: otherWorkbook ? workbook.name : undefined }} page={page} width={width} selectedLink={selectedLink} maxRows={usableRows(height) - 1 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}
     {audioMessage ? <Text color={ERROR_COLOR}>{padLine(audioMessage, width)}</Text> : null}
-    <HintBar hints={[...playHints(workbook, tts), ...entryMarkHints(entry), "Ctrl+E edit", "Esc back"]} width={width} />
-    <Box width={width} justifyContent="space-between"><Text>{previousLabel}</Text><Text>{nextLabel}</Text></Box>
+    <HintBar hints={[["←→ words", "←→"], ...linkHints, ...playHints(workbook, entry, tts), ...entryMarkHints(entry), "Ctrl+E edit", openedFrom ? [`Esc back to ${openedFrom}`, "Esc back"] : "Esc back"]} width={width} />
   </Box>;
 }

@@ -79,3 +79,44 @@ export function wrapText(text: string, width: number): string[] {
   }
   return [...lines, line];
 }
+
+/** Punctuation that must not begin a line. */
+const LINE_END_PUNCTUATION = /^[、。，．！？」』）〉》】：；…,.!?;:)\]]/;
+
+/** Breaks styled text into lines between words, or between any two Japanese or Chinese characters. */
+export function wrapSpans<T extends { text: string }>(spans: readonly T[], width: number): T[][] {
+  type Piece = { grapheme: string; span: T };
+  const units: Piece[][] = [];
+  let previous: "space" | "word" | "wide" | "" = "";
+  for (const span of spans) {
+    for (const grapheme of splitGraphemes(span.text)) {
+      const kind = /^\s/.test(grapheme) ? "space" : graphemeWidth(grapheme) > 1 ? "wide" : "word";
+      const joined = previous === "" || previous === "space" ? kind === previous : LINE_END_PUNCTUATION.test(grapheme) || (kind === "word" && previous === "word");
+      if (joined) units[units.length - 1].push({ grapheme, span });
+      else units.push([{ grapheme, span }]);
+      previous = kind;
+    }
+  }
+  const lines: Piece[][] = [[]];
+  let used = 0;
+  function place(pieces: Piece[]): void {
+    const size = pieces.reduce((sum, { grapheme }) => sum + graphemeWidth(grapheme), 0);
+    if (used && used + size > width) {
+      lines.push([]);
+      used = 0;
+      if (/^\s/.test(pieces[0].grapheme)) return;
+    }
+    if (size > width && pieces.length > 1) { for (const piece of pieces) place([piece]); return; }
+    lines[lines.length - 1].push(...pieces);
+    used += size;
+  }
+  units.forEach(place);
+  return lines.map((pieces) => {
+    const line: Array<{ source: T; text: string }> = [];
+    for (const { grapheme, span } of pieces) {
+      if (line.at(-1)?.source === span) line[line.length - 1].text += grapheme;
+      else line.push({ source: span, text: grapheme });
+    }
+    return line.map(({ source, text }) => ({ ...source, text }));
+  });
+}

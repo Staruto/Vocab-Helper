@@ -1,4 +1,4 @@
-import { PracticeSessionResult, CreateWorkbookInput, defaultDbPath, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, MeaningAttribute, MeaningPromotionImpact, MetadataAttribute, TagType, TagUpdateImpact, WorkbookSettingsChanges, WorkbookAttributesDraft, WorkbookConfigurationInput, WorkbookRow, WorkbookSummary, WorkbookTagsDraft, WorkbookUpdateImpact, VocabularyRepository } from "./db.js";
+import { PracticeSessionResult, CreateWorkbookInput, defaultDbPath, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, MeaningAttribute, MeaningPromotionImpact, MetadataAttribute, RelatedEntry, TagType, TagUpdateImpact, WorkbookSettingsChanges, WorkbookAttributesDraft, WorkbookConfigurationInput, WorkbookRow, WorkbookSummary, WorkbookTagsDraft, WorkbookUpdateImpact, VocabularyRepository } from "./db.js";
 
 import type { ListOrder } from "../domain/list-order.js";
 
@@ -11,6 +11,10 @@ export class VocabularyBackend {
 
   listEntries(workbookId?: number): EntryRow[] {
     return this.repository.listEntries(workbookId);
+  }
+
+  listRelatedEntries(entryId: number, words: string[]): RelatedEntry[] {
+    return this.repository.listRelatedEntries(entryId, words);
   }
 
   setWorkbookListOrder(workbookId: number, order: ListOrder): WorkbookRow {

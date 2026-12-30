@@ -23,6 +23,12 @@ export function entryAttributes(fields: MetadataAttribute[]): MetadataAttribute[
   return fields.filter((field) => field.role === "optional" && isActiveAttribute(field));
 }
 
+/** The value of an active preset field, whatever it was renamed to. */
+export function presetValue(fields: MetadataAttribute[], entry: Pick<EntryRow, "attributes">, presetKey: string): string {
+  const field = entryAttributes(fields).find((item) => item.presetKey === presetKey);
+  return field ? entry.attributes[field.key]?.trim() ?? "" : "";
+}
+
 export function isPresetActivationInput(input: string, key: { ctrl: boolean; meta?: boolean }): boolean {
   return !key.ctrl && !key.meta && input.toLowerCase() === "t";
 }

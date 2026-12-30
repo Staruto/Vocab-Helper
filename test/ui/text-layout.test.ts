@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { centerLine, displayWidth, padLine, rightLine, sliceToWidth, truncate, wrapText } from "../../src/ui/text-layout.js";
+import { centerLine, displayWidth, padLine, rightLine, sliceToWidth, truncate, wrapSpans, wrapText } from "../../src/ui/text-layout.js";
 
 const COMBINED_GA = "\u304b\u3099"; // か and a separate voicing mark, as macOS file names have it.
 const FAMILY = "👨‍👩‍👧";
@@ -44,4 +44,17 @@ test("wrapping keeps characters whole and every line within the width", () => {
   assert.deepEqual(wrapText(`か${COMBINED_GA}`, 2), ["か", COMBINED_GA]);
   assert.deepEqual(wrapText("", 5), [""]);
   assert.deepEqual(wrapText("日", 1), ["日"]);
+});
+
+test("styled text breaks between words, and Japanese anywhere except before closing punctuation", () => {
+  const lines = (width: number, ...texts: string[]) => wrapSpans(texts.map((text) => ({ text })), width).map((line) => line.map(({ text }) => text).join("|"));
+  assert.deepEqual(lines(9, "one two three"), ["one two ", "three"]);
+  assert.deepEqual(lines(8, "She is ", "near", "ly", "."), ["She is ", "near|ly|."]); // A word in two styles stays whole.
+  assert.deepEqual(lines(6, "日本語です。"), ["日本語", "です。"]);
+  assert.deepEqual(lines(4, "日本。"), ["日", "本。"]);
+  assert.deepEqual(lines(4, "abcdefghij"), ["abcd", "efgh", "ij"]);
+  assert.deepEqual(lines(1, "日"), ["日"]);
+  assert.deepEqual(lines(5, ""), [""]);
+  const span = { text: "ab cd", color: "red" };
+  assert.deepEqual(wrapSpans([span], 3), [[{ text: "ab ", color: "red" }], [{ text: "cd", color: "red" }]]);
 });

@@ -99,8 +99,8 @@ test("row selection opens details and restores the search, the command draft, an
     assert.doesNotMatch(stripVTControlCharacters(rendered), /unrelated/);
     assertSelection(await key(up), 24);
     rendered = await key("\r", /Ctrl\+E edit/);
-    assert.match(stripVTControlCharacters(rendered), /Word:\s+match24\s/);
-    await key(right, /Word:\s+match25\s/);
+    assert.match(stripVTControlCharacters(rendered), /← match23 +match24 +match25 →/);
+    await key(right, /← match24 +match25 +unrelated →/);
     await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("\x1b", /Ctrl\+E edit/);
     rendered = await key("\x1b", /Page 2\/2/);
@@ -161,7 +161,7 @@ test("/edit, /view, and /delete act on the selected word, or ask for one", { tim
     await key(UP, /Enter details/);
     await key(UP, /Enter details/);
     await key("/view", /> \/view/);
-    await key(ENTER, /Vocabulary:\s+beta/);
+    await key(ENTER, /← alpha +beta +gamma →/);
     await key(ESC, /Enter details/);
     await key("/edit", /> \/edit/);
     await key(ENTER, /Enter edit tags/);
@@ -176,6 +176,6 @@ test("/edit, /view, and /delete act on the selected word, or ask for one", { tim
     await key(ENTER, /Y delete/);
     assert.doesNotMatch(await key("y", /beta deleted\./), /│ beta/);
     await key("/view", /> \/view/);
-    await key(ENTER, /Vocabulary:\s+gamma/); // The word after the deleted one is selected.
+    await key(ENTER, /← alpha +gamma +→/); // The word after the deleted one is selected.
   });
 });

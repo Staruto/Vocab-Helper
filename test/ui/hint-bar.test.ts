@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { WorkbookRow } from "../../src/data/db.js";
+import type { EntryRow, WorkbookRow } from "../../src/data/db.js";
 import { hintLines } from "../../src/ui/components/hint-bar.js";
 import { markHints, playHints } from "../../src/ui/entry-hints.js";
 
@@ -22,10 +22,15 @@ test("mark hints leave out marks that cannot change", () => {
   assert.deepEqual(markHints({ starred: true, reviewSoon: null }), ["Ctrl+T unstar"]);
 });
 
-test("play hints need a voice for the workbook's language", () => {
-  const workbook = { vocabularyLanguageCode: "JP" } as WorkbookRow;
+test("play hints need a voice for the workbook's language, and name the examples that exist", () => {
+  const metadataAttributes = [1, 2, 3, 4, 5].map((number) => ({ key: `ex_${number}`, presetKey: `example_sentence_${number}`, role: "optional" }));
+  const workbook = { vocabularyLanguageCode: "JP", metadataAttributes } as WorkbookRow;
   const voice = { supports: (code: string) => code === "JP" };
-  assert.deepEqual(playHints(workbook, voice), [["P vocabulary · 1-5 examples · S stop", "P/1-5 play · S stop"]]);
-  assert.deepEqual(playHints({ ...workbook, vocabularyLanguageCode: null }, voice), []);
-  assert.deepEqual(playHints(workbook, { supports: () => false }), []);
+  const entry = (...filled: number[]) => ({ vocabulary: "猫", attributes: Object.fromEntries(filled.map((number) => [`ex_${number}`, "猫がいる。"])) }) as unknown as EntryRow;
+  assert.deepEqual(playHints(workbook, entry(1, 2, 3, 4, 5), voice), [["P vocabulary · 1-5 examples · S stop", "P/1-5 play · S stop"]]);
+  assert.deepEqual(playHints(workbook, entry(1), voice), [["P vocabulary · 1 example · S stop", "P/1 play · S stop"]]);
+  assert.deepEqual(playHints(workbook, entry(1, 3), voice), [["P vocabulary · 1,3 examples · S stop", "P/1,3 play · S stop"]]);
+  assert.deepEqual(playHints(workbook, entry(), voice), [["P vocabulary · S stop", "P play · S stop"]]);
+  assert.deepEqual(playHints({ ...workbook, vocabularyLanguageCode: null }, entry(1), voice), []);
+  assert.deepEqual(playHints(workbook, entry(1), { supports: () => false }), []);
 });

@@ -15,19 +15,19 @@ test("Ctrl+R marks a tested word in entry details and removes the mark", { timeo
   }, async ({ key }) => {
     await key(ENTER, /Page 1\/1/);
     await key("/view 1", /\/view 1/);
-    assert.match(await key(ENTER, /Tier:\s+Green/), /Ctrl\+T star · Ctrl\+R review soon · Ctrl\+E edit · Esc back/);
+    assert.match(await key(ENTER, /Review +Green · /), /Ctrl\+T star · Ctrl\+R review soon · Ctrl\+E edit · Esc back/);
     const before = localCalendarDay();
-    const marked = await key(CTRL_R, /Tier:\s+Green △/);
+    const marked = await key(CTRL_R, /Review +Green △ · /);
     const nextTest = /Marked to review soon\. Next test: (\S+), before other words\./.exec(marked)?.[1];
     assert.ok([before, localCalendarDay()].some((day) => addCalendarDays(day, 2) === nextTest));
     assert.match(marked, /Ctrl\+R unmark/);
-    assert.doesNotMatch(await key(RIGHT, /Tier:\s+Gray/), /Ctrl\+R/);
+    assert.doesNotMatch(await key(RIGHT, /Review +New · not tested yet/), /Ctrl\+R/);
     await key(CTRL_R, /Only tested words can be marked/);
     assert.match(await key(ESC, /Page 1\/1/), /#1 +│ tested-word △/);
     await key("/view 1", /\/view 1/);
-    await key(ENTER, /Tier:\s+Green △/);
-    assert.match(await key(CTRL_R, /Mark removed\./), /Next deadline:\s+2026-10-16/);
-    assert.doesNotMatch(await key(CTRL_T, /Tier:\s+Green ★/), /Ctrl\+R/);
+    await key(ENTER, /Review +Green △ · /);
+    assert.match(await key(CTRL_R, /Mark removed\./), /Green · (?:next test|due since) Oct 16/);
+    assert.doesNotMatch(await key(CTRL_T, /Review +Green ★ · /), /Ctrl\+R/);
     await key(CTRL_R, /Remove the star before marking/);
   });
 });
@@ -80,6 +80,6 @@ test("the Appearance setting hides review marks in the list but not stars or ent
     assert.doesNotMatch(list, /△/);
     assert.match(list, /#2 +│ starred ★/);
     await key("/view 1", /\/view 1/);
-    await key(ENTER, /Tier:\s+Green △/);
+    await key(ENTER, /Review +Green △ · /);
   });
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseExampleSentence, wrapStyledText } from "../../src/domain/styled-text.js";
+import { exampleSentence, highlightWord, parseExampleSentence, wrapStyledText } from "../../src/domain/styled-text.js";
 import { VocabularyRepository } from "../../src/data/db.js";
 import { buildDetailSections } from "../../src/ui/display/detail-display.js";
 import { parseLabeledTextImport } from "../../src/domain/import.js";
@@ -77,7 +77,7 @@ test("all five sentence presets use their identity, including renamed and collis
     const attributes = Object.fromEntries(fields.map((field) => [field.key, value]));
     const entry = repository.addEntry(workbook.id, "sentence", "a phrase");
     const sections = buildDetailSections({ ...workbook, metadataAttributes: fields }, { ...entry, attributes }, []);
-    assert.deepEqual(sections.attributes, fields.map((field) => ({ key: field.label, value, spans: parseExampleSentence(value) })));
+    assert.deepEqual(sections.attributes, fields.map((field) => ({ key: field.label, value })));
     assert.deepEqual(buildDetailSections({ ...workbook, metadataAttributes: fields.map((field) => ({ ...field, active: false })) }, { ...entry, attributes }, []).attributes, []);
     const custom = { ...presets[0], presetKey: null, key: "custom" };
     assert.deepEqual(buildDetailSections({ ...workbook, metadataAttributes: [custom] }, { ...entry, attributes: { custom: value } }, []).attributes, [{ key: "Example Sentence 1", value }]);
@@ -121,7 +121,7 @@ test("add, edit, and import keep sentence braces in storage and produce the same
     assert.ok(edited);
     for (let index = 1; index <= 5; index++) assert.equal(edited.attributes[`example_sentence_${index}`], changed);
     const expected = buildDetailSections(workbook, edited, []).attributes;
-    assert.ok(expected.every((field) => field.spans?.some((span) => span.highlight)));
+    assert.ok(expected.every((field) => field.value === changed));
     const labels = workbook.metadataAttributes.filter((field) => field.role === "optional" && field.active).map((field) => `${field.label}: ${changed}`).join("\n");
     const preview = parseLabeledTextImport(`Word: near\nPrimary Meaning: not far\n${labels}`, workbook, []);
     assert.equal(repository.importEntries(workbook.id, preview.entries).unchanged, 1);
@@ -131,4 +131,27 @@ test("add, edit, and import keep sentence braces in storage and produce the same
     assert.equal(result.added, 1);
     assert.deepEqual(buildDetailSections(workbook, result.entries[0], []).attributes, expected);
   } finally { repository.close(); }
+});
+
+test("a sentence without braces highlights the word where it appears as it is", () => {
+  const words = (sentence: string, vocabulary: string) => highlightWord([{ text: sentence, highlight: false }], vocabulary).filter((span) => span.highlight).map((span) => span.text);
+  assert.deepEqual(words("猫と猫がいる。", "猫"), ["猫", "猫"]);
+  assert.deepEqual(words("航空便で送る。", "~便"), ["便"]);
+  assert.deepEqual(words("Art is a start. Smart art.", "art"), ["Art", "art"]);
+  assert.deepEqual(words("Is it (a+b)?", "a+b"), ["a+b"]);
+  assert.deepEqual(words("本を読んだ。", "読む"), []); // Another form is left alone.
+  assert.deepEqual(words("これは何ですか。", "か"), []); // A single kana is too often part of another word.
+  const marked = parseExampleSentence("猫は{犬}と猫。")!;
+  assert.deepEqual(highlightWord(marked, "猫"), marked); // The writer's own braces win.
+});
+
+test("a translation at the end leaves the sentence, and other parentheses stay", () => {
+  assert.deepEqual(exampleSentence("窓を{閉め}た。 (I closed the window.)", "閉める"), {
+    sentence: [{ text: "窓を", highlight: false }, { text: "閉め", highlight: true }, { text: "た。", highlight: false }], translation: "I closed the window.",
+  });
+  assert.deepEqual(exampleSentence("猫(ねこ)がいる。", "犬"), {
+    sentence: [{ text: "猫", highlight: false }, { text: "ねこ", highlight: false, translation: true }, { text: "がいる。", highlight: false }], translation: "",
+  });
+  assert.deepEqual(exampleSentence("猫がいる。", "犬"), { sentence: [{ text: "猫がいる。", highlight: false }], translation: "" });
+  assert.deepEqual(exampleSentence("(only this)", "犬"), { sentence: [{ text: "only this", highlight: false }], translation: "" });
 });

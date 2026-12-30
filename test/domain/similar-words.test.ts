@@ -103,3 +103,11 @@ test("add, edit, and labeled imports preserve the source and share formatted det
     assert.deepEqual(buildDetailSections(workbook, imported.entries[0], []).attributes, expected);
   } finally { repository.close(); }
 });
+
+test("items can be separated by any usual separator", () => {
+  const items = [{ word: "delay", explanation: "often a problem; late" }, { word: "defer" }, { word: "put off" }];
+  for (const separator of [" ", ", ", "; ", " / ", "/", "、", "；", "，", "／"]) {
+    assert.deepEqual(parseSimilarWords(["{delay}(often a problem; late)", "{defer}", "{put off}"].join(separator)), items, separator);
+  }
+  for (const text of ["{near};", "{near};; {close}", "; {near}"]) assert.equal(parseSimilarWords(text), null, text);
+});

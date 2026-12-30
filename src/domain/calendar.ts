@@ -25,6 +25,11 @@ export function addCalendarDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Days from one calendar day to another, negative when the second one is earlier. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86_400_000);
+}
+
 export const CORRECT_REVIEW_DAYS = 15;
 export const LONGER_REVIEW_DAYS = 30;
 export const STARRED_REVIEW_DAYS = 60;

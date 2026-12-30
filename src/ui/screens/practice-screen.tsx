@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { WorkbookRow } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
@@ -17,6 +17,7 @@ import { useTtsPlayback } from "../use-tts-playback.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 import { usableRows } from "../viewport.js";
 import { EntryDetails } from "../components/entry-details.js";
+import { useEntryPage } from "../use-entry-page.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
 import { markHints, playHints } from "../entry-hints.js";
@@ -42,7 +43,7 @@ function buildKeyHints(practice: PracticeState, workbook: WorkbookRow, tts: TtsP
     case "saving": return [];
     case "saveFailed": return ["Enter retry saving", "Esc discard results"];
     case "empty": case "done": return ["Enter/Esc back"];
-    case "detail": return [...playHints(workbook, tts), ...marks, "Enter/Esc back"];
+    case "detail": return [...(practice.currentEntry ? playHints(workbook, practice.currentEntry, tts) : []), ...marks, "Enter/Esc back"];
   }
   if (practice.feedback === "Incorrect!") return ["Tab/Backspace retry", "Enter view details", "Esc cancel"];
   if (practice.feedback === "Correct!") return [...marks, ["Tab view details", "Tab details"], "Enter continue", "Esc cancel"];
@@ -74,6 +75,13 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone 
     void nextController.dispatch({ type: "practiceCandidatesRequested", workbookId: workbook.id, count });
     return () => { nextController.dispose(); };
   }, [workbook.id, count]);
+
+  const starred = practiceStar(practice);
+  const streak = practiceStreak(practice);
+  // The review shows the streak and star of this session, so its advice matches the message below it. The old deadline no longer counts.
+  const shownEntry = useMemo(() => practice.phase === "detail" && current
+    ? { ...current, nextTestDeadline: null, correctStreak: streak, starred: starred !== null && current.tier === "green" ? starred : current.starred } : null, [practice.phase, current, streak, starred]);
+  const page = useEntryPage(workbook, shownEntry, tagTypes, width);
 
   function dispatch(intent: import("../../state/orchestration.js").Intent): void {
     void controller.current?.dispatch(intent);
@@ -122,17 +130,13 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit, onDone 
   if (practice.phase === "saveFailed") return <Box flexDirection="column"><Text color={ERROR_COLOR}>{practice.error}</Text>{hintBar}</Box>;
   if (practice.phase === "empty") return <Box flexDirection="column"><Text>{practice.error ?? `No entries available in ${workbook.name}.`}</Text>{hintBar}</Box>;
   if (practice.phase === "done") return <Box flexDirection="column"><PageTitle text={`Practice - ${workbook.name}`} width={width} /><Text>{padLine("", width)}</Text><Text color={SUCCESS_COLOR}>{padLine(`Final initial-round score: ${practice.score}/${practice.candidates.length}`, width)}</Text><Text>{padLine("", width)}</Text>{hintBar}</Box>;
-  const starred = practiceStar(practice);
   const starMessage = starred ? `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.` : starred === false && current?.starred ? "Star removed." : "";
   const reviewSoon = practiceReviewSoon(practice);
   const markMessage = reviewSoon ? `△ Marked. Next test in ${REVIEW_SOON_DAYS} days, before other words.` : starMessage;
-  const streak = practiceStreak(practice);
   const advice = starred === false ? starAdvice(streak) : null;
   const statusMessage = markMessage || streakMessage(streak, advice, workbook.longerWaits);
-  // The review shows the streak and star of this session, so its advice matches the message below it.
-  const shownEntry = current && { ...current, correctStreak: streak, starred: starred !== null && current.tier === "green" ? starred : current.starred };
-  if (practice.phase === "detail" && shownEntry) return <Box flexDirection="column">
-    <EntryDetails workbook={workbook} entry={shownEntry} tagTypes={tagTypes} width={width} maxRows={usableRows(height) - 1 - (statusMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
+  if (shownEntry && page) return <Box flexDirection="column">
+    <EntryDetails title={{ vocabulary: shownEntry.vocabulary }} page={page} width={width} maxRows={usableRows(height) - 1 - (statusMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {statusMessage ? <Text color={SUCCESS_COLOR}>{padLine(statusMessage, width)}</Text> : null}
     {audioMessage ? <Text color={ERROR_COLOR}>{padLine(audioMessage, width)}</Text> : null}
     {hintBar}

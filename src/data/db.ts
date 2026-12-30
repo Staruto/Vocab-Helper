@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { addCalendarDays, correctReviewDays, localCalendarDay, REVIEW_SOON_DAYS, reviewDeadline } from "../domain/calendar.js";
 import { runSchemaMigrations } from "./schema.js";
-import { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
+import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/language-presets.js";
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
 import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
@@ -69,6 +69,8 @@ export type EntryRow = {
   createdAt: string; updatedAt: string; testCount: number; errorCount: number;
   tier: "gray" | "green" | "yellow" | "red"; /** Sessions in a row whose first answer was correct. */ correctStreak: number; starred: boolean; reviewSoon: boolean; lastTested: string | null; nextTestDeadline: string | null;
 };
+/** An entry that another one can point to, with what its own page would say. Fields that are empty or turned off are empty texts. */
+export type RelatedEntry = { id: number; workbookId: number; vocabulary: string; meaning: string; kana: string; collocations: string; verbPair: string };
 /** Without `starred`, the entry keeps its star; a mistake always removes it. Without `reviewSoon`, the review-soon mark is cleared. */
 export type PracticeSessionResult = { entryId: number; answers: boolean[]; starred?: boolean; reviewSoon?: boolean };
 export type DailyPracticeRow = { day: string; practiceCount: number; goalSnapshot: number | null };
@@ -249,6 +251,27 @@ export class VocabularyRepository {
     const ids = this.db.prepare(`SELECT e.id FROM entries e JOIN entry_stats s ON s.entry_id = e.id
       WHERE e.workbook_id = ? ORDER BY ${orderBy[workbook.listOrder]}`).all(resolved) as Array<{ id: number }>;
     return ids.map((row) => this.getEntry(Number(row.id))!);
+  }
+  /**
+   * Entries that `words` name, and entries whose Verb Pair may name this entry, in all workbooks of the same language.
+   * Entries of its own workbook come first.
+   */
+  listRelatedEntries(entryId: number, words: string[]): RelatedEntry[] {
+    const { workbookId, vocabulary } = this.requireEntry(entryId);
+    const { vocabularyLanguageCode } = this.requireWorkbook(workbookId);
+    const spellings = [...new Set(words.flatMap((word) => [word, word.normalize("NFC"), word.normalize("NFD")]))];
+    const value = (presetKey: string) => `COALESCE((SELECT v.value FROM entry_field_values v JOIN workbook_fields f ON f.id = v.field_id
+      WHERE v.entry_id = e.id AND f.preset_key = '${presetKey}' AND f.is_active = 1), '')`;
+    const rows = this.db.prepare(`SELECT e.id, e.workbook_id, e.vocabulary, ${value("kana")} AS kana, ${value("common_collocations")} AS collocations, ${value(VERB_PAIR_PRESET.key)} AS verb_pair,
+        COALESCE((SELECT v.value FROM entry_field_values v JOIN workbook_fields f ON f.id = v.field_id WHERE v.entry_id = e.id AND f.role = 'meaning' AND f.position = 1), '') AS meaning
+      FROM entries e JOIN workbooks w ON w.id = e.workbook_id
+      WHERE (w.id = ? OR w.vocabulary_language_code = ?) AND e.id <> ?
+        AND (e.vocabulary IN (${spellings.map(() => "?").join(",")}) OR instr(${value(VERB_PAIR_PRESET.key)}, ?) > 0)
+      ORDER BY e.workbook_id <> ?, e.workbook_id, e.id`).all(workbookId, vocabularyLanguageCode, entryId, ...spellings, vocabulary, workbookId) as Record<string, unknown>[];
+    return rows.map((row) => ({
+      id: Number(row.id), workbookId: Number(row.workbook_id), vocabulary: String(row.vocabulary), meaning: String(row.meaning),
+      kana: String(row.kana), collocations: String(row.collocations), verbPair: String(row.verb_pair),
+    }));
   }
   setWorkbookListOrder(workbookId: number, order: ListOrder): WorkbookRow {
     this.requireWorkbook(workbookId);

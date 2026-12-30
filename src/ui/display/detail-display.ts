@@ -4,22 +4,26 @@ import { calendarDay } from "../../domain/calendar.js";
 import { visibleAssignedTagGroups, VisibleTagGroup } from "../../domain/tag-display.js";
 import { starAdvice } from "../../domain/streak.js";
 import { parseSimilarWords, SimilarWord } from "../../domain/similar-words.js";
-import { parseExampleSentence, StyledTextSpan } from "../../domain/styled-text.js";
 import { VERB_PAIR_PRESET } from "../../domain/language-presets.js";
 
-const STAR_ADVICE = { consider: " · consider a star", recommend: " · you know this well, star it" };
+/** What a streak of correct answers says about starring the word, or an empty text. */
+export function starAdviceText({ correctStreak, starred }: Pick<EntryRow, "correctStreak" | "starred">, longerWaits: boolean): string {
+  const advice = starred ? null : starAdvice(correctStreak);
+  if (!advice) return "";
+  if (advice === "consider") return "consider a star";
+  // With longer waits, a well-known word already waits as long as a starred one.
+  return longerWaits ? "you know this well" : "you know this well, star it";
+}
 
-export type DetailField = { key: string; value: string; similarWords?: SimilarWord[]; spans?: StyledTextSpan[] };
+export type DetailField = { key: string; value: string; similarWords?: SimilarWord[] };
 
 export function buildReviewFields(savedEntry: Pick<EntryRow, "testCount" | "errorCount" | "tier" | "correctStreak" | "starred" | "reviewSoon" | "lastTested" | "nextTestDeadline"> | null, longerWaits = false): DetailField[] {
   const entry = savedEntry ?? { testCount: 0, errorCount: 0, tier: "gray", correctStreak: 0, starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null };
-  const advice = entry.starred ? null : starAdvice(entry.correctStreak);
-  // With longer waits, a well-known word already waits as long as a starred one.
-  const adviceText = !advice ? "" : advice === "recommend" && longerWaits ? " · you know this well" : STAR_ADVICE[advice];
+  const advice = starAdviceText(entry, longerWaits);
   return [
     { key: "Tests", value: String(entry.testCount) },
     { key: "Errors", value: String(entry.errorCount) },
-    { key: "In a row", value: `${entry.correctStreak} correct${adviceText}` },
+    { key: "In a row", value: `${entry.correctStreak} correct${advice && ` · ${advice}`}` },
     { key: "Tier", value: `${entry.tier[0].toUpperCase()}${entry.tier.slice(1)}${entry.starred ? " ★" : entry.reviewSoon ? " △" : ""}` },
     { key: "Last tested", value: entry.lastTested ? calendarDay(entry.lastTested) : "Never" },
     { key: "Next deadline", value: entry.nextTestDeadline ? calendarDay(entry.nextTestDeadline) : "—" },
@@ -43,8 +47,7 @@ export function buildDetailSections(workbook: WorkbookRow, entry: Pick<EntryRow,
       const similarWords = attribute.presetKey === "similar_words" || attribute.presetKey === VERB_PAIR_PRESET.key
         ? parseSimilarWords(value)
         : null;
-      const spans = /^example_sentence_[1-5]$/.test(attribute.presetKey ?? "") ? parseExampleSentence(value) : null;
-      return { key: attribute.label, value, ...(similarWords ? { similarWords } : {}), ...(spans ? { spans } : {}) };
+      return { key: attribute.label, value, ...(similarWords ? { similarWords } : {}) };
     });
   return { meanings, attributes, tags: visibleAssignedTagGroups(entry, tagTypes) };
 }
