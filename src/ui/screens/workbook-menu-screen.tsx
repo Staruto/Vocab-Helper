@@ -1,9 +1,10 @@
 import React from "react";
 import { Box, Text, useInput } from "ink";
 import type { WorkbookSummary } from "../../data/db.js";
+import { WorkbookPreview } from "../components/workbook-preview.js";
 import { ProgressText } from "../components/progress-text.js";
 import { hintLines } from "../components/setting-rows.js";
-import { buildWorkbookProgress, reviewSummary, workbookDetail, workbookMenuLayout } from "../display/workbook-display.js";
+import { buildWorkbookProgress, reviewSummary, workbookDetail, workbookMenuLayout, workbookPreviewLayout } from "../display/workbook-display.js";
 import { centerLine, displayWidth, padLine, truncate } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_ROW_AUXILIARY_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR } from "../theme.js";
 import { TITLE } from "../title.js";
@@ -12,9 +13,13 @@ import { firstVisibleIndex, moreIndicator } from "../viewport.js";
 
 const MENU_WIDTH = 84;
 const MIN_NAME_WIDTH = 16;
-const WORKBOOK_HINTS = ["↑↓ choose", "Enter open", "Ctrl+E edit", "Del delete", "Esc exit"];
+const WORKBOOK_HINTS = ["↑↓ choose", "Enter open", "Space preview", "Ctrl+E edit", "Del delete", "Esc exit"];
 const CREATE_HINTS = ["↑↓ choose", "Enter create", "Esc exit"];
+const PREVIEW_HINTS = ["↑↓ choose", "Enter open", "Space close preview", "Ctrl+E edit", "Del delete"];
+const PREVIEW_CREATE_HINTS = ["↑↓ choose", "Enter create", "Space close preview"];
 const FIRST_START_HINTS = ["Enter create", "Esc exit"];
+
+const CREATE_DETAIL = "Four short questions: name, language, meanings, extra fields";
 
 const marker = (selected: boolean): string => selected ? " > " : "   ";
 
@@ -37,6 +42,14 @@ function WorkbookItem({ workbook, selected, showDetail, width }: { workbook: Wor
   </>;
 }
 
+/** One row of the list beside the preview: the name and its review count. */
+function PreviewListItem({ workbook, selected, width }: { workbook: WorkbookSummary; selected: boolean; width: number }): JSX.Element {
+  const due = workbook.dueCount ? String(workbook.dueCount) : "-";
+  return <Text color={selected ? SELECTED_TEXT_COLOR : "white"} bold={selected} backgroundColor={selected ? SELECTED_ROW_COLOR : undefined}>
+    {marker(selected)}{padLine(truncate(workbook.name, width - 5 - due.length), width - 4 - due.length)}{due}{" "}
+  </Text>;
+}
+
 function CreateRow({ selected, width }: { selected: boolean; width: number }): JSX.Element {
   return <Text color={selected ? SELECTED_TEXT_COLOR : ACCENT_COLOR} bold={selected} backgroundColor={selected ? SELECTED_ROW_COLOR : undefined}>{padLine(`${marker(selected)}+ New workbook`, width)}</Text>;
 }
@@ -45,6 +58,8 @@ export function WorkbookMenuScreen({
   workbooks,
   selectedIndex,
   onSelectedIndexChange,
+  previewOpen,
+  onPreviewOpenChange,
   onOpenWorkbook,
   onCreateWorkbook,
   onEditWorkbook,
@@ -54,6 +69,8 @@ export function WorkbookMenuScreen({
   workbooks: WorkbookSummary[];
   selectedIndex: number;
   onSelectedIndexChange: (index: number) => void;
+  previewOpen: boolean;
+  onPreviewOpenChange: (open: boolean) => void;
   onOpenWorkbook: (workbook: WorkbookSummary) => void;
   onCreateWorkbook: () => void;
   onEditWorkbook: (workbook: WorkbookSummary) => void;
@@ -67,7 +84,9 @@ export function WorkbookMenuScreen({
   const selected: WorkbookSummary | undefined = workbooks[selectedIndex]; // The row after the last workbook creates one.
 
   useInput((input, key) => {
-    if (key.escape || (key.ctrl && input === "c")) onQuit();
+    if (key.ctrl && input === "c") onQuit();
+    else if (key.escape) { if (previewOpen && workbooks.length) onPreviewOpenChange(false); else onQuit(); }
+    else if (input === " ") { if (workbooks.length) onPreviewOpenChange(!previewOpen); }
     else if (key.upArrow) onSelectedIndexChange(selectedIndex <= 0 ? workbooks.length : selectedIndex - 1);
     else if (key.downArrow) onSelectedIndexChange(selectedIndex >= workbooks.length ? 0 : selectedIndex + 1);
     else if (key.delete) { if (selected) onDeleteWorkbook(selected); }
@@ -77,7 +96,7 @@ export function WorkbookMenuScreen({
 
   const title = <Text color="cyan" bold>{centerLine(TITLE, width)}</Text>;
   const blank = <Text>{" "}</Text>;
-  const hints = (items: string[]) => <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{hintLines(items, menuWidth, 1, " · ")[0]}</Text>;
+  const hints = (items: string[], hintWidth = menuWidth) => <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{hintLines(items, hintWidth, 1, " · ")[0]}</Text>;
 
   if (workbooks.length === 0) return <Box flexDirection="column">
     {compact ? null : blank}
@@ -87,11 +106,45 @@ export function WorkbookMenuScreen({
       <Text>A workbook holds the words you want to learn for one language or topic.</Text>
       {blank}
       <CreateRow selected width={menuWidth} />
-      <Text color={SELECTED_ROW_AUXILIARY_COLOR} backgroundColor={SELECTED_ROW_COLOR}>{padLine("   Four short questions: name, language, meanings, extra fields", menuWidth)}</Text>
+      <Text color={SELECTED_ROW_AUXILIARY_COLOR} backgroundColor={SELECTED_ROW_COLOR}>{padLine(`   ${CREATE_DETAIL}`, menuWidth)}</Text>
       {blank}
       {hints(FIRST_START_HINTS)}
     </Box></Box>
   </Box>;
+
+  if (previewOpen) {
+    const layout = workbookPreviewLayout(width, height, workbooks.length);
+    const { listWidth, previewWidth, rows } = layout;
+    const totalWidth = previewWidth + (listWidth ? listWidth + 5 : 0);
+    const listRows = Math.max(1, rows - 3); // Column titles, scroll indicator, and create row.
+    const firstListed = firstVisibleIndex(workbooks.length, selectedIndex, listRows);
+    return <Box flexDirection="column">
+      {Array.from({ length: layout.topRows }, (_, index) => <React.Fragment key={index}>{blank}</React.Fragment>)}
+      {title}
+      {layout.compact ? null : blank}
+      <Box width={width} justifyContent="center"><Box width={totalWidth} flexDirection="column">
+        <Box height={rows}>
+          {listWidth ? <>
+            <Box width={listWidth} flexDirection="column">
+              <Text color={AUXILIARY_TEXT_COLOR}>{padLine("   Workbooks", listWidth - 10)}To review </Text>
+              {workbooks.slice(firstListed, firstListed + listRows).map((workbook) => <PreviewListItem key={workbook.id} workbook={workbook} selected={workbook === selected} width={listWidth} />)}
+              <Text color={AUXILIARY_TEXT_COLOR}>{`   ${moreIndicator(firstListed, listRows, workbooks.length).trim()}`}</Text>
+              <CreateRow selected={!selected} width={listWidth} />
+            </Box>
+            <Box width={5} paddingLeft={2}><Text color={TABLE_LINE_COLOR}>{Array.from({ length: rows }, () => "│").join("\n")}</Text></Box>
+          </> : null}
+          <Box width={previewWidth} flexDirection="column">
+            {selected ? <WorkbookPreview workbook={selected} width={previewWidth} rows={rows} /> : <>
+              <Text color="white" bold>{listWidth ? "" : "+ "}New workbook</Text>
+              <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{CREATE_DETAIL}</Text>
+            </>}
+          </Box>
+        </Box>
+        {layout.compact ? null : blank}
+        {hints(selected ? PREVIEW_HINTS : PREVIEW_CREATE_HINTS, totalWidth)}
+      </Box></Box>
+    </Box>;
+  }
 
   return <Box flexDirection="column">
     {Array.from({ length: topRows }, (_, index) => <React.Fragment key={index}>{blank}</React.Fragment>)}

@@ -57,8 +57,8 @@ export type WorkbookRow = {
   dailyGoal: number | null; todayPracticeCount: number;
   meaningAttributes: MeaningAttribute[]; metadataAttributes: MetadataAttribute[];
 };
-/** A workbook in the menu: `dueCount` is tested words whose next test day has come, `newCount` words never tested. */
-export type WorkbookSummary = WorkbookRow & { dueCount: number; newCount: number };
+/** A workbook in the menu: `dueCount` is tested words whose next test day has come, `newCount` words never tested. The yellow and red counts are tested words in those tiers. */
+export type WorkbookSummary = WorkbookRow & { dueCount: number; newCount: number; yellowCount: number; redCount: number };
 export type EntryRow = {
   id: number; workbookId: number; vocabulary: string; meaning: string; meanings: string[];
   kanaText: string | null; attributes: Record<string, string>; tags: Tag[];
@@ -130,11 +130,13 @@ export class VocabularyRepository {
     const today = localCalendarDay();
     const rows = this.db.prepare(`SELECT w.*, COUNT(e.id) AS word_count, COALESCE(p.practice_count, 0) AS today_practice_count,
         COUNT(CASE WHEN s.last_tested IS NOT NULL AND ${DEADLINE_DAY_SQL} <= ? THEN 1 END) AS due_count,
-        COUNT(CASE WHEN s.entry_id IS NOT NULL AND s.last_tested IS NULL THEN 1 END) AS new_count
+        COUNT(CASE WHEN s.entry_id IS NOT NULL AND s.last_tested IS NULL THEN 1 END) AS new_count,
+        COUNT(CASE WHEN s.last_tested IS NOT NULL AND s.error_count BETWEEN 1 AND 2 THEN 1 END) AS yellow_count,
+        COUNT(CASE WHEN s.last_tested IS NOT NULL AND s.error_count > 2 THEN 1 END) AS red_count
       FROM workbooks w LEFT JOIN entries e ON e.workbook_id = w.id LEFT JOIN entry_stats s ON s.entry_id = e.id
       LEFT JOIN workbook_daily_practice p ON p.workbook_id = w.id AND p.practice_day = ?
       GROUP BY w.id ORDER BY w.id`).all(today, today) as Record<string, unknown>[];
-    return rows.map((row) => ({ ...this.hydrateWorkbook(row), dueCount: Number(row.due_count), newCount: Number(row.new_count) }));
+    return rows.map((row) => ({ ...this.hydrateWorkbook(row), dueCount: Number(row.due_count), newCount: Number(row.new_count), yellowCount: Number(row.yellow_count), redCount: Number(row.red_count) }));
   }
   getWorkbook(workbookId: number): WorkbookRow | null {
     const row = this.db.prepare(`SELECT w.*, COUNT(e.id) AS word_count, COALESCE(p.practice_count, 0) AS today_practice_count

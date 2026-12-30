@@ -168,7 +168,7 @@ Saving through `/edit` lets you preserve test data or reset its test count, erro
 
 ## Practice
 
-The workbook menu lists each workbook with today's count and progress bar. Below the name are its number of words, how many are due **to review** (tested words whose next test day has come), and how many are **new** (never tested). The line under the title adds up the reviews of all workbooks. Inside a workbook, today's count and progress bar are at the right end of the first line, and narrow terminals leave out the bar. Without a goal, only the count is shown. Toggle the homepage progress through `/setting` → **Appearance** → **Workbook homepage progress** (↑↓ selects, Space toggles, Ctrl+S saves). This app-wide preference is saved and defaults to on. Set or clear a workbook's daily goal through `/setting` → **General** → **Daily goal**. Goals are optional positive whole numbers; an empty value means no goal. Tracking works even without a goal, and totals can exceed the goal.
+The workbook menu lists each workbook with today's count and progress bar. Below the name are its number of words, how many are due **to review** (tested words whose next test day has come), and how many are **new** (never tested). The line under the title adds up the reviews of all workbooks. **Space** opens a [preview](#workbook-preview) of the selected workbook. Inside a workbook, today's count and progress bar are at the right end of the first line, and narrow terminals leave out the bar. Without a goal, only the count is shown. Toggle the homepage progress through `/setting` → **Appearance** → **Workbook homepage progress** (↑↓ selects, Space toggles, Ctrl+S saves). This app-wide preference is saved and defaults to on. Set or clear a workbook's daily goal through `/setting` → **General** → **Daily goal**. Goals are optional positive whole numbers; an empty value means no goal. Tracking works even without a goal, and totals can exceed the goal.
 
 Daily practice counts each word once per completed session, excluding retries. Practicing the same word in another completed session counts again. Cancelled or failed sessions add nothing; a successful save retry counts the session once. Sessions count on their local completion day, including sessions that cross midnight. The home page refreshes when you return and checks for a new day every 30 seconds while open.
 
@@ -199,6 +199,12 @@ Mark a word when you got it right by luck, or notice in the list that you no lon
 From its deadline on, a marked word comes before all others in `/test`, including new entries. If more marked words are ready than the session holds, the oldest marks go first. Until then it is picked only when everything else has been used, even if it was already due.
 
 Completing a session with the word removes the mark, whether you were right or wrong, and the usual intervals apply again. Resetting test data also removes the mark; edits and imports that preserve test data keep it.
+
+## Workbook preview
+
+In the workbook menu, press **Space** to preview the selected workbook: today's progress, words to review, current and longest streak, how well you know the words, and the practice calendar. Up/Down moves to another workbook while the preview stays open, and Space or Esc closes it. The bar shows words by Error Count: green for 0, yellow for 1-2, red for 3, and grey for words never tested. The calendar uses the same colors as the [practice profile](#practice-profile).
+
+The preview sits beside the list in terminals at least 97 columns wide and takes the list's place in narrower ones. Terminals too short for everything leave out the calendar first, then the bar.
 
 ## Practice profile
 

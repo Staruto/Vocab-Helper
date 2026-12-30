@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { WorkbookRow } from "../../data/db.js";
 import { localCalendarDay } from "../../domain/calendar.js";
+import { PracticeCalendar } from "../components/practice-calendar.js";
 import { buildPracticeProfile } from "../display/profile-display.js";
 import { backend } from "../services.js";
 import { centerLine, padLine } from "../text-layout.js";
@@ -33,11 +34,7 @@ export function PracticeProfileScreen({ workbook, onCancel, onQuit }: { workbook
   return <Box flexDirection="column">
     <Text color="cyan" bold>{centerLine(`Profile - ${workbook.name}`, width)}</Text>
     {blank}
-    <Text color={AUXILIARY_TEXT_COLOR}>{padLine(profile.monthLabels, width)}</Text>
-    {profile.rows.map((row) => <Text key={row.label}>
-      <Text color={AUXILIARY_TEXT_COLOR}>{row.label}{" "}</Text>
-      {row.cells.map((cell, index) => <React.Fragment key={cell.day}>{index > 0 ? " " : ""}<Text color={cell.color}>{cell.symbol}</Text></React.Fragment>)}
-    </Text>)}
+    <PracticeCalendar profile={profile} width={width} />
     {blank}
     <Text wrap={compact ? "truncate" : "wrap"}><Text color={GRAY_TIER_COLOR}>· No practice</Text>{"  "}<Text color={YELLOW_TIER_COLOR}>█ Below goal</Text>{"  "}<Text color="green">█ Goal met</Text></Text>
     {blank}

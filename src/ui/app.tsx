@@ -43,6 +43,7 @@ export function App(): JSX.Element {
   const [screen, setScreen] = useState<AppScreen>(() => ({ kind: "menu" }));
   const [workbooks, setWorkbooks] = useState<WorkbookSummary[]>(() => backend.listWorkbooks());
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [previewOpen, setPreviewOpen] = useState(false);
   // Pasted import text outlives the vocabulary screen, but not the open workbook.
   const importDraft = useRef("");
 
@@ -211,6 +212,8 @@ export function App(): JSX.Element {
       workbooks={workbooks}
       selectedIndex={selectedIndex}
       onSelectedIndexChange={setSelectedIndex}
+      previewOpen={previewOpen}
+      onPreviewOpenChange={setPreviewOpen}
       onOpenWorkbook={openWorkbook}
       onCreateWorkbook={createWorkbook}
       onEditWorkbook={editWorkbook}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localCalendarDay } from "../../src/domain/calendar.js";
+import { addCalendarDays, localCalendarDay } from "../../src/domain/calendar.js";
 import { DOWN, ENTER, ESC, UP, withTui } from "../support/tui.js";
 
 const options = { timeout: 45_000 };
@@ -18,7 +18,7 @@ test("the menu shows what to review, and its key hints follow the selection", op
   assert.match(text, /1 word to review today/);
   assert.match(text, /Japanese +Today 1\/2 ━━━━━─────\n +3 words · 1 to review · 1 new/);
   assert.match(text, /Empty +Today 0 words\s+No words yet/);
-  assert.match(text, /↑↓ choose · Enter open · Ctrl\+E edit · Del delete · Esc exit/);
+  assert.match(text, /↑↓ choose · Enter open · Space preview · Ctrl\+E edit · Del delete · Esc exit/);
   text = await key(DOWN, /> \+ New workbook/);
   assert.match(text, /↑↓ choose · Enter create · Esc exit/);
   assert.doesNotMatch(text, /Del delete/);
@@ -26,6 +26,49 @@ test("the menu shows what to review, and its key hints follow the selection", op
   await key(UP, /> \+ New workbook/);
   await key(ENTER, /Workbook name:/);
   await key(ESC, /> Japanese/);
+}));
+
+test("Space previews the selected workbook beside the list, and Esc closes it", options, () => withTui(24, (repository) => {
+  const japanese = repository.createWorkbook("Japanese");
+  const words = ["one", "two", "three"].map((word) => repository.addEntry(japanese.id, word, "meaning"));
+  repository.updateWorkbookSettingsSections(japanese.id, { dailyGoal: 2 });
+  const today = localCalendarDay();
+  repository.completePracticeSession(japanese.id, [{ entryId: words[0].id, answers: [true] }], addCalendarDays(today, -1));
+  repository.completePracticeSession(japanese.id, [{ entryId: words[1].id, answers: [false, true] }], today);
+  repository.createWorkbook("Empty");
+  repository.setCurrentWorkbookId(japanese.id);
+}, async ({ key, resize }) => {
+  let text = await key(" ", /Space close preview/);
+  assert.match(text, /To review +│ +Japanese +Vocabulary · 3 words/);
+  assert.match(text, /> Japanese +- +│/);
+  assert.match(text, /Today +1 of 2 ━━━━━─────/);
+  assert.match(text, /To review +nothing · 1 new/);
+  assert.match(text, /Streak +2 days · longest 2/);
+  assert.match(text, /█ 1 no mistakes +█ 1 1-2 mistakes/);
+  assert.match(text, /│ +Sun /);
+  text = await key(DOWN, /> Empty/);
+  assert.match(text, /Empty +Vocabulary · No words yet/);
+  assert.doesNotMatch(text, /To review +\d|How well/);
+  text = await key(DOWN, /> \+ New workbook/);
+  assert.match(text, /Four short questions/);
+  await key(DOWN, /> Japanese/);
+  text = await resize(14, /How well you know them/); // Too short for the calendar as well.
+  assert.doesNotMatch(text, /Mon /);
+  await key(ENTER, /Esc menu/);
+  await key(ESC, /Space close preview/); // Still open after coming back.
+  text = await key(ESC, /Space preview/);
+  assert.doesNotMatch(text, /Streak/);
+}, 120));
+
+test("a narrow preview takes the list's place", options, () => withTui(24, (repository) => {
+  repository.createWorkbook("First");
+  repository.createWorkbook("Second");
+}, async ({ key }) => {
+  let text = await key(" ", /Space close preview/);
+  assert.match(text, /First +Vocabulary/);
+  assert.doesNotMatch(text, /Second|│/);
+  text = await key(DOWN, /Second +Vocabulary/);
+  assert.doesNotMatch(text, /First/);
 }));
 
 test("the first start explains workbooks and offers to create one", options, () => withTui(24, () => {}, async ({ key, resize }) => {

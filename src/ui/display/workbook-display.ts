@@ -1,4 +1,5 @@
 import type { WorkbookRow, WorkbookSummary } from "../../data/db.js";
+import { GRAY_TIER_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { usableRows } from "../viewport.js";
 
 type WorkbookProgress = { bar: string; label: string; color: "#777777" | "#e5c65f" | "green" };
@@ -23,7 +24,7 @@ export function buildWorkbookProgress(workbook: Pick<WorkbookRow, "todayPractice
   };
 }
 
-const countWords = (count: number): string => `${count} ${count === 1 ? "word" : "words"}`;
+export const countWords = (count: number): string => `${count} ${count === 1 ? "word" : "words"}`;
 
 /** The line under a workbook's name. The review count is separate because it is the part that stands out. */
 export function workbookDetail({ wordCount, dueCount, newCount }: Pick<WorkbookSummary, "wordCount" | "dueCount" | "newCount">): { words: string; due: string; rest: string } {
@@ -65,4 +66,65 @@ export function workbookMenuLayout(terminalRows: number, workbookCount: number):
   const spacious = spaciousRows <= room;
   const free = room - (spacious ? spaciousRows : workbookCount * 2);
   return { topRows: Math.max(0, Math.min(MAX_TOP_ROWS, Math.floor(free / 4))), compact, spacious, viewport: Math.floor(room / 2) };
+}
+
+export type KnowledgePart = { count: number; label: string; color: string; cells: number };
+
+/** The workbook's words by tier, each with its share of a bar. A tier with any words gets at least one cell. */
+export function buildKnowledge({ wordCount, newCount, yellowCount, redCount }: Pick<WorkbookSummary, "wordCount" | "newCount" | "yellowCount" | "redCount">, width: number): KnowledgePart[] {
+  const parts = [
+    { count: wordCount - newCount - yellowCount - redCount, label: "no mistakes", color: "green" },
+    { count: yellowCount, label: "1-2 mistakes", color: YELLOW_TIER_COLOR },
+    { count: redCount, label: "3+ mistakes", color: "red" },
+    { count: newCount, label: "not tested yet", color: GRAY_TIER_COLOR },
+  ].filter((part) => part.count > 0).map((part) => ({ ...part, cells: Math.max(1, Math.round(part.count / wordCount * width)) }));
+  // The largest part takes up the rounding difference.
+  const largest = parts.reduce<KnowledgePart | undefined>((best, part) => !best || part.cells > best.cells ? part : best, undefined);
+  if (largest) largest.cells += width - parts.reduce((total, part) => total + part.cells, 0);
+  return parts;
+}
+
+/** Puts the parts on as few lines as fit, two spaces apart. */
+export function packKnowledge(parts: KnowledgePart[], width: number): KnowledgePart[][] {
+  const lines: KnowledgePart[][] = [];
+  let used = 0;
+  for (const part of parts) {
+    const length = 2 + knowledgeText(part).length;
+    if (lines.length && used + 2 + length <= width) { lines[lines.length - 1].push(part); used += 2 + length; }
+    else { lines.push([part]); used = length; }
+  }
+  return lines;
+}
+
+export const knowledgeText = ({ count, label }: Pick<KnowledgePart, "count" | "label">): string => `${count} ${label}`;
+
+const LIST_WIDTH = 40;
+const PREVIEW_GAP = 5; // The line between the list and the preview, with two spaces on each side.
+const MIN_PREVIEW_WIDTH = 48;
+const MAX_PREVIEW_WIDTH = 80;
+const MAX_PREVIEW_ROWS = 19;
+const PREVIEW_FIXED_ROWS = 4; // Title, blank row, blank row, and key hints.
+
+export type WorkbookPreviewLayout = {
+  topRows: number;
+  compact: boolean;
+  /** Zero when the terminal is too narrow for both, so the preview takes the list's place. */
+  listWidth: number;
+  previewWidth: number;
+  /** Rows of the list and the preview, the same for every workbook so nothing jumps. */
+  rows: number;
+};
+
+export function workbookPreviewLayout(terminalColumns: number, terminalRows: number, workbookCount: number): WorkbookPreviewLayout {
+  const compact = terminalRows < MIN_FULL_HEIGHT;
+  const room = Math.max(1, usableRows(terminalRows) - (compact ? PREVIEW_FIXED_ROWS - 2 : PREVIEW_FIXED_ROWS));
+  const rows = Math.min(room, Math.max(MAX_PREVIEW_ROWS, workbookCount + 3));
+  const available = terminalColumns - 4;
+  const beside = available - LIST_WIDTH - PREVIEW_GAP;
+  const listWidth = beside >= MIN_PREVIEW_WIDTH ? LIST_WIDTH : 0;
+  return {
+    topRows: compact ? 0 : Math.min(MAX_TOP_ROWS, Math.floor((room - rows) / 4)),
+    compact, listWidth, rows,
+    previewWidth: Math.max(1, Math.min(MAX_PREVIEW_WIDTH, listWidth ? beside : available)),
+  };
 }
