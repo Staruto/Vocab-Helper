@@ -39,22 +39,22 @@ test("Space previews the selected workbook beside the list, and Esc closes it", 
   repository.setCurrentWorkbookId(japanese.id);
 }, async ({ key, resize }) => {
   let text = await key(" ", /Space close preview/);
-  assert.match(text, /> Japanese +Today 1\/2 ━+─+ +│ +Japanese +Vocabulary · 3 words/);
-  assert.match(text, /3 words · nothing to review · 1 new +│/);
-  assert.match(text, /Today +1 of 2 ━━━━━─────/);
+  assert.match(text, /> Japanese +Today 1\/2 ━+─+ +│ +Japanese +Vocabulary\n/);
+  assert.match(text, /\n +3 words +│/);
+  assert.doesNotMatch(text, /1 of 2|3 words ·/); // Neither side repeats the other.
   assert.match(text, /To review +nothing · 1 new/);
   assert.match(text, /Streak +2 days · longest 2/);
   assert.match(text, /■ 1 no mistakes +■ 1 1-2 mistakes/);
   assert.match(text, /│ +Sun /);
   text = await key(DOWN, /> Empty/);
-  assert.match(text, /Empty +Vocabulary · No words yet/);
+  assert.match(text, /│ +Open it and use \/add or \/import/);
   assert.doesNotMatch(text, /To review +\d|How well/);
   text = await key(DOWN, /> \+ New workbook/);
   assert.match(text, /Four short questions/);
   await key(DOWN, /> Japanese/);
   text = await resize(14, /How well you know them/); // Too short for the calendar as well.
   assert.doesNotMatch(text, /Mon /);
-  assert.match(text, /Workbooks +To review +│/); // And for two lines per workbook.
+  assert.doesNotMatch(text, /3 words/); // And for two lines per workbook.
   await key(ENTER, /Esc menu/);
   await key(ESC, /Space close preview/); // Still open after coming back.
   text = await key(ESC, /Space preview/);
@@ -66,7 +66,7 @@ test("a narrow preview takes the list's place", options, () => withTui(24, (repo
   repository.createWorkbook("Second");
 }, async ({ key }) => {
   let text = await key(" ", /Space close preview/);
-  assert.match(text, /First +Vocabulary/);
+  assert.match(text, /First +Vocabulary · No words yet\s+Today +0 words/);
   assert.doesNotMatch(text, /Second|│/);
   text = await key(DOWN, /Second +Vocabulary/);
   assert.doesNotMatch(text, /First/);

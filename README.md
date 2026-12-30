@@ -202,9 +202,9 @@ Completing a session with the word removes the mark, whether you were right or w
 
 ## Workbook preview
 
-In the workbook menu, press **Space** to preview the selected workbook: today's progress, words to review, current and longest streak, how well you know the words, and the practice calendar. Up/Down moves to another workbook while the preview stays open, and Space or Esc closes it. The bar shows words by Error Count: green for 0, yellow for 1-2, red for 3, and grey for words never tested. The calendar uses the same colors as the [practice profile](#practice-profile).
+In the workbook menu, press **Space** to preview the selected workbook: words to review, new words, current and longest streak, how well you know the words, and the practice calendar. Up/Down moves to another workbook while the preview stays open, and Space or Esc closes it. The bar shows words by Error Count: green for 0, yellow for 1-2, red for 3, and grey for words never tested. The calendar uses the same colors as the [practice profile](#practice-profile).
 
-The preview sits beside the list in terminals at least 97 columns wide and takes the list's place in narrower ones. From 117 columns the list keeps its full look; below that, or below 20 rows, it shows only each workbook's name and review count. Terminals too short for everything leave out the calendar first, then the bar.
+The preview sits beside a shorter list, which shows each workbook's name, total words, and today's progress. Terminals below 101 columns show only the preview, with those two facts in it. Terminals too short for everything leave out the calendar first, then the bar.
 
 ## Practice profile
 

@@ -20,14 +20,17 @@ const FIRST_START_HINTS = ["Enter create", "Esc exit"];
 
 const CREATE_DETAIL = "Four short questions: name, language, meanings, extra fields";
 
+/** The line under a workbook's name: all word counts, only the total, or nothing. */
+type ItemDetail = "counts" | "total" | "none";
+
 const marker = (selected: boolean): string => selected ? " > " : "   ";
 
 /** A workbook's name and today's progress, with its word counts below. Narrow terminals drop the bar first, then the count. */
-function WorkbookItem({ workbook, selected, showDetail, width }: { workbook: WorkbookSummary; selected: boolean; showDetail: boolean; width: number }): JSX.Element {
+function WorkbookItem({ workbook, selected, detail, width }: { workbook: WorkbookSummary; selected: boolean; detail: ItemDetail; width: number }): JSX.Element {
   const { bar, label, color } = buildWorkbookProgress(workbook);
   const progress = [...(bar.trim() ? [`${label} ${bar}`] : []), label].find((text) => displayWidth(text) + MIN_NAME_WIDTH + 5 <= width) ?? "";
-  const { words, due, rest } = workbookDetail(workbook);
-  const detail = [words, due, rest].filter(Boolean).join(" · ");
+  const { words, due, rest } = detail === "counts" ? workbookDetail(workbook) : { words: workbookDetail(workbook).words, due: "", rest: "" };
+  const detailText = [words, due, rest].filter(Boolean).join(" · ");
   const background = selected ? SELECTED_ROW_COLOR : undefined;
   const nameWidth = width - 4 - displayWidth(progress); // The marker, and one space at the right end.
   return <>
@@ -35,41 +38,22 @@ function WorkbookItem({ workbook, selected, showDetail, width }: { workbook: Wor
       <Text color={selected ? SELECTED_TEXT_COLOR : "white"} bold={selected}>{marker(selected)}{padLine(truncate(workbook.name, nameWidth - (progress ? 1 : 0)), nameWidth)}</Text>
       <ProgressText text={progress} color={color} />{" "}
     </Text>
-    {showDetail ? <Text backgroundColor={background} color={selected ? SELECTED_ROW_AUXILIARY_COLOR : AUXILIARY_TEXT_COLOR} wrap="truncate-end">
-      {"   "}{words}{due ? <> · <Text color="white">{due}</Text></> : null}{rest ? ` · ${rest}` : ""}{" ".repeat(Math.max(0, width - 3 - displayWidth(detail)))}
+    {detail !== "none" ? <Text backgroundColor={background} color={selected ? SELECTED_ROW_AUXILIARY_COLOR : AUXILIARY_TEXT_COLOR} wrap="truncate-end">
+      {"   "}{words}{due ? <> · <Text color="white">{due}</Text></> : null}{rest ? ` · ${rest}` : ""}{" ".repeat(Math.max(0, width - 3 - displayWidth(detailText)))}
     </Text> : null}
   </>;
 }
 
-/** One row of the narrow list beside the preview: the name and its review count. */
-function NarrowWorkbookItem({ workbook, selected, width }: { workbook: WorkbookSummary; selected: boolean; width: number }): JSX.Element {
-  const due = workbook.dueCount ? String(workbook.dueCount) : "-";
-  return <Text color={selected ? SELECTED_TEXT_COLOR : "white"} bold={selected} backgroundColor={selected ? SELECTED_ROW_COLOR : undefined}>
-    {marker(selected)}{padLine(truncate(workbook.name, width - 5 - due.length), width - 4 - due.length)}{due}{" "}
-  </Text>;
-}
-
 /** The workbooks, and the row that creates one. */
-function WorkbookList({ workbooks, selectedIndex, viewport, spacious, showDetail, width }: { workbooks: WorkbookSummary[]; selectedIndex: number; viewport: number; spacious: boolean; showDetail: boolean; width: number }): JSX.Element {
+function WorkbookList({ workbooks, selectedIndex, viewport, spacious, detail, width }: { workbooks: WorkbookSummary[]; selectedIndex: number; viewport: number; spacious: boolean; detail: ItemDetail; width: number }): JSX.Element {
   const firstRow = firstVisibleIndex(workbooks.length, selectedIndex, viewport);
   return <>
     {workbooks.slice(firstRow, firstRow + viewport).map((workbook, index) => <React.Fragment key={workbook.id}>
       {spacious && index > 0 ? <Text>{" "}</Text> : null}
-      <WorkbookItem workbook={workbook} selected={firstRow + index === selectedIndex} showDetail={showDetail} width={width} />
+      <WorkbookItem workbook={workbook} selected={firstRow + index === selectedIndex} detail={detail} width={width} />
     </React.Fragment>)}
     <Text color={AUXILIARY_TEXT_COLOR}>{`   ${moreIndicator(firstRow, viewport, workbooks.length).trim()}`}</Text>
     <Text color={TABLE_LINE_COLOR}>{"─".repeat(width)}</Text>
-    <CreateRow selected={selectedIndex >= workbooks.length} width={width} />
-  </>;
-}
-
-/** The same list with one row per workbook, for terminals without room for the full one beside the preview. */
-function NarrowWorkbookList({ workbooks, selectedIndex, viewport, width }: { workbooks: WorkbookSummary[]; selectedIndex: number; viewport: number; width: number }): JSX.Element {
-  const firstRow = firstVisibleIndex(workbooks.length, selectedIndex, viewport);
-  return <>
-    <Text color={AUXILIARY_TEXT_COLOR}>{padLine("   Workbooks", width - 10)}To review </Text>
-    {workbooks.slice(firstRow, firstRow + viewport).map((workbook, index) => <NarrowWorkbookItem key={workbook.id} workbook={workbook} selected={firstRow + index === selectedIndex} width={width} />)}
-    <Text color={AUXILIARY_TEXT_COLOR}>{`   ${moreIndicator(firstRow, viewport, workbooks.length).trim()}`}</Text>
     <CreateRow selected={selectedIndex >= workbooks.length} width={width} />
   </>;
 }
@@ -139,7 +123,6 @@ export function WorkbookMenuScreen({
   if (previewOpen) {
     const layout = workbookPreviewLayout(width, height, workbooks.length);
     const { listWidth, previewWidth, rows } = layout;
-    const list = { workbooks, selectedIndex, viewport: layout.viewport, width: listWidth };
     const totalWidth = previewWidth + (listWidth ? listWidth + 5 : 0);
     return <Box flexDirection="column">
       {Array.from({ length: layout.topRows }, (_, index) => <React.Fragment key={index}>{blank}</React.Fragment>)}
@@ -150,12 +133,12 @@ export function WorkbookMenuScreen({
         <Box height={rows}>
           {listWidth ? <>
             <Box width={listWidth} flexDirection="column">
-              {layout.fullList ? <WorkbookList {...list} spacious={layout.spacious} showDetail /> : <NarrowWorkbookList {...list} />}
+              <WorkbookList workbooks={workbooks} selectedIndex={selectedIndex} viewport={layout.viewport} spacious={layout.spacious} detail={layout.compact ? "none" : "total"} width={listWidth} />
             </Box>
             <Box width={5} paddingLeft={2}><Text color={TABLE_LINE_COLOR}>{Array.from({ length: rows }, () => "│").join("\n")}</Text></Box>
           </> : null}
           <Box width={previewWidth} flexDirection="column">
-            {selected ? <WorkbookPreview workbook={selected} width={previewWidth} rows={rows} /> : <>
+            {selected ? <WorkbookPreview workbook={selected} besideList={listWidth > 0} width={previewWidth} rows={rows} /> : <>
               <Text color="white" bold>{listWidth ? "" : "+ "}New workbook</Text>
               <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{CREATE_DETAIL}</Text>
             </>}
@@ -172,7 +155,7 @@ export function WorkbookMenuScreen({
     {title}
     {compact ? null : <>{summary}{blank}</>}
     <Box width={width} justifyContent="center"><Box width={menuWidth} flexDirection="column">
-      <WorkbookList workbooks={workbooks} selectedIndex={selectedIndex} viewport={viewport} spacious={spacious} showDetail={!compact} width={menuWidth} />
+      <WorkbookList workbooks={workbooks} selectedIndex={selectedIndex} viewport={viewport} spacious={spacious} detail={compact ? "none" : "counts"} width={menuWidth} />
       {compact ? null : blank}
       {hints(selected ? WORKBOOK_HINTS : CREATE_HINTS)}
     </Box></Box>

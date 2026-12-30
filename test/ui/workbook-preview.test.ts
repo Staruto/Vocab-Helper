@@ -21,28 +21,23 @@ test("the knowledge legend wraps when it does not fit on one line", () => {
   assert.equal(packKnowledge(parts, 80).length, 1);
 });
 
-test("the preview sits beside the list only when both fit", () => {
-  assert.deepEqual(workbookPreviewLayout(180, 54, 3), {
-    topRows: 4, compact: false, summary: true, listWidth: 84, fullList: true, spacious: true, viewport: 3, previewWidth: 80, rows: 19,
+test("the preview sits beside a short list only when both fit", () => {
+  assert.deepEqual(workbookPreviewLayout(183, 54, 3), {
+    topRows: 4, compact: false, summary: true, listWidth: 44, spacious: true, viewport: 3, previewWidth: 109, rows: 18,
   });
-  assert.equal(workbookPreviewLayout(97, 24, 3).listWidth, 40);
-  assert.equal(workbookPreviewLayout(97, 24, 3).previewWidth, 48);
-  assert.equal(workbookPreviewLayout(96, 24, 3).listWidth, 0);
-  assert.equal(workbookPreviewLayout(96, 24, 3).previewWidth, 80);
+  const widths = (columns: number) => { const { listWidth, previewWidth } = workbookPreviewLayout(columns, 24, 3); return [listWidth, previewWidth]; };
+  assert.deepEqual(widths(120), [44, 67]);
+  assert.deepEqual(widths(101), [44, 48]);
+  assert.deepEqual(widths(100), [0, 96]);
   assert.equal(workbookPreviewLayout(80, 14, 3).rows, 11);
 });
 
-test("the list beside the preview keeps its full look when it fits", () => {
-  const list = (columns: number, rows: number, count = 3) => {
-    const { fullList, listWidth, previewWidth, spacious, viewport } = workbookPreviewLayout(columns, rows, count);
-    return [fullList, listWidth, previewWidth, spacious, viewport];
-  };
-  assert.deepEqual(list(116, 24), [false, 40, 67, false, 16]);
-  assert.deepEqual(list(117, 24), [true, 48, 60, true, 3]);
-  assert.deepEqual(list(140, 24), [true, 51, 80, true, 3]);
-  assert.deepEqual(list(180, 24, 7), [true, 84, 80, false, 8]);
-  assert.deepEqual(list(180, 24, 40), [true, 84, 80, false, 8]);
-  assert.deepEqual(list(180, 19), [false, 40, 80, false, 13]);
+test("the list beside the preview scrolls when it has too many workbooks", () => {
+  const list = (rows: number, count: number) => { const { spacious, viewport } = workbookPreviewLayout(120, rows, count); return [spacious, viewport]; };
+  assert.deepEqual(list(24, 5), [true, 5]);
+  assert.deepEqual(list(24, 7), [false, 7]);
+  assert.deepEqual(list(24, 40), [false, 7]);
+  assert.deepEqual(list(19, 40), [false, 13]); // One row per workbook.
 });
 
 test("the menu counts tested words with mistakes by tier", () => {
