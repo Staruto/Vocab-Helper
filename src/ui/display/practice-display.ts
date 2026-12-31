@@ -1,7 +1,7 @@
 import type { EntryRow, WorkbookRow } from "../../data/db.js";
 import { exampleValues, presetValue } from "../../domain/attributes.js";
 import { calendarDay, daysBetween, localCalendarDay } from "../../domain/calendar.js";
-import { TEST_TYPES, type Question, type TestType } from "../../domain/questions.js";
+import { TEST_TYPES, type Question, type TestType, type TypeScore } from "../../domain/questions.js";
 import { parseCollocations, shownReading } from "../../domain/related-words.js";
 import type { ExampleSentence } from "../../domain/styled-text.js";
 import { displayWidth, truncate, wrapSpans } from "../text-layout.js";
@@ -205,8 +205,6 @@ export type ResultsLayout = {
   /** Missed words shown at once. */
   viewport: number;
 };
-
-export type TypeScore = { type: TestType; right: number; total: number };
 
 /** How each type went, or nothing when the test had only one. */
 export function typeScores(questions: Question[], missed: Question[]): TypeScore[] {

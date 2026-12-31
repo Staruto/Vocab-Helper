@@ -6,8 +6,8 @@ import { TEST_TYPE_NAMES, type Question } from "../../domain/questions.js";
 import { shownReading } from "../../domain/related-words.js";
 import type { PracticeState } from "../../state/orchestration.js";
 import type { TtsProvider } from "../../tts/tts.js";
-import { comesBack, missedColumns, resultsLayout, RIGHT_COLOR, TEST_LIST_WIDTH, typeScores, WRONG_COLOR } from "../display/practice-display.js";
-import { buildWorkbookProgress, countWords, progressBar } from "../display/workbook-display.js";
+import { comesBack, missedColumns, resultsLayout, TEST_LIST_WIDTH, typeScores, WRONG_COLOR } from "../display/practice-display.js";
+import { buildWorkbookProgress, countWords } from "../display/workbook-display.js";
 import { playHints } from "../entry-hints.js";
 import { backend } from "../services.js";
 import { padLine, truncate } from "../text-layout.js";
@@ -20,9 +20,8 @@ import { PageTitle } from "./page-title.js";
 import { PracticeDetails } from "./practice-details.js";
 import { BlankRows, CenteredRow, PracticeStrip } from "./practice-question.js";
 import { ProgressText } from "./progress-text.js";
+import { SCORE_BAR_WIDTH, SCORE_LABEL_WIDTH, TypeScoreText } from "./type-score-text.js";
 
-const LABEL_WIDTH = 14;
-const BAR_WIDTH = 20;
 const marker = (selected: boolean): string => selected ? " > " : "   ";
 /** Fits a column, with a space before the next one. */
 const cell = (text: string, width: number): string => padLine(truncate(text, width - 1), width);
@@ -70,7 +69,7 @@ export function PracticeResults({ practice, workbook, tagTypes, tts, playback, o
   const layout = resultsLayout(height, missed.length, scores.length);
   const columns = missedColumns(missed.map(({ entry }) => entry.vocabulary), readings, scores.length ? missed.map(({ type }) => TEST_TYPE_NAMES[type]) : [], boxWidth);
   const first = firstVisibleIndex(missed.length, Math.min(selected, missed.length - 1), layout.viewport);
-  const { bar, color } = buildWorkbookProgress({ todayPracticeCount, dailyGoal }, BAR_WIDTH);
+  const { bar, color } = buildWorkbookProgress({ todayPracticeCount, dailyGoal }, SCORE_BAR_WIDTH);
   const blank = <BlankRows count={layout.gap} />;
   return <Box flexDirection="column">
     <BlankRows count={layout.topRows} />
@@ -80,9 +79,9 @@ export function PracticeResults({ practice, workbook, tagTypes, tts, playback, o
     <PracticeStrip practice={practice} width={width} />
     {blank}
     <Box width={width} justifyContent="center"><Box width={boxWidth} flexDirection="column">
-      {scores.map(({ type, right, total }) => <Text key={type} wrap="truncate-end">{marker(false)}{TEST_TYPE_NAMES[type].padEnd(LABEL_WIDTH)}{`${right} of ${total}`.padEnd(LABEL_WIDTH)}<ProgressText text={progressBar(right, total, BAR_WIDTH)} color={RIGHT_COLOR} /></Text>)}
+      {scores.map((score) => <Text key={score.type} wrap="truncate-end">{marker(false)}<TypeScoreText score={score} /></Text>)}
       {scores.length ? blank : null}
-      <Text wrap="truncate-end">{marker(false)}{"Today".padEnd(LABEL_WIDTH)}{dailyGoal === null ? countWords(todayPracticeCount) : <Text color={color}>{`${todayPracticeCount}/${dailyGoal}`.padEnd(LABEL_WIDTH)}<ProgressText text={bar} color={color} />{todayPracticeCount >= dailyGoal ? "   goal met" : ""}</Text>}</Text>
+      <Text wrap="truncate-end">{marker(false)}{"Today".padEnd(SCORE_LABEL_WIDTH)}{dailyGoal === null ? countWords(todayPracticeCount) : <Text color={color}>{`${todayPracticeCount}/${dailyGoal}`.padEnd(SCORE_LABEL_WIDTH)}<ProgressText text={bar} color={color} />{todayPracticeCount >= dailyGoal ? "   goal met" : ""}</Text>}</Text>
       {blank}
       {missed.length ? <>
         <Text color={AUXILIARY_TEXT_COLOR}>{marker(false)}{padLine("Missed words", columns.word + columns.reading + columns.meaning + 2)}{padLine("Type", columns.type)}{padLine("Next test", columns.nextTest)}</Text>

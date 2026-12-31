@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow } from "../../src/data/db.js";
+import type { TypeResult } from "../../src/domain/questions.js";
 import { buildEntryPage, reviewSpans, type EntryPage } from "../../src/ui/display/entry-rows.js";
 import { namedWords } from "../../src/ui/display/related-word-rows.js";
 import { displayWidth } from "../../src/ui/text-layout.js";
@@ -142,3 +143,15 @@ test("the review line tells the tier, the next test, and the streak", () => {
   assert.equal(text({ tier: "yellow", correctStreak: 0, lastTested: "2025-03-01", nextTestDeadline: "2025-03-08" }), "Yellow · due since Mar 8, 2025 · last tested Mar 1, 2025");
   assert.equal(text({ tier: "gray", correctStreak: 0, lastTested: null, nextTestDeadline: null }), "New · not tested yet");
 });
+
+test("a tested word shows its last result in each type, when there are several", () => withWords(({ add, repository }) => {
+  const { id, workbookId } = add("N4", "閉まる", "to close");
+  const workbook = repository.getWorkbook(workbookId)!;
+  const types: TypeResult[] = [{ type: "meaning", right: true }, { type: "sentence", right: null }];
+  const build = (shown: TypeResult[] | undefined) => buildEntryPage({ workbook, entry: repository.getEntry(id)!, tagTypes: [], related: [], types: shown, width: 100 });
+  assert.doesNotMatch(lines(build(types)).join("\n"), /Test types/); // The word is new.
+  repository.completePracticeSession(workbookId, [{ entryId: id, answers: [true] }], "2026-10-20");
+  assert.equal(lines(build(types)).at(-1), "Test types        Meaning ✓ · Sentence not yet");
+  assert.equal(lines(build([types[0], { type: "sentence", right: false }])).at(-1), "Test types        Meaning ✓ · Sentence ✗");
+  for (const shown of [undefined, types.slice(0, 1)]) assert.doesNotMatch(lines(build(shown)).join("\n"), /Test types/);
+}));

@@ -135,6 +135,26 @@ test("a word right 5 times in a row waits 60 days only when it was right in ever
   });
 });
 
+test("a workbook's scores count each word once per test, by type and day", () => {
+  withRepository(({ repository, workbook, add, practice }) => {
+    const other = repository.createWorkbook("Other", "日本語", "JP").id;
+    const [desk, chair] = ["机", "椅子"].map(add);
+    const save = (day: string, type: TestType, answers: boolean[], id = desk, book = workbook.id) => repository.completePracticeSession(book, [{ entryId: id, type, answers }], day);
+    save("2026-10-01", "meaning", [false, true]);
+    save("2026-10-02", "meaning", [true]);
+    save("2026-10-20", "meaning", [false, false, true]);
+    save("2026-10-20", "meaning", [true], chair);
+    save("2026-10-21", "sentence", [true]);
+    save("2026-10-20", "meaning", [true], repository.addEntry(other, "本", "book").id, other);
+    assert.deepEqual(repository.listTypeScores(workbook.id, "2026-10-02", "2026-10-20"), [{ type: "meaning", right: 2, total: 3 }]);
+    assert.deepEqual(repository.listTypeScores(workbook.id, "2026-10-01", "2026-10-31"), [{ type: "meaning", right: 2, total: 4 }, { type: "sentence", right: 1, total: 1 }]);
+    assert.deepEqual(repository.listTypeScores(workbook.id, "2026-11-01", "2026-11-30"), []);
+    assert.deepEqual(repository.listTypeResults(desk), [{ type: "meaning", right: false }, { type: "sentence", right: true }]);
+    practice(chair, "sentence", false, true);
+    assert.deepEqual(repository.listTypeResults(chair), [{ type: "meaning", right: true }, { type: "sentence", right: false }]);
+  });
+});
+
 test("the test settings are saved for one workbook, and must leave something to ask", () => {
   withRepository(({ repository, workbook }) => {
     const other = repository.createWorkbook("Other").id;

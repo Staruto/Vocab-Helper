@@ -51,7 +51,9 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
     return (savedWords.get(key) ?? []).filter((word) => word.entryId !== current.original?.id);
   }
   const draft = useMemo(() => editor && (editor.mode === "edit" || editor.mode === "confirm") ? readDetailDraft(editor, context) : null, [editor?.mode, editor?.text, editor?.savedText, context]);
-  const page = useEntryPage(workbook, editor?.mode === "view" ? editor.original : null, tagTypes, width);
+  const shownEntry = editor?.mode === "view" ? editor.original : null;
+  const types = useMemo(() => shownEntry ? backend.listTypeResults(shownEntry.id) : undefined, [shownEntry]);
+  const page = useEntryPage(workbook, shownEntry, tagTypes, width, types);
   const [selectedLink, setSelectedLink] = useState<number | null>(null);
   const selectedLinkRef = useRef(selectedLink);
   function selectLink(next: number | null): void { selectedLinkRef.current = next; setSelectedLink(next); }

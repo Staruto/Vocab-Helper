@@ -20,6 +20,12 @@ export type TestSettings = { types: TestType[]; words: number };
 /** A word's earlier tests of one type, and whether the last one was right the first time. */
 export type TypeHistory = { type: TestType; tests: number; right: boolean };
 
+/** How the last test of a type went, or null for a type that the word has not had yet. */
+export type TypeResult = { type: TestType; right: boolean | null };
+
+/** How many questions of a type were right the first time. */
+export type TypeScore = { type: TestType; right: number; total: number };
+
 /** One word of a test, and how the test asks for it. */
 export type Question = {
   entry: EntryRow;
@@ -47,14 +53,18 @@ function possibleTypes(types: TestType[], sentences: ExampleSentence[]): TestTyp
   return possible.length ? possible : ["meaning"];
 }
 
-/** The types that are on in Settings and that the word was not right in, each time counting the last test of that type. */
-function openTypes({ testSettings }: TestedWorkbook, sentences: ExampleSentence[], history: TypeHistory[]): TestType[] {
-  return possibleTypes(testSettings.types, sentences).filter((type) => !history.some((past) => past.type === type && past.right));
+function lastResults({ testSettings }: TestedWorkbook, sentences: ExampleSentence[], history: TypeHistory[]): TypeResult[] {
+  return possibleTypes(testSettings.types, sentences).map((type) => ({ type, right: history.find((past) => past.type === type)?.right ?? null }));
+}
+
+/** The last result of each type that is on in Settings and can ask for the word. */
+export function typeResults(workbook: TestedWorkbook, entry: EntryRow, history: TypeHistory[]): TypeResult[] {
+  return lastResults(workbook, questionSentences(workbook.metadataAttributes, entry), history);
 }
 
 /** Whether the word was right in every type that is on in Settings and can ask for it. */
 export function isEveryTypeRight(workbook: TestedWorkbook, entry: EntryRow, history: TypeHistory[]): boolean {
-  return openTypes(workbook, questionSentences(workbook.metadataAttributes, entry), history).length === 0;
+  return typeResults(workbook, entry, history).every(({ right }) => right);
 }
 
 /**
@@ -70,6 +80,6 @@ export function nextQuestion(workbook: TestedWorkbook, entry: EntryRow, history:
   const first = (asked.find((past) => past.type === type)?.tests ?? 0) % sentences.length;
   return {
     entry, type, sentences: type === "sentence" ? [...sentences.slice(first), ...sentences.slice(0, first)] : [],
-    openTypes: openTypes(workbook, sentences, history).filter((item) => item !== type),
+    openTypes: lastResults(workbook, sentences, history).filter((result) => result.type !== type && !result.right).map((result) => result.type),
   };
 }
