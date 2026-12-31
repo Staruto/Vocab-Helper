@@ -29,7 +29,7 @@ function withWords(run: (words: { add(book: "N4" | "N5" | "English", vocabulary:
 test("a page groups what belongs together and leaves out empty fields", () => withWords(({ add, page, repository }) => {
   const added = add("N4", "閉まる", "to close", {
     kana: "しまる", example_sentence_1: "ドアが{閉まり}ます。 (The door closes.)", example_sentence_3: "九時に閉まる。",
-    common_collocations: "ドアが閉まる; 店が閉まる", similar_words: "{閉じる}(とじる, to shut); {終わる}",
+    common_collocations: "ドアが閉まる(the door closes); 店が閉まる(the shop closes, or goes out of business)", similar_words: "{閉じる}(とじる, to shut); {終わる}",
   });
   const [partOfSpeech] = repository.listTagTypes(added.workbookId);
   const verb = partOfSpeech.tags.find((tag) => tag.name === "動詞 (自動詞)")!;
@@ -40,14 +40,15 @@ test("a page groups what belongs together and leaves out empty fields", () => wi
     "Examples              1  ドアが閉まります。",
     "                         The door closes.",
     "                      3  九時に閉まる。", "", // The number is the key that plays it.
-    "Common Collocations   ドアが閉まる  ·  店が閉まる", "",
+    "Common Collocations   ドアが閉まる   the door closes",
+    "                      店が閉まる     the shop closes, or goes out of business", "",
     "Similar Words         閉じる  とじる  to shut",
     "                      終わる", "",
     "Review                New · not tested yet",
   ]);
   const spans = page(entry).rows.flat();
   assert.deepEqual(spans.filter(({ bold }) => bold).map(({ text }) => text), ["to close", "閉まり", "閉まる", "閉じる", "終わる"]);
-  assert.equal(spans.find(({ text }) => text === "The door closes.")?.italic, true);
+  for (const translation of ["The door closes.", "the door closes"]) assert.equal(spans.find(({ text }) => text === translation)?.italic, true);
 }));
 
 test("a word written in kana has no reading line, and custom fields keep their own", () => withWords(({ add, page, repository }) => {
@@ -60,8 +61,8 @@ test("a word written in kana has no reading line, and custom fields keep their o
 }));
 
 test("a verb pair shows both verbs on both pages, also when only one names the other", () => withWords(({ add, page }) => {
-  const close = add("N5", "閉める", "to close something", { kana: "しめる", common_collocations: "ドアを閉める、店" });
-  const shut = add("N4", "閉まる", "to be closed", { kana: "しまる", verb_pair: "{閉める}(他動詞, to close it: 窓を閉める)", common_collocations: "よく閉まる" });
+  const close = add("N5", "閉める", "to close something", { kana: "しめる", common_collocations: "ドアを閉める(to close the door)、店" });
+  const shut = add("N4", "閉まる", "to be closed", { kana: "しまる", verb_pair: "{閉める}(他動詞, to close it: 窓を閉める)", common_collocations: "よく閉まる(to close well)" });
   const pair = (entry: EntryRow) => { const all = lines(page(entry)); const first = all.findIndex((line) => line.startsWith("Verb Pair")); return all.slice(first, first + 2).map((line) => line.replace("Verb Pair", "").trim()); };
   assert.deepEqual(pair(shut), ["自  閉まる  しまる  this word    よく閉まる", "他  閉める  しめる  to close it  窓を閉める"]);
   assert.deepEqual(pair(close), ["他  閉める  しめる  this word     ドアを閉める", "自  閉まる  しまる  to be closed  よく閉まる"]);
@@ -88,6 +89,13 @@ test("related words link to workbooks of the same language only, and to the open
   assert.deepEqual(page(entry).links.map(({ id }) => id), [here.id]);
 }));
 
+test("collocations take one row each, and a translation without room beside its phrase goes below", () => withWords(({ add, page }) => {
+  const entry = add("N4", "下げる", "to lower", { common_collocations: "頭を下げる(to bow)、値段を下げる" });
+  const rows = (width: number) => { const all = lines(page(entry, width)); const first = all.findIndex((line) => line.startsWith("Common Coll")); return all.slice(first, all.indexOf("", first)); };
+  assert.deepEqual(rows(100), ["Common Collocations   頭を下げる     to bow", "                      値段を下げる"]);
+  assert.deepEqual(rows(50), ["Common Collocations 頭を下げる", "                       to bow", "                    値段を下げる"]);
+}));
+
 test("text in another format is shown as it was written", () => withWords(({ add, page }) => {
   const entry = add("N4", "消す", "to erase", { similar_words: "{止める} or 切る", verb_pair: "消える" });
   const all = lines(page(entry));
@@ -98,7 +106,7 @@ test("text in another format is shown as it was written", () => withWords(({ add
 test("every row fits the width, however narrow", () => withWords(({ add, page }) => {
   const entry = add("N4", "閉まる", "to close, as a door does by itself", {
     kana: "しまる", example_sentence_1: "電車のドアが閉まりますので、ご注意ください。(Please be careful, the doors are closing.)",
-    verb_pair: "{閉める}(しめる, 他動詞, to close something: ドアを閉める)", similar_words: "{閉じる}(とじる, to close things like eyes, books, and mouths)", common_collocations: "ドアが閉まる、店が閉まる",
+    verb_pair: "{閉める}(しめる, 他動詞, to close something: ドアを閉める)", similar_words: "{閉じる}(とじる, to close things like eyes, books, and mouths)", common_collocations: "ドアが閉まる(the door closes by itself, without anyone touching it)、店が閉まる",
   });
   for (const width of [20, 34, 60, 80, 178]) for (const line of lines(page(entry, width))) assert.ok(displayWidth(line) <= width, `${width}: ${line}`);
 }));

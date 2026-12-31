@@ -159,7 +159,13 @@ Braces and enclosing parentheses are hidden. Separators inside words or explanat
 
 ### Common Collocations
 
-Separate phrases with `、`, `,`, `;`, or ` / `. Entry details and practice review show them all in the same way, whichever you used. Separators inside parentheses, and a `/` without spaces as in `until/till`, belong to the phrase.
+Write a translation in parentheses after a phrase, and separate phrases with `、`, `,`, `;`, or ` / `:
+
+```text
+Common Collocations: 頭を下げる(to bow)、値段を下げる(to lower the price)
+```
+
+Entry details and practice review show one phrase per line, with its translation beside it in gray italics. Translations are optional, and all separators look the same. Separators inside parentheses, and a `/` without spaces as in `until/till`, belong to the text around them. A verb pair borrows only the phrase, without its translation.
 
 ## Import
 

@@ -46,8 +46,27 @@ export function oppositeDirection(direction: VerbDirection | ""): VerbDirection 
   return direction === "自" ? "他" : direction === "他" ? "自" : "";
 }
 
-/** Splits collocations at any usual separator. Separators inside parentheses belong to the phrase, and "/" needs spaces around it. */
-export function splitPhrases(value: string): string[] {
+export type Collocation = { phrase: string; /** Empty when none was written. */ translation: string };
+
+/** Separates a translation in parentheses at the end, which can have parentheses of its own. Parentheses elsewhere belong to the phrase. */
+function parseCollocation(text: string): Collocation {
+  if (!/[)）]$/.test(text)) return { phrase: text, translation: "" };
+  let depth = 0;
+  let start = text.length;
+  do {
+    start--;
+    if (/[)）]/.test(text[start])) depth++;
+    if (/[(（]/.test(text[start])) depth--;
+  } while (start > 0 && depth > 0);
+  const phrase = text.slice(0, start).trim();
+  return phrase && depth === 0 ? { phrase, translation: text.slice(start + 1, -1).trim() } : { phrase: text, translation: "" };
+}
+
+/**
+ * Reads collocations such as `頭を下げる(to bow)、値段を下げる(to lower the price)`. They can have any usual separator, but separators
+ * inside parentheses belong to the text there, and "/" needs spaces around it.
+ */
+export function parseCollocations(value: string): Collocation[] {
   const phrases = [""];
   let depth = 0;
   for (const [character] of value.matchAll(/\s+\/\s+|[^]/gu)) {
@@ -56,5 +75,5 @@ export function splitPhrases(value: string): string[] {
     if (depth === 0 && /^(?:[,;、，；／]|\s+\/\s+)$/.test(character)) phrases.push("");
     else phrases[phrases.length - 1] += character;
   }
-  return phrases.map((phrase) => phrase.trim()).filter(Boolean);
+  return phrases.map((phrase) => phrase.trim()).filter(Boolean).map(parseCollocation);
 }

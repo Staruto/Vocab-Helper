@@ -2,7 +2,7 @@ import type { EntryRow, RelatedEntry, WorkbookRow } from "../../data/db.js";
 import { presetValue } from "../../domain/attributes.js";
 import { vocabularyKey } from "../../domain/import-plan.js";
 import { VERB_PAIR_PRESET } from "../../domain/language-presets.js";
-import { oppositeDirection, parseRelatedWord, shownReading, splitPhrases, type RelatedWord } from "../../domain/related-words.js";
+import { oppositeDirection, parseCollocations, parseRelatedWord, shownReading, type RelatedWord } from "../../domain/related-words.js";
 import { parseSimilarWords } from "../../domain/similar-words.js";
 
 /** A related word on an entry's page. `target` is the entry that it opens, if a workbook has it. */
@@ -55,12 +55,12 @@ export function verbPairRows(workbook: WorkbookRow, entry: WordEntry, related: R
     if (respelled) { respelled.target = other; continue; }
     partners.push({
       word: other.vocabulary, reading: shownReading(other.vocabulary, other.kana), direction: oppositeDirection(mention.direction),
-      note: other.meaning, usage: splitPhrases(other.collocations)[0] ?? "", target: other, self: false,
+      note: other.meaning, usage: parseCollocations(other.collocations)[0]?.phrase ?? "", target: other, self: false,
     });
   }
   if (!partners.length || partners.some(({ self }) => self)) return partners;
   const direction = mentions.find((mention) => mention.direction)?.direction || oppositeDirection(partners[0].direction);
-  const phrases = splitPhrases(presetValue(workbook.metadataAttributes, entry, "common_collocations"));
+  const phrases = parseCollocations(presetValue(workbook.metadataAttributes, entry, "common_collocations")).map(({ phrase }) => phrase);
   return [{
     word: vocabulary, reading: shownReading(vocabulary, presetValue(workbook.metadataAttributes, entry, "kana")), direction, note: "this word",
     usage: phrases.find((phrase) => phrase.includes(vocabulary)) ?? mentions.find((mention) => mention.usage)?.usage ?? "", target: null, self: true,

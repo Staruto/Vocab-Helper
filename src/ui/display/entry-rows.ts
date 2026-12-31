@@ -2,7 +2,7 @@ import type { EntryRow, RelatedEntry, TagType, WorkbookRow } from "../../data/db
 import { entryAttributes } from "../../domain/attributes.js";
 import { calendarDay, daysBetween, localCalendarDay, shortDay } from "../../domain/calendar.js";
 import { VERB_PAIR_PRESET } from "../../domain/language-presets.js";
-import { shownReading, splitPhrases } from "../../domain/related-words.js";
+import { parseCollocations, shownReading, type Collocation } from "../../domain/related-words.js";
 import { exampleSentence } from "../../domain/styled-text.js";
 import { visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import { displayWidth, padLine, truncate, wrapSpans } from "../text-layout.js";
@@ -15,10 +15,9 @@ export type EntrySpan = { text: string; color?: string; bold?: boolean; italic?:
 export type EntryPage = { rows: EntrySpan[][]; links: RelatedEntry[] };
 
 const TEXT_COLOR = "white";
-const PHRASE_SEPARATOR = "  ·  ";
 const LABEL_GAP = 3;
 const COLUMN_GAP = 2;
-/** Columns that an explanation needs beside its word; with less room it runs on after the word. */
+/** Columns that an explanation needs beside its word or phrase. With less room it follows the word, or goes below the phrase. */
 const MIN_NOTE_WIDTH = 20;
 
 const gray = (text: string): EntrySpan => ({ text, color: AUXILIARY_TEXT_COLOR });
@@ -36,6 +35,18 @@ function exampleRows(examples: Array<{ number: string; value: string }>, vocabul
       ...wrapSpans(styled, width - LABEL_GAP).map((line, index) => [gray(padLine(index ? "" : number, LABEL_GAP)), ...line]),
       ...(translation ? wrapSpans([{ ...gray(translation), italic: true }], width - LABEL_GAP).map((line) => [space(LABEL_GAP), ...line]) : []),
     ];
+  });
+}
+
+/** One collocation per row, with the translations lined up beside them. */
+function collocationRows(collocations: Collocation[], width: number): EntrySpan[][] {
+  const phraseWidth = widest(collocations.map(({ phrase }) => phrase)) + LABEL_GAP;
+  const beside = width - phraseWidth >= MIN_NOTE_WIDTH;
+  const indent = beside ? phraseWidth : LABEL_GAP;
+  return collocations.flatMap(({ phrase, translation }) => {
+    const translated = translation ? wrapSpans([{ ...gray(translation), italic: true }], width - indent) : [];
+    if (!beside) return [...wrapSpans([plain(phrase)], width), ...translated.map((line) => [space(indent), ...line])];
+    return translation ? translated.map((line, index) => [plain(padLine(index ? "" : phrase, indent)), ...line]) : [[plain(phrase)]];
   });
 }
 
@@ -126,7 +137,7 @@ export function buildEntryPage({ workbook, entry, tagTypes, related, width, toda
     entry.meanings.flatMap((meaning, index) => meaning.trim()
       ? [textBlock(workbook.meaningAttributes[index]?.label ?? `Meaning ${index + 1}`, [{ ...plain(meaning.trim()), bold: index === 0 }])] : []),
     examples.length ? [{ label: "Examples", rows: (contentWidth: number) => exampleRows(examples, entry.vocabulary, contentWidth) }] : [],
-    collocations?.value ? [textBlock(collocations.field.label, [plain(splitPhrases(collocations.value).join(PHRASE_SEPARATOR))])] : [],
+    collocations?.value ? [{ label: collocations.field.label, rows: (contentWidth: number) => collocationRows(parseCollocations(collocations.value), contentWidth) }] : [],
     relatedBlock(verbPair, pairWords),
     relatedBlock(similarWords, similar),
     filled.filter(({ field }) => !field.presetKey).map(({ field, value }) => textBlock(field.label, [plain(value)])),
