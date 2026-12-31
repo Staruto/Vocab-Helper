@@ -144,6 +144,29 @@ test("row selection opens details and restores the search, the command draft, an
   }
 });
 
+test("Del deletes the selected word after a confirmation, and Backspace does not", { timeout: 30_000 }, async () => {
+  const DEL = "\x1b[3~";
+  await withTui(30, (repository) => {
+    const workbook = repository.createWorkbook("Delete key");
+    for (const word of ["alpha", "beta"]) repository.addEntry(workbook.id, word, "meaning");
+  }, async ({ key, pieces }) => {
+    await key(ENTER, /2 words · oldest first/);
+    await key("/view", /> \/view/);
+    await pieces(["\x1b[D", DEL], /> \/vie /); // Del edits the text while a command is typed.
+    await key(ESC, /↑ search box/);
+    await key(UP, /Esc leave search/);
+    await key(UP, /Enter details · Del delete · \/ commands/);
+    await pieces(["\x7f", UP], /Enter details/); // Up still moves to alpha, so Backspace asked nothing.
+    assert.match(await key(DEL, /Delete #1 alpha and its test history\?/), /Y delete · Esc keep/);
+    assert.match(await key(ESC, /Enter details/), /│ alpha/);
+    await key(DEL, /Delete #1 alpha/);
+    assert.doesNotMatch(await key("y", /alpha deleted\./), /│ alpha/);
+    await key(DEL, /Delete #2 beta/); // The next word is selected.
+    assert.doesNotMatch(await key("y", /beta deleted\./), /│ beta|Del delete/);
+    await pieces([DEL, ESC], /↑ search box/); // Nothing is left to delete, and the search box has the focus.
+  });
+});
+
 test("/edit, /view, and /delete act on the selected word, or ask for one", { timeout: 30_000 }, async () => {
   await withTui(30, (repository) => {
     const workbook = repository.createWorkbook("Commands");

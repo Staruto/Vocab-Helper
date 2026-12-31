@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput, useStdout } from "ink";
 import { type EntryRow, WorkbookRow } from "../../data/db.js";
 import { ChoiceRow } from "../components/choice-row.js";
-import { CaretInputLine } from "../components/text-input.js";
+import { CaretInputLine, useDeleteKeyCheck } from "../components/text-input.js";
 import { filterEntriesForSearch } from "../../domain/search.js";
 import { LIST_ORDER_OPTIONS, listOrderSummary } from "../../domain/list-order.js";
 import { restoreListPosition, type VocabularyListContext, type VocabularyListFocus } from "../../state/list-navigation.js";
@@ -55,7 +55,7 @@ function buildKeyHints({ mode, inputFocus, paletteActive, hasCommandText, search
   if (paletteActive) return ["↑↓ choose", "Enter run", "Esc clear"];
   if (hasCommandText) return ["Enter run", "Esc clear"];
   if (inputFocus === "search") return [...(searchDraft && hasResults ? ["Enter first result"] : []), ...(hasResults ? ["↑ list"] : []), "↓ commands", searchDraft ? "Esc clear search" : "Esc leave search"];
-  return [...(selectedEntry ? ["Enter details", ...entryMarkHints(selectedEntry)] : ["↑ search box"]), "/ commands", searching ? "Esc clear search" : "Esc menu"];
+  return [...(selectedEntry ? ["Enter details", ...entryMarkHints(selectedEntry), "Del delete"] : ["↑ search box"]), "/ commands", searching ? "Esc clear search" : "Esc menu"];
 }
 
 /** The workbook, always in the center like every other title, and today's progress. Narrow terminals drop the bar first, then the count. */
@@ -301,6 +301,8 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
     showError(`Unknown command: /${command}`);
   }
 
+  const isDeleteKey = useDeleteKeyCheck();
+
   useInput((input, key) => {
     if (key.ctrl && input === "c") {
       onQuit();
@@ -358,6 +360,11 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
 
     if (mode.kind === "command" && inputFocus === "table" && key.ctrl && (input === "t" || input === "r")) {
       changeSelectedMark(input === "t" ? toggleStar : toggleReviewSoon);
+      return;
+    }
+
+    if (mode.kind === "command" && inputFocus === "table" && key.delete && isDeleteKey()) {
+      if (selectedEntryId !== null) dispatchIntent({ type: "commandSubmitted", raw: `/delete ${selectedEntryId}` });
       return;
     }
 

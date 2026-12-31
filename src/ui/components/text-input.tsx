@@ -98,6 +98,19 @@ export function textActionFromRawInput(data: Buffer | string): TextEditAction | 
   return { kind: "insert", text: input };
 }
 
+/** Ink reports Backspace as Delete on most terminals. The returned check, called while handling a key, tells whether it really was Delete. */
+export function useDeleteKeyCheck(): () => boolean {
+  const { internal_eventEmitter: inputEvents } = useStdin();
+  const lastInput = useRef<Buffer | string>("");
+  useEffect(() => {
+    const remember = (data: Buffer | string): void => { lastInput.current = data; };
+    // First in line, so the key is known before any useInput handler runs.
+    inputEvents?.prependListener("input", remember);
+    return () => { inputEvents?.removeListener("input", remember); };
+  }, [inputEvents]);
+  return () => textActionFromRawInput(lastInput.current)?.kind === "delete";
+}
+
 type CaretInputLineProps = {
   value: string;
   onChange: (value: string) => void;

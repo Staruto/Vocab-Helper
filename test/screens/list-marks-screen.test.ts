@@ -20,16 +20,16 @@ test("Ctrl+T and Ctrl+R change the marks of the selected row in the vocabulary l
     assert.doesNotMatch(await key(CTRL_T, /Only tested words with no errors/), /★/);
     await key(CTRL_R, /Only tested words can be marked/);
 
-    assert.doesNotMatch(await key(UP, /Enter details · Ctrl\+R review soon · \/ commands/), /Ctrl\+T|Only tested/);
+    assert.doesNotMatch(await key(UP, /Enter details · Ctrl\+R review soon · Del delete · \/ commands/), /Ctrl\+T|Only tested/);
     const marked = await key(CTRL_R, /#2 +│ yellow-word △/);
     assert.match(marked, /yellow-word marked △\. Next test \w+ \d+(, \d+)?, before other words\./);
     assert.match(marked, /Ctrl\+R unmark/);
 
-    assert.doesNotMatch(await key(UP, /Ctrl\+T star · Ctrl\+R review soon/), /marked △/);
+    assert.doesNotMatch(await key(UP, /Ctrl\+T star · Ctrl\+R soon · Del delete/), /marked △/);
     const starred = await key(CTRL_T, /#1 +│ green-word ★/);
     assert.match(starred, /green-word starred ★\. Next test Nov 30(, 2026)?\. A mistake removes the star\./);
     assert.match(starred, /#2 +│ yellow-word △/);
-    assert.match(starred, /Ctrl\+T unstar · \//);
+    assert.match(starred, /Ctrl\+T unstar · Del delete · \//);
     await key(CTRL_R, /Remove the star before marking/);
     assert.doesNotMatch(await key(CTRL_T, /green-word unstarred\. Next test Oct 16/), /★/);
 
