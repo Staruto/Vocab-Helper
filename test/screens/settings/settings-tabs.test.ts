@@ -5,11 +5,11 @@ import { settingsTabWindow } from "../../../src/ui/screens/settings/settings-nav
 import { app, selectedTab, down, left, right, up } from "../../support/settings-app.js";
 
 test("settings row shows all sections whenever their labels fit", () => {
-  const allChanged = Array.from({ length: 6 }, () => true);
-  for (let selected = 0; selected < 6; selected++) {
-    assert.deepEqual(settingsTabWindow(57, selected), [0, 1, 2, 3, 4, 5]);
-    assert.deepEqual(settingsTabWindow(63, selected, allChanged), [0, 1, 2, 3, 4, 5]);
-    assert.ok(settingsTabWindow(62, selected, allChanged).length < 6);
+  const allChanged = Array.from({ length: 7 }, () => true);
+  for (let selected = 0; selected < 7; selected++) {
+    assert.deepEqual(settingsTabWindow(64, selected), [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(settingsTabWindow(71, selected, allChanged), [0, 1, 2, 3, 4, 5, 6]);
+    assert.ok(settingsTabWindow(70, selected, allChanged).length < 7);
     assert.ok(settingsTabWindow(40, selected, allChanged).includes(selected));
   }
 });
@@ -18,7 +18,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
   const a = await app(80);
   try {
     let rendered = await a.open();
-    assert.match(plain(rendered), /Settings - Settings keyboard test[^\n]*\n General +Attributes +Tags +Import +Appearance +TTS *\n─+/);
+    assert.match(plain(rendered), /Settings - Settings keyboard test[^\n]*\n General +Attributes +Tags +Import +Test +Appearance +TTS *\n─+/);
     assert.match(plain(rendered), /Daily goal +No goal/);
     assert.doesNotMatch(plain(rendered), /> Daily goal/);
     selectedTab(rendered, "General", true);
@@ -70,7 +70,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     await a.press(up, /←→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
     await a.press(down, /> Tier colors/); await a.press(" ", /> Tier colors \* +‹ Off ›/);
     assert.equal(a.read((r) => r.getTierColorsEnabled()), true); // Appearance is staged like every other section.
-    await a.press(up, /←→ tabs/); await a.press(left, /Default import file/);
+    await a.press(up, /←→ tabs/); await a.press(left, /Meaning questions/); await a.press(left, /Default import file/);
     await a.press(down, /> Source/); await a.press(" ", /> Source \* +‹ Paste ›/); await a.press(down); await a.press("\r", /Enter keep edit/); await a.press("missing-settings-file.txt"); await a.press("\r", /import file \* missing-settings-file/);
     await a.leave(/Unsaved settings changes/);
     await a.press("\r", /Could not|ENOENT|Cannot|Unable/);
@@ -78,20 +78,29 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     assert.equal(a.read((r) => r.getWorkbook(a.workbook.id)?.meaningAttributes[0].visible), true); // Nothing was written.
     await a.press("\r", /Enter keep edit/); await a.press("\x15"); await a.press(a.file); await a.press("\r", /Enter edit/);
     await a.press(down, /> Test data/); await a.press(" ", /> Test data \* +‹ Reset ›/); await a.press(up); await a.press(up, /> Source/);
-    await a.press(up, /←→ tabs/); await a.press(right, /Tier colors/); await a.press(right, /Text-to-speech/);
+    await a.press(up, /←→ tabs/); await a.press(right, /Meaning questions/);
+    await a.press(down, /> Meaning questions/); await a.press(" ", /> Meaning questions \* +‹ Off ›/);
+    await a.press(down, /> Sentence questions/); await a.press(" ", /At least one type of question stays on/);
+    rendered = await a.press(down, /> Words per test +15/);
+    assert.match(plain(rendered), /Sentence questions +‹ On ›/);
+    await a.press("\r", /Enter keep edit/); await a.press("\x15"); await a.press("0"); await a.press("\r", /whole number above 0/);
+    await a.press("\x15"); await a.press("20"); await a.press("\r", /> Words per test \* +20/);
+    await a.press(up); await a.press(up); selectedTab(await a.press(up, /←→ tabs/), "Test*", true);
+    await a.press(right, /Tier colors/); await a.press(right, /Text-to-speech/);
     await a.press(down, /> Text-to-speech/); await a.press(left, /‹ Disabled ›/);
     await a.press(up, /←→ tabs/); await a.press(right, /Daily goal/);
     assert.match(plain(await a.press(down)), /Daily goal \* +23/);
     await a.leave(/Unsaved settings changes/);
     await a.press(down); await a.press(down); await a.press("\r", /Daily goal \* +23/); // continue
     rendered = await a.leave(/Unsaved settings changes/);
-    assert.match(plain(rendered), /Changed: General, Attributes, Tags, Import, Appearance, TTS/);
+    assert.match(plain(rendered), /Changed: General, Attributes, Tags, Import, Test, Appearance, TTS/);
     await a.press("\r", /Page 1\/1/);
     a.read((r) => {
       const saved = r.getWorkbook(a.workbook.id)!;
       assert.equal(saved.dailyGoal, 23);
       assert.equal(saved.importFilePath, a.file);
       assert.deepEqual(saved.importDefaults, { source: "paste", preserveTestData: false });
+      assert.deepEqual(saved.testSettings, { types: ["sentence"], words: 20 });
       assert.equal(saved.meaningAttributes[0].visible, false);
       assert.equal(r.listTagTypes(saved.id)[0].visible, false);
       assert.equal(r.getTierColorsEnabled(), false);

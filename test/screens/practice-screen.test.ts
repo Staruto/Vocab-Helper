@@ -75,7 +75,7 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
     await key("\x1b", /Page 1\/1/);
     await key("/setting", /\/setting/);
     await key("\r", /General +Attributes/);
-    for (const section of [/Fields that every word/, /Organize tags/, /Default import file/, /Tier colors/, /Text-to-speech/]) {
+    for (const section of [/Fields that every word/, /Organize tags/, /Default import file/, /Meaning questions/, /Tier colors/, /Text-to-speech/]) {
       await key("\x1b[C", section);
     }
     await key("\x1b[B", /> Text-to-speech/);

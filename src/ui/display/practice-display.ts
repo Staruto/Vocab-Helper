@@ -1,9 +1,11 @@
 import type { EntryRow, WorkbookRow } from "../../data/db.js";
-import { presetValue } from "../../domain/attributes.js";
+import { exampleValues, presetValue } from "../../domain/attributes.js";
 import { calendarDay, daysBetween, localCalendarDay } from "../../domain/calendar.js";
+import { TEST_TYPES, type Question, type TestType } from "../../domain/questions.js";
 import { parseCollocations, shownReading } from "../../domain/related-words.js";
+import type { ExampleSentence } from "../../domain/styled-text.js";
 import { displayWidth, truncate, wrapSpans } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, SHOWN_TEXT_COLOR, TABLE_LINE_COLOR } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, SHOWN_TEXT_COLOR, TABLE_LINE_COLOR, TAG_BADGE_COLOR } from "../theme.js";
 import { usableRows } from "../viewport.js";
 import { exampleLines, type EntrySpan } from "./entry-rows.js";
 import { WORKBOOK_MENU_WIDTH } from "./workbook-display.js";
@@ -96,28 +98,78 @@ function cutLines(lines: EntrySpan[][], maxRows: number, width: number): EntrySp
   return kept;
 }
 
-/** The meaning that is asked, in at most `maxRows` lines. They are centered, so none ends with a space. */
-export function promptLines(text: string, width: number, maxRows: number): EntrySpan[][] {
-  const lines = wrapSpans([{ text, color: "white", bold: true }], width).map((spans) => spans.map((span) => ({ ...span, text: span.text.trimEnd() })));
-  return cutLines(lines, maxRows, width);
+/** A question on the page: a meaning with the word's tags, or a sentence with a blank for the word. */
+export type QuestionView = {
+  workbook: Pick<WorkbookRow, "metadataAttributes" | "meaningAttributes">;
+  entry: EntryRow;
+  /** The word's tags, short enough for a line. */
+  tags: string;
+  sentence: ExampleSentence | null;
+  /** The position of the meaning on the page, or null while a sentence is there without one. */
+  meaningIndex: number | null;
+  answerShown: boolean;
+  width: number;
+};
+
+/** The place of the word in a sentence. Lines do not break inside underscores. */
+const BLANK: EntrySpan = { text: "______", color: ACCENT_COLOR, background: SELECTED_ROW_COLOR, bold: true };
+/** Rows for one meaning below the answer line, and for the meaning that stands in for a missing translation. */
+const MAX_MEANING_ROWS = 2;
+const MAX_STAND_IN_ROWS = 3;
+
+/** Lines for the middle of the page, where a space at the end would move them to the left. */
+function centeredLines(spans: EntrySpan[], maxRows: number, width: number): EntrySpan[][] {
+  const lines = wrapSpans(spans, width).map((line) => line.map((span, index) => index < line.length - 1 ? span : { ...span, text: span.text.trimEnd() }));
+  return cutLines(lines, Math.max(0, maxRows), width);
+}
+
+/** Next to a translation, the meaning is a hint of one line, so that most questions have the same height. */
+function sentenceLines({ workbook, entry, meaningIndex, answerShown, width }: QuestionView, { sentence, translation }: ExampleSentence, maxRows: number): EntrySpan[][] {
+  const meaning = meaningIndex === null ? [] : centeredLines([
+    { text: `${workbook.meaningAttributes[meaningIndex]?.label ?? "Meaning"}: `, color: AUXILIARY_TEXT_COLOR }, { text: entry.meanings[meaningIndex]?.trim() || "-", color: "white" },
+  ], Math.min(translation ? 1 : MAX_STAND_IN_ROWS, maxRows - 1), width);
+  const text = centeredLines(sentence.map((span): EntrySpan => {
+    if (span.highlight) return answerShown ? { text: span.text, color: HIGHLIGHT_COLOR, bold: true } : BLANK;
+    return span.translation ? { text: span.text, color: AUXILIARY_TEXT_COLOR, italic: true } : { text: span.text, color: "white", bold: true };
+  }), maxRows - meaning.length, width);
+  const translated = translation ? centeredLines([{ text: translation, color: AUXILIARY_TEXT_COLOR, italic: true }], maxRows - meaning.length - text.length, width) : [];
+  return [...text, ...translated, ...meaning];
+}
+
+/** What the page asks, in at most `maxRows` lines. When rows are short, the tags go before the meaning, and a translation before its sentence. */
+export function questionLines(view: QuestionView, maxRows: number): EntrySpan[][] {
+  if (view.sentence) return sentenceLines(view, view.sentence, maxRows);
+  const lines = centeredLines([{ text: view.entry.meanings[view.meaningIndex ?? 0]?.trim() || "-", color: "white", bold: true }], maxRows, view.width);
+  return view.tags && lines.length < maxRows ? [...lines, [{ text: view.tags, color: TAG_BADGE_COLOR }]] : lines;
+}
+
+/** Rows that a question needs. For a sentence they include its word and its longest meaning, so that nothing moves when these appear. */
+export function questionRows(view: QuestionView, maxRows: number): number {
+  const views = view.sentence ? [view.meaningIndex, ...view.entry.meanings.keys()].flatMap((meaningIndex) => [false, true].map((answerShown) => ({ ...view, meaningIndex, answerShown }))) : [view];
+  return Math.max(...views.map((state) => questionLines(state, maxRows).length));
 }
 
 /**
- * What the page shows once the answer is out: the word, a meaning that the question did not show, and an example. A word without example
- * sentences shows its collocations. When rows are short, the meaning goes first.
+ * What the page shows once the answer is out. After a meaning: the word, another of its meanings, and an example, or its collocations when it
+ * has none. When rows are short, the meaning goes first. After a sentence: the word with its tags, and the meanings that are not on the page.
  */
-export function answerLines({ workbook, entry, meaningIndex, width, maxRows }: {
-  workbook: Pick<WorkbookRow, "metadataAttributes">; entry: EntryRow; /** The meaning that the question shows. */ meaningIndex: number; width: number; maxRows: number;
-}): EntrySpan[][] {
+export function answerLines({ workbook, entry, tags, sentence, meaningIndex, width }: QuestionView, maxRows: number): EntrySpan[][] {
   if (maxRows <= 0) return [];
   const fields = workbook.metadataAttributes;
   const reading = shownReading(entry.vocabulary, presetValue(fields, entry, "kana"));
-  const word: EntrySpan[] = [{ text: entry.vocabulary, color: "white", bold: true }, ...(reading ? [{ text: `   ${reading}`, color: AUXILIARY_TEXT_COLOR }] : [])];
-  const otherMeaning = [...entry.meanings.slice(meaningIndex + 1), ...entry.meanings.slice(0, meaningIndex)].map((text) => text.trim()).find(Boolean);
-  const example = [1, 2, 3, 4, 5].map((number) => presetValue(fields, entry, `example_sentence_${number}`)).find(Boolean);
-  const { sentence, translation } = example ? exampleLines(example, entry.vocabulary, width) : { sentence: collocationLines(presetValue(fields, entry, "common_collocations"), width), translation: [] };
-  const parts = { meaning: otherMeaning ? wrapSpans([{ text: otherMeaning, color: "white" }], width) : [], sentence, translation };
-  const rows = { meaning: Math.min(2, parts.meaning.length), sentence: Math.min(2, sentence.length), translation: Math.min(1, translation.length) };
+  const word: EntrySpan[] = [
+    { text: entry.vocabulary, color: "white", bold: true }, ...(reading ? [{ text: `   ${reading}`, color: AUXILIARY_TEXT_COLOR }] : []),
+    ...(sentence && tags ? [{ text: `   ${tags}`, color: TAG_BADGE_COLOR }] : []),
+  ];
+  const others = meaningIndex === null ? entry.meanings : [...entry.meanings.slice(meaningIndex + 1), ...entry.meanings.slice(0, meaningIndex)];
+  const meanings = others.filter((text) => text.trim()).map((text) => cutLines(wrapSpans([{ text: text.trim(), color: "white" }], width), MAX_MEANING_ROWS, width));
+  if (sentence) return [word, ...cutLines(meanings.flat(), maxRows - 1, width)];
+  const example = exampleValues(fields, entry).at(0);
+  const parts = {
+    meaning: meanings.at(0) ?? [],
+    ...(example ? exampleLines(example, entry.vocabulary, width) : { sentence: collocationLines(presetValue(fields, entry, "common_collocations"), width), translation: [] }),
+  };
+  const rows = { meaning: parts.meaning.length, sentence: Math.min(2, parts.sentence.length), translation: Math.min(1, parts.translation.length) };
   for (const part of ["meaning", "meaning", "sentence", "translation", "sentence"] as const) {
     if (1 + rows.meaning + rows.sentence + rows.translation > maxRows && rows[part]) rows[part]--;
   }
@@ -145,24 +197,38 @@ export type ResultsLayout = {
   viewport: number;
 };
 
+export type TypeScore = { type: TestType; right: number; total: number };
+
+/** How each type went, or nothing when the test had only one. */
+export function typeScores(questions: Question[], missed: Question[]): TypeScore[] {
+  const count = (list: Question[], type: TestType) => list.filter((question) => question.type === type).length;
+  const scores = TEST_TYPES.map((type) => ({ type, right: count(questions, type) - count(missed, type), total: count(questions, type) })).filter(({ total }) => total);
+  return scores.length > 1 ? scores : [];
+}
+
 const RESULTS_FIXED_ROWS = 8; // Title, score, progress line, today, heading, rule, another test, and key hints.
 const RESULTS_GAPS = 4;
 
-export function resultsLayout(terminalRows: number, missedCount: number): ResultsLayout {
+/** `scoreRows` are the scores of the types, which stand above today's goal. */
+export function resultsLayout(terminalRows: number, missedCount: number, scoreRows = 0): ResultsLayout {
   const gap = terminalRows < MIN_FULL_HEIGHT ? 0 : 1;
-  const room = Math.max(2, usableRows(terminalRows) - RESULTS_FIXED_ROWS - gap * RESULTS_GAPS);
+  const room = Math.max(2, usableRows(terminalRows) - RESULTS_FIXED_ROWS - scoreRows - gap * (scoreRows ? RESULTS_GAPS + 1 : RESULTS_GAPS));
   if (missedCount > room) return { topRows: 0, gap, viewport: room - 1 }; // One row says that there are more.
   return { topRows: gap ? Math.min(MAX_TOP_ROWS, Math.floor((room - missedCount) / 4)) : 0, gap, viewport: missedCount };
 }
 
 /** Below this width, the missed words are listed without their readings. */
 const MIN_READING_WIDTH = 60;
+/** The type of the question is left out where it would leave the meaning less than this. */
+const MIN_MEANING_WIDTH = 8;
 
-/** Columns of the missed words. The meaning takes what the others leave. */
-export function missedColumns(words: string[], readings: string[], width: number): { word: number; reading: number; meaning: number; nextTest: number } {
+/** Columns of the missed words. The meaning takes what the others leave. `types` are empty when the test had only one. */
+export function missedColumns(words: string[], readings: string[], types: string[], width: number): { word: number; reading: number; meaning: number; type: number; nextTest: number } {
   const widest = (texts: string[]) => Math.max(0, ...texts.map(displayWidth));
   const word = Math.min(Math.max(12, widest(words)) + 2, Math.floor(width * 0.35));
   const reading = width >= MIN_READING_WIDTH && widest(readings) ? Math.min(widest(readings) + 2, Math.floor(width * 0.25)) : 0;
   const nextTest = 11;
-  return { word, reading, meaning: Math.max(1, width - 3 - word - reading - 2 - nextTest), nextTest };
+  const free = width - 3 - word - reading - 2 - nextTest;
+  const type = widest(types) && free >= MIN_MEANING_WIDTH + widest(types) + 2 ? widest(types) + 2 : 0;
+  return { word, reading, meaning: Math.max(1, free - type), type, nextTest };
 }

@@ -8,6 +8,7 @@ import { VocabularyRepository } from "../../src/data/db.js";
 import { createOrchestrationController } from "../../src/state/ink-orchestration.js";
 import { createOrchestrationCapabilities } from "../../src/state/orchestration-runner.js";
 import { createInitialState } from "../../src/state/orchestration.js";
+import { meaningQuestion } from "../support/questions.js";
 
 test("session persistence schedules from final errors and counts all answers", () => {
   const repository = new VocabularyRepository(":memory:");
@@ -39,11 +40,11 @@ test("real practice stages answers, discards cancellation, and saves on the comp
     const second = repository.addEntry(workbook.id, "second", "meaning");
     const controller = createOrchestrationController(createInitialState(workbook), createOrchestrationCapabilities(repository), () => {});
     const dispatch = controller.dispatch;
-    await dispatch({ type: "practiceStarted", candidates: [first, second] });
+    await dispatch({ type: "practiceStarted", questions: [first, second].map(meaningQuestion) });
     await dispatch({ type: "practiceAnswerSubmitted", answer: "wrong" });
     await dispatch({ type: "practiceCancelled" });
     assert.deepEqual(repository.getEntry(first.id), first);
-    await dispatch({ type: "practiceStarted", candidates: [first, second] });
+    await dispatch({ type: "practiceStarted", questions: [first, second].map(meaningQuestion) });
     await dispatch({ type: "practiceAnswerSubmitted", answer: "wrong" });
     await dispatch({ type: "practiceAnswerRevealed" });
     await dispatch({ type: "practiceContinued" });

@@ -6,7 +6,7 @@ export type VerbDirection = "自" | "他";
 export type RelatedWord = { word: string; reading: string; direction: VerbDirection | ""; note: string; usage: string };
 
 /** Makes readings comparable: katakana and hiragana are the same, and spaces do not count. */
-function kanaKey(text: string): string {
+export function kanaKey(text: string): string {
   return text.normalize("NFC").replace(/\s/g, "").replace(/[ァ-ヶ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60));
 }
 
@@ -15,12 +15,30 @@ export function shownReading(word: string, reading: string): string {
   return kanaKey(word) === kanaKey(reading) ? "" : reading.trim();
 }
 
+/** The readings of an entry, which can have several, such as `あく / すく`. */
+function readings(kana: string): string[] {
+  return kana.split(/[,、，;；/／・]/).map(kanaKey).filter(Boolean);
+}
+
 /**
- * Whether an entry is read as given, so that 十分 (じゅうぶん) is not taken for 十分 (じゅっぷん). An entry can have several readings, such as
- * `あく / すく`. Without a reading on one of the sides, nothing speaks against it.
+ * Whether an entry is read as given, so that 十分 (じゅうぶん) is not taken for 十分 (じゅっぷん). Without a reading on one of the sides,
+ * nothing speaks against it.
  */
 export function readsAs(kana: string, reading: string): boolean {
-  return !reading.trim() || !kana.trim() || kana.split(/[,、，;；/／・]/).some((part) => kanaKey(part) === kanaKey(reading));
+  return !reading.trim() || !kana.trim() || readings(kana).includes(kanaKey(reading));
+}
+
+/** Whether two entries share a reading. */
+export function soundsLike(kana: string, otherKana: string): boolean {
+  return readings(kana).some((reading) => readings(otherKana).includes(reading));
+}
+
+/** An inflected word in kana, such as `たって` for 建って, because 建つ is read `たつ`. */
+export function inflectedReadings(word: string, kana: string, form: string): string[] {
+  let stem = 0;
+  while (stem < form.length && form[stem] === word[stem]) stem++;
+  const ending = kanaKey(word.slice(stem));
+  return readings(kana).filter((reading) => reading.endsWith(ending)).map((reading) => reading.slice(0, reading.length - ending.length) + kanaKey(form.slice(stem)));
 }
 
 /** Whether kana can be the reading of a word: the kana inside the word must appear in it in the same order. */

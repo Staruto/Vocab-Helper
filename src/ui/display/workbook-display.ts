@@ -14,11 +14,16 @@ export function parseDailyGoalInput(input: string): number | null {
   return goal;
 }
 
+/** A bar for `ProgressText`, which colors the part that is done. */
+export function progressBar(count: number, total: number, width: number): string {
+  const filled = Math.floor(Math.min(count / total, 1) * width);
+  return "━".repeat(filled) + "─".repeat(width - filled);
+}
+
 export function buildWorkbookProgress(workbook: Pick<WorkbookRow, "todayPracticeCount" | "dailyGoal">, barWidth = 10): WorkbookProgress {
   const { todayPracticeCount: count, dailyGoal: goal } = workbook;
-  const filled = goal === null ? 0 : Math.floor(Math.min(count / goal, 1) * barWidth);
   return {
-    bar: goal === null ? " ".repeat(barWidth) : "━".repeat(filled) + "─".repeat(barWidth - filled),
+    bar: goal === null ? " ".repeat(barWidth) : progressBar(count, goal, barWidth),
     label: goal === null ? `Today ${count} words` : `Today ${count}/${goal}`,
     color: practiceColor(count, goal),
   };

@@ -1,6 +1,7 @@
 import { PracticeSessionResult, CreateWorkbookInput, defaultDbPath, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, MeaningAttribute, MeaningPromotionImpact, MetadataAttribute, RelatedEntry, TagType, TagUpdateImpact, WorkbookSettingsChanges, WorkbookAttributesDraft, WorkbookConfigurationInput, WorkbookRow, WorkbookSummary, WorkbookTagsDraft, WorkbookUpdateImpact, VocabularyRepository } from "./db.js";
 
 import type { ListOrder } from "../domain/list-order.js";
+import type { Question } from "../domain/questions.js";
 import type { SavedWord } from "../domain/saved-words.js";
 
 export class VocabularyBackend {
@@ -92,7 +93,7 @@ export class VocabularyBackend {
   listDailyPractice(workbookId: number): import("./db.js").DailyPracticeRow[] { return this.repository.listDailyPractice(workbookId); }
   getEntryStats(entryId: number) { return this.repository.getEntryStats(entryId); }
   completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] { return this.repository.completePracticeSession(workbookId, results, completedDay); }
-  selectPracticeCandidates(workbookId: number, count: number): EntryRow[] { return this.repository.selectPracticeCandidates(workbookId, count); }
+  selectPracticeQuestions(workbookId: number, count: number): Question[] { return this.repository.selectPracticeQuestions(workbookId, count); }
   setReviewSoon(entryId: number, reviewSoon: boolean): EntryRow { return this.repository.setReviewSoon(entryId, reviewSoon); }
   setStarred(entryId: number, starred: boolean): EntryRow { return this.repository.setStarred(entryId, starred); }
   increasePriority(entryId: number): EntryRow { return this.repository.increasePriority(entryId); }

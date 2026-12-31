@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "../domain/calendar.js";
 import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 22;
+export const CURRENT_SCHEMA_VERSION = 23;
 
 export type SchemaMigration = {
   version: number;
@@ -427,6 +427,30 @@ SCHEMA_MIGRATIONS.push({
   apply(db) {
     db.exec(`ALTER TABLE workbooks ADD COLUMN longer_waits INTEGER NOT NULL DEFAULT 1
       CHECK (longer_waits IN (0, 1));`);
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 23,
+  apply(db) {
+    // Until now every test asked for the meaning. Only the last one is known: it was right if the word has no errors or a streak.
+    db.exec(`
+      CREATE TABLE entry_test_history (
+        id INTEGER PRIMARY KEY,
+        entry_id INTEGER NOT NULL,
+        test_type TEXT NOT NULL,
+        practice_day TEXT NOT NULL,
+        wrong_answers INTEGER NOT NULL CHECK (wrong_answers >= 0),
+        FOREIGN KEY (entry_id) REFERENCES entries(id) ON DELETE CASCADE
+      );
+      CREATE INDEX entry_test_history_entry ON entry_test_history (entry_id);
+      INSERT INTO entry_test_history (entry_id, test_type, practice_day, wrong_answers)
+        SELECT entry_id, 'meaning', CASE WHEN length(last_tested) = 10 THEN last_tested ELSE COALESCE(date(last_tested, 'localtime'), last_tested) END,
+          CASE WHEN error_count = 0 OR correct_streak > 0 THEN 0 ELSE 1 END
+        FROM entry_stats WHERE last_tested IS NOT NULL ORDER BY last_tested, entry_id;
+      ALTER TABLE workbooks ADD COLUMN test_types TEXT NOT NULL DEFAULT 'meaning,sentence' CHECK (test_types <> '');
+      ALTER TABLE workbooks ADD COLUMN test_words INTEGER NOT NULL DEFAULT 15 CHECK (test_words > 0);
+    `);
   },
 });
 

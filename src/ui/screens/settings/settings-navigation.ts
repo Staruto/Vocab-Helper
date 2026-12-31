@@ -1,4 +1,4 @@
-export const SETTINGS_SECTIONS = ["General", "Attributes", "Tags", "Import", "Appearance", "TTS"] as const;
+export const SETTINGS_SECTIONS = ["General", "Attributes", "Tags", "Import", "Test", "Appearance", "TTS"] as const;
 export type SettingsSection = typeof SETTINGS_SECTIONS[number];
 
 export function settingsTabLabel(index: number, changed: readonly boolean[] = []): string {

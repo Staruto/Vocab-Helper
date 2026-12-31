@@ -53,8 +53,11 @@ export function highlightWord(spans: StyledTextSpan[], vocabulary: string): Styl
     : span.text.split(pattern).flatMap((text, index) => text ? [{ text, highlight: index % 2 === 1 }] : []));
 }
 
+/** `translation` is empty when none was written. */
+export type ExampleSentence = { sentence: StyledTextSpan[]; translation: string };
+
 /** An example sentence for reading: the word stands out, and a translation at the end is taken out of the sentence. */
-export function exampleSentence(value: string, vocabulary: string): { sentence: StyledTextSpan[]; translation: string } {
+export function exampleSentence(value: string, vocabulary: string): ExampleSentence {
   const spans = highlightWord(parseExampleSentence(value) ?? [{ text: value, highlight: false }], vocabulary);
   const translation = spans.at(-1)?.translation ? spans.pop()!.text.trim() : "";
   const last = spans.at(-1);
