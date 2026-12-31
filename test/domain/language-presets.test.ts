@@ -1,4 +1,4 @@
-import { createAddDetailEditor, detailEditRows, saveDetailEditor, updateDetailEditor } from "../../src/state/detail-editor.js";
+import { createAddDetailEditor, saveDetailEditor, updateDetailEditor } from "../../src/state/detail-editor.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -9,7 +9,7 @@ import { VocabularyRepository, WorkbookConfigurationInput, WorkbookRow } from ".
 import { createPresetAttributes, entryAttributes, isPresetActivationInput } from "../../src/domain/attributes.js";
 import { LANGUAGE_PRESET_DEFINITIONS } from "../../src/domain/language-presets.js";
 import { assertDatabaseIntegrity, runSchemaMigrations, SCHEMA_MIGRATIONS } from "../../src/data/schema.js";
-import { buildDetailSections } from "../../src/ui/display/detail-display.js";
+import { parseSimilarWords } from "../../src/domain/similar-words.js";
 import { filterEntriesForSearch } from "../../src/domain/search.js";
 import { parseLabeledTextImport } from "../../src/domain/import.js";
 
@@ -100,21 +100,18 @@ test("inactive presets leave prompts, detail, visible search, and import while a
     const entry = repository.addEntry(workbook.id, "猫", "cat", ["cat"], { kana: "ねこ", example_sentence_1: "hidden example" });
     workbook = repository.updateWorkbookAttributes(workbook.id, { vocabularyLabel: workbook.vocabularyLabel, fields: workbook.metadataAttributes.filter((field) => field.role !== "vocabulary").map((field) => ({ ...field, active: field.presetKey === "example_sentence_1", visible: field.presetKey === "kana" || field.visible })) });
     assert.deepEqual(entryAttributes(workbook.metadataAttributes).map((field) => field.key), ["example_sentence_1"]);
-    assert.deepEqual(buildDetailSections(workbook, entry, []).attributes, [{ key: "Example Sentence 1", value: "hidden example" }]);
     assert.deepEqual(filterEntriesForSearch([entry], workbook, [], "ねこ"), []);
     assert.deepEqual(filterEntriesForSearch([entry], workbook, [], "hidden example"), []);
     const preview = parseLabeledTextImport("Japanese: 猫\nPrimary Meaning: cat\n読み方 (kana): ignored\nExample Sentence 1: imported", workbook, []);
     assert.equal(preview.entries[0].attributes.kana, undefined);
     assert.equal(preview.entries[0].attributes.example_sentence_1, "imported");
     assert.equal(preview.issues.filter((issue) => issue.kind === "ignored-field").length, 1);
-    let state = createAddDetailEditor(workbook);
-    assert.deepEqual(detailEditRows(workbook, []).filter((row) => row.kind === "attribute").map((row) => row.label), ["Example Sentence 1"]);
-    for (const value of ["new word", "cat", "example"]) {
-      state = updateDetailEditor(state, { type: "change", value }, workbook, []);
-      state = updateDetailEditor(state, { type: "move", delta: 1 }, workbook, []);
-    }
-    state = updateDetailEditor(state, { type: "exit" }, workbook, []);
-    state = saveDetailEditor(state, workbook, (draft) => repository.addEntry(workbook.id, draft.vocabulary, draft.meanings[0], draft.meanings, draft.attributes, draft.tagIds));
+    const context = { workbook, tagTypes: [] };
+    let state = createAddDetailEditor(context);
+    assert.equal(state.text, "Japanese: \nPrimary Meaning: \nExample Sentence 1: ");
+    state = updateDetailEditor(state, { type: "change", text: "Japanese: new word\nPrimary Meaning: cat\nExample Sentence 1: example", cursor: 0 }, context);
+    state = updateDetailEditor(state, { type: "exit" }, context);
+    state = saveDetailEditor(state, context, (draft) => repository.addEntry(workbook.id, draft.vocabulary, draft.meanings[0], draft.meanings, draft.attributes, draft.tagIds));
     assert.ok(state.original);
     assert.equal(state.original.attributes.example_sentence_1, "example");
   } finally { repository.close(); }
@@ -229,10 +226,7 @@ test("existing Japanese workbooks get an optional Verb Pair with Similar Words f
       const workbook = repository.createWorkbook("Japanese", "Japanese", "JP");
       const value = String(db.prepare("SELECT value FROM entry_field_values WHERE entry_id = 2 AND field_id = 2").get()?.value);
       const entry = repository.addEntry(workbook.id, "open", "open", ["open"], { verb_pair: value, similar_words: value });
-      const details = buildDetailSections(workbook, entry, []).attributes;
-      const pair = details.find((field) => field.key === "Verb Pair");
-      assert.equal(pair?.similarWords?.length, 2);
-      assert.deepEqual(pair?.similarWords, details.find((field) => field.key === "Similar Words")?.similarWords);
+      assert.equal(parseSimilarWords(entry.attributes.verb_pair)?.length, 2);
     } finally { repository.close(); }
     assertDatabaseIntegrity(db);
   } finally { db.close(); }

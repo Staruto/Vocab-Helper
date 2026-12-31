@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { RelatedEntry, WorkbookRow } from "../../data/db.js";
 import { vocabularyKey } from "../../domain/import-plan.js";
 import { groupSavedWords, savedWordNote, type SavedWord } from "../../domain/saved-words.js";
+import { readEntryText, tagTypeAt } from "../../domain/entry-text.js";
 import { adjacentEntryId, detailNavigationLabel } from "../display/detail-display.js";
-import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
+import { draftSummary, editorLayout } from "../display/editor-display.js";
+import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, readDetailDraft, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
 import { type TtsProvider } from "../../tts/tts.js";
 import { ttsTargetForKey } from "../../tts/tts-target.js";
 import { useTtsPlayback } from "../use-tts-playback.js";
@@ -14,7 +16,7 @@ import { firstVisibleIndex, moreIndicator, usableRows } from "../viewport.js";
 import { backend } from "../services.js";
 import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { padLine } from "../text-layout.js";
-import { AUXILIARY_TEXT_COLOR, ERROR_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
+import { AUXILIARY_TEXT_COLOR, DANGER_COLOR, ERROR_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { ChoiceRow } from "../components/choice-row.js";
 import { EntryDetails } from "../components/entry-details.js";
 import { EntryEditor } from "../components/entry-editor.js";
@@ -35,29 +37,31 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
   const { message: audioMessage, stop: stopAudio, play: playAudio } = useTtsPlayback(tts);
   const [entries, setEntries] = useState(() => backend.listEntries(workbook.id));
   const [tagTypes] = useState(() => backend.listTagTypes(workbook.id));
+  const context = useMemo(() => ({ workbook, tagTypes }), [workbook, tagTypes]);
   const [editor, setEditor] = useState(() => {
-    if (entryId === null) return createAddDetailEditor(workbook);
+    if (entryId === null) return createAddDetailEditor(context);
     const entry = backend.getEntry(entryId);
-    return entry && entry.workbookId === workbook.id ? createDetailEditor(entry, editing) : null;
+    return entry && entry.workbookId === workbook.id ? createDetailEditor(entry, context, editing) : null;
   });
   const editorRef = useRef(editor);
   const [savedWords] = useState(() => groupSavedWords(backend.listSavedWords(workbook.id)));
   /** Other entries that already have the word that is typed, if saving it would repeat them. */
   function repeatedWords(current: DetailEditorState): SavedWord[] {
-    const key = vocabularyKey(current.draft.vocabulary);
+    const key = vocabularyKey(readEntryText(current.text, context).vocabulary);
     if (current.original && vocabularyKey(current.original.vocabulary) === key) return [];
     return (savedWords.get(key) ?? []).filter((word) => word.entryId !== current.original?.id);
   }
+  const draft = useMemo(() => editor && (editor.mode === "edit" || editor.mode === "confirm") ? readDetailDraft(editor, context) : null, [editor?.mode, editor?.text, editor?.savedText, context]);
   const page = useEntryPage(workbook, editor?.mode === "view" ? editor.original : null, tagTypes, width);
   const [selectedLink, setSelectedLink] = useState<number | null>(null);
   const selectedLinkRef = useRef(selectedLink);
   function selectLink(next: number | null): void { selectedLinkRef.current = next; setSelectedLink(next); }
   function replaceEditor(next: DetailEditorState): void { editorRef.current = next; setEditor(next); if (next.mode === "cancelled") onCancel(); }
   function dispatch(action: import("../../state/detail-editor.js").DetailEditorAction): void {
-    if (editorRef.current) replaceEditor(updateDetailEditor(editorRef.current, action, workbook, tagTypes));
+    if (editorRef.current) replaceEditor(updateDetailEditor(editorRef.current, action, context));
   }
   function applyMark(change: ReturnType<typeof toggleStar>): void {
-    replaceEditor(createDetailEditor(change.entry));
+    replaceEditor(createDetailEditor(change.entry, context));
     setBoundaryMessage(change.message);
   }
   useEffect(() => { stopAudio(); }, [entryId, editing, tts]);
@@ -69,7 +73,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
     if (action === "confirmChoice") {
       const choice = detailExitChoices(current)[current.exitChoice];
       if (choice.action === "save") {
-        const saved = saveDetailEditor(current, workbook, (draft, options) => current.original
+        const saved = saveDetailEditor(current, context, (draft, options) => current.original
           ? backend.updateEntry(current.original.id, draft.vocabulary, draft.meanings[0], draft.meanings, draft.attributes, draft.tagIds, options)
           : backend.addEntry(workbook.id, draft.vocabulary, draft.meanings[0], draft.meanings, draft.attributes, draft.tagIds));
         replaceEditor(saved);
@@ -108,11 +112,19 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
   if (!editor) return <Box flexDirection="column"><Text color={ERROR_COLOR}>{padLine("This vocabulary is no longer available.", width)}</Text><HintBar hints={["Esc back"]} width={width} /></Box>;
   const entry = editor.original;
   const repeated = repeatedWords(editor);
+  /** The one line about the draft, with whatever needs attention most. */
+  function draftNote(indent: string): JSX.Element {
+    const note = (text: string, color: string) => <Text color={color} wrap="truncate-end">{`${indent}${text}` || " "}</Text>;
+    if (editor?.error) return note(editor.error, ERROR_COLOR);
+    if (repeated.length) return note(savedWordNote(repeated), YELLOW_TIER_COLOR);
+    if (!draft || draft.problem) return note(draft?.problem ?? "", DANGER_COLOR);
+    const { cleared, changed } = draftSummary(draft, !entry);
+    return <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{indent}<Text color={DANGER_COLOR}>{cleared}</Text>{cleared && changed ? " " : ""}{changed || (cleared || indent ? "" : " ")}</Text>;
+  }
   if (editor.mode === "confirm") {
     return <Box flexDirection="column">
       <PageTitle text="Unsaved vocabulary changes" width={width} />
-      {repeated.length ? <Text color={YELLOW_TIER_COLOR}>{padLine(savedWordNote(repeated), width)}</Text>
-        : <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Choose what to do with your staged changes.", width)}</Text>}
+      {draftNote("")}
       <Text>{padLine("", width)}</Text>
       {detailExitChoices(editor).map((choice, index) => <ChoiceRow key={choice.label} text={choice.label} selected={index === editor.exitChoice} width={width} color="white" />)}
       <Text>{padLine("", width)}</Text>
@@ -120,8 +132,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
     </Box>;
   }
   if (editor.mode === "tags" && editor.picker) {
-    const picker = editor.picker;
-    const type = tagTypes.find((type) => type.id === picker.typeId)!;
+    const { picker, picker: { type } } = editor;
     const viewport = Math.max(1, height - 6);
     const first = firstVisibleIndex(type.tags.length, picker.cursor, viewport);
     return <Box flexDirection="column">
@@ -133,10 +144,11 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
       <HintBar hints={[["↑↓ choose", "↑↓"], "Space toggle", ["Enter keep and back", "Enter keep"], "Ctrl+S exit", "Esc cancel"]} width={width} />
     </Box>;
   }
-  if (editor.mode === "edit") return <Box flexDirection="column">
-    <EntryEditor workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} editor={editor} onChange={(value) => dispatch({ type: "change", value })} maxRows={usableRows(height) - 2} />
-    {repeated.length && !editor.error ? <Text color={YELLOW_TIER_COLOR}>{padLine(savedWordNote(repeated), width)}</Text> : <Text color={ERROR_COLOR}>{padLine(editor.error, width)}</Text>}
-    <HintBar hints={[["↑↓ choose", "↑↓"], "Enter edit tags", "Esc/Ctrl+S exit"]} width={width} />
+  if (editor.mode === "edit" && draft) return <Box flexDirection="column">
+    <EntryEditor context={context} editor={editor} draft={draft} width={width} height={height} dispatch={dispatch} />
+    {draftNote("  ")}
+    {editorLayout(height, width).spacious ? <Text> </Text> : null}
+    <HintBar indent={2} hints={[["↑↓ move", "↑↓"], ...(tagTypeAt(editor, context) ? ["Enter choose tags"] : []), ...(draft.complete ? [] : [["Ctrl+T missing fields", "Ctrl+T fields"] as const]), ["Ctrl+U clear", "Ctrl+U"], "Esc/Ctrl+S exit"]} width={width} />
   </Box>;
   if (!entry || !page) return <Box />;
   const currentIndex = entries.findIndex((item) => item.id === entry.id);

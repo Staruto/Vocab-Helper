@@ -1,5 +1,3 @@
-import { StyledTextSpan, wrapStyledText } from "./styled-text.js";
-
 export type SimilarWord = { word: string; explanation?: string };
 
 const SEPARATORS = ",;/、，；／";
@@ -46,11 +44,4 @@ export function parseSimilarWords(value: string): SimilarWord[] | null {
     } else if (cursor === separatorStart) return null;
   }
   return items.length ? items : null;
-}
-
-export function similarWordLines(items: SimilarWord[], width: number, measure: (text: string) => number): StyledTextSpan[][] {
-  return items.flatMap((item) => wrapStyledText([
-    { text: item.word, highlight: true },
-    ...(item.explanation ? [{ text: `  ${item.explanation}`, highlight: false }] : []),
-  ], width, measure));
 }
