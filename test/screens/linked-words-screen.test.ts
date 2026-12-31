@@ -60,3 +60,18 @@ test("a selected link scrolls into view, and practice shows related words withou
   assert.doesNotMatch(await key(ENTER, /Enter\/Esc back/), /Tab/);
   await key(ENTER, /Question 2\/2/);
 }));
+
+test("a word that two workbooks have opens its other copy and comes back", { timeout: 30_000 }, () => withTui(40, (repository) => {
+  const n4 = repository.createWorkbook("N4", "日本語", "JP");
+  repository.addEntry(n4.id, "会議", "conference");
+  repository.addEntry(repository.createWorkbook("N5", "日本語", "JP").id, "会議", "meeting");
+  repository.setCurrentWorkbookId(n4.id);
+}, async ({ key }) => {
+  await key(ENTER, /Page 1\/1/);
+  await key("/view 1", /view 1/);
+  assert.match(await key(ENTER, /Tab linked words/), /Also In +N5 +meeting/);
+  await key("\t", /Enter open in N5/);
+  assert.match(await key(ENTER, /Esc back to 会議/), /会議 {2}N5[\s\S]*Also In +N4 +conference/);
+  await key("\t", /Enter open in N4/);
+  assert.match(await key(ENTER, /Also In +N5/), /Esc back$/); // Going to the copy that led here goes back to it.
+}));

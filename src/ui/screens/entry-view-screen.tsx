@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { RelatedEntry, WorkbookRow } from "../../data/db.js";
+import { EntryRow, RelatedEntry, WorkbookRow } from "../../data/db.js";
 import { adjacentEntryId, detailNavigationLabel } from "../display/detail-display.js";
 import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
 import { type TtsProvider } from "../../tts/tts.js";
@@ -19,6 +19,9 @@ import { EntryEditor } from "../components/entry-editor.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
 import { playHints } from "../entry-hints.js";
+
+/** Another entry of the word that is open is told apart by its workbook. */
+const openName = (link: RelatedEntry, { vocabulary }: EntryRow): string => link.vocabulary === vocabulary ? `in ${link.workbookName}` : link.vocabulary;
 
 export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom = null, otherWorkbook = false, tts, onCreated, onNavigate, onOpenLink, onCancel, onQuit }: {
   workbook: WorkbookRow; entryId: number | null; editing?: boolean;
@@ -134,7 +137,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
     detailNavigationLabel(currentIndex >= 0 ? entries[currentIndex + 1] ?? null : null, "next"),
   ] as const;
   const linkHints: KeyHint[] = !page.links.length ? [] : selectedLink === null ? [["Tab linked words", "Tab links"]]
-    : [...(page.links.length > 1 ? ["Tab next link"] : []), [`Enter open ${page.links[selectedLink].vocabulary}`, "Enter open"]];
+    : [...(page.links.length > 1 ? ["Tab next link"] : []), [`Enter open ${openName(page.links[selectedLink], entry)}`, "Enter open"]];
   return <Box flexDirection="column">
     <EntryDetails title={{ vocabulary: entry.vocabulary, neighbors, note: otherWorkbook ? workbook.name : undefined }} page={page} width={width} selectedLink={selectedLink} maxRows={usableRows(height) - 1 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}

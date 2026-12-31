@@ -95,6 +95,8 @@ Press Enter on a word to open its details, or use `/view`. The word is the title
 
 Related words that you have in a workbook are underlined. Tab selects one, Shift+Tab goes the other way, and Enter opens it. Esc returns to the word you came from, and from there to the list. A word can open from any workbook of the same language, with the open workbook first; the title then names the other workbook, and Left/Right moves through that one.
 
+The same word can be in more than one workbook, or twice in one. Each copy keeps its own text and reviews. **Also In** on its page lists the other copies by workbook, with their meaning, and their reading if it differs. These are links too, so you can go from one copy to the other.
+
 In edit mode, Up/Down selects vocabulary, meaning, optional attribute, or tag-type rows. Review fields are read-only. The selected row starts with `>` and uses the selected text color for both key and value on the normal terminal background. Its text value is immediately editable with a white block caret initially at the end. Left/Right moves the caret instead of changing entries. Changed keys receive a `*`; they use the selected text color while selected and yellow otherwise. Restoring the original value clears the marker. Changes remain staged until saved.
 
 All tag types appear while editing, including hidden types and types with no assignments. Press Enter on a tag-type row to open its checkbox picker: Up/Down selects, Space toggles, Enter stages the selections, and Esc cancels the picker. Ctrl+S stages the current picker selections and requests exit.
