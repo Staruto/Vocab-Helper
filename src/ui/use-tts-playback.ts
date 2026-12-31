@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import type { EntryRow, WorkbookRow } from "../data/db.js";
 import { type TtsProvider } from "../tts/tts.js";
+import { ttsTargetForKey } from "../tts/tts-target.js";
+
+export type TtsPlayback = ReturnType<typeof useTtsPlayback>;
 
 export function useTtsPlayback(tts: TtsProvider) {
   const [message, setMessage] = useState("");
@@ -24,5 +28,13 @@ export function useTtsPlayback(tts: TtsProvider) {
       setMessage(error instanceof Error ? error.message : "Could not play audio.");
     });
   }
-  return { message, stop, play };
+  /** Handles the keys that `playHints` lists. Returns false for any other key. */
+  function pressKey(workbook: WorkbookRow, entry: EntryRow, input: string): boolean {
+    if (input.toLowerCase() === "s") { stop(); return true; }
+    const languageCode = workbook.vocabularyLanguageCode;
+    const target = languageCode && tts.supports(languageCode) ? ttsTargetForKey(workbook, entry, input) : null;
+    if (languageCode && target) play(languageCode, target.text);
+    return target !== null;
+  }
+  return { message, stop, pressKey };
 }

@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { VocabularyRepository } from "../../src/data/db.js";
 import { defaultTtsConfigDirectory, DEFAULT_VOICEVOX_ENDPOINT, TtsEngineConfigStore } from "../../src/tts/tts-engine-config.js";
+import { DOWN, ENTER, ESC, UP, withTui } from "../support/tui.js";
 
 test("vocabulary and practice details report a saved VOICEVOX voice reset and support normal navigation", { timeout: 30_000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-practice-screen-"));
@@ -95,29 +96,46 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
     await key("\x1b", /Page 1\/1/);
     for (const retry of [false, true]) {
       await key("/test 1", /\/test 1/);
-      await key("\r", /Question 1\/1/);
+      await key("\r", /Question 1 of 1/);
       if (retry) {
-        await key("wrong", /Answer:.*wrong/);
+        await key("wrong", /> wrong/);
         await key("\r", /Incorrect!/);
-        await key("\r", /Enter\/Esc back/);
-        await key("\r", /Retry round 1/);
+        assert.doesNotMatch(stripVTControlCharacters(output), /^ *word *$/m);
+        await key("\r", /P vocabulary · S stop · Tab view details · Enter continue/);
+        assert.match(stripVTControlCharacters(output), /^ *word *$/m);
+        await key("p", /Choose a voice first\./);
+        await key("\r", /Retry round 1 · question 1 of 1/);
+        assert.doesNotMatch(stripVTControlCharacters(output), /Choose a voice/);
       }
       for (const retryKey of ["\t", "\b", "\x7f"]) {
-        await key("mistake", /Answer:.*mistake/);
-        await key("\r", /Tab\/Backspace retry/);
-        assert.match(stripVTControlCharacters(output), /Answer:.*mistake/);
-        assert.doesNotMatch(stripVTControlCharacters(output), /Review/);
-        await key(retryKey, /Tab cycle meanings/);
-        assert.doesNotMatch(stripVTControlCharacters(output), /mistake|Incorrect!/);
+        await key("mistake", /> mistake/);
+        await key("\r", /Tab\/Backspace retry · Enter show answer/);
+        assert.match(stripVTControlCharacters(output), /> mistake +Incorrect!/);
+        assert.doesNotMatch(stripVTControlCharacters(output), /^ *word *$/m);
+        await key(retryKey, /Enter submit/);
+        assert.doesNotMatch(stripVTControlCharacters(output), /mistake|Incorrect!|Tab/);
       }
-      await key("word", /Answer:.*word/);
-      await key("\r", /Tab view details/);
-      await key("\t", /Enter\/Esc back/);
-      assert.match(stripVTControlCharacters(output), /^\s*word\s*$/m);
-      assert.match(stripVTControlCharacters(output), retry ? /P vocabulary/ : /P vocabulary · S stop · Ctrl\+T star · Ctrl\+R review soon · Enter/);
+      await key("word", /> word/);
+      await key("\r", /> word +Correct!/);
       await key("p", /Choose a voice first\./);
-      await key(retry ? "\r" : "\x1b", retry ? /Final initial-round score: 0\/1/ : /Final initial-round score: 1\/1/);
-      await key("\r", /Page 1\/1/);
+      await key("s", /Tab view details/);
+      assert.doesNotMatch(stripVTControlCharacters(output), /Choose a voice/);
+      await key("\t", /Enter continue · Esc back/);
+      assert.match(stripVTControlCharacters(output), /^\s*word\s*$/m);
+      assert.match(stripVTControlCharacters(output), retry ? /P vocabulary · S stop · Enter/ : /P play · S stop · Ctrl\+T star · Ctrl\+R review soon · Enter/);
+      await key("p", /Choose a voice first\./);
+      if (retry) {
+        await key("\r", /0 of 1 right the first time/);
+        assert.match(stripVTControlCharacters(output), /Missed words +Next test\s+> word +definition +in 7 days/);
+        await key("\r", /Review +Yellow/);
+        await key("p", /Choose a voice first\./);
+        await key("\x1b", /\+ Another test/);
+      } else {
+        await key("\x1b", /> word +Correct!/);
+        await key("\r", /1 of 1 right the first time/);
+        assert.match(stripVTControlCharacters(output), /No missed words\./);
+      }
+      await key("\x1b", /Page 1\/1/);
     }
     assert.equal(stderr, "");
     const verify = new VocabularyRepository(path);
@@ -134,3 +152,45 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("the results show today's goal, open a missed word, and start another test", { timeout: 30_000 }, () => withTui(14, (repository) => {
+  const workbook = repository.createWorkbook("Results");
+  repository.updateWorkbookSettingsSections(workbook.id, { dailyGoal: 4 });
+  for (let number = 1; number <= 7; number++) repository.addEntry(workbook.id, `word${number}`, `meaning${number}`);
+}, async ({ key }) => {
+  await key(ENTER, /Page 1\//);
+  await key("/test 7", /test 7/);
+  let text = await key(ENTER, /Question 1 of 7/);
+  const typeAndSubmit = async (word: string, expected: RegExp) => {
+    await key(word, new RegExp(`> ${word}`));
+    return key(ENTER, expected);
+  };
+  const right = () => typeAndSubmit(text.match(/meaning(\d)/)![0].replace("meaning", "word"), /Correct!/); // Words come in any order.
+  await right();
+  for (let question = 2; question <= 7; question++) {
+    await key(ENTER, new RegExp(`Question ${question} of 7`));
+    await typeAndSubmit("wrong", /Incorrect!/);
+    await key(ENTER, /Enter continue/);
+  }
+  for (let question = 1; question <= 6; question++) {
+    text = await key(ENTER, new RegExp(`Retry round 1 · question ${question} of 6`));
+    await right();
+  }
+  text = await key(ENTER, /1 of 7 right the first time/);
+  assert.match(text, /Test finished - Results/);
+  assert.match(text, /Today +7\/4 +━{20} +goal met/);
+  assert.match(text, /^ +> word\d +meaning\d +in 7 days/m);
+  assert.match(text, /Enter open · Esc back/);
+  const missed = new Set(text.match(/word\d/g));
+  for (let index = 2; index <= 6; index++) for (const word of (await key(DOWN, /^ +> word\d/m)).match(/word\d/g)!) missed.add(word);
+  assert.equal(missed.size, 6);
+  assert.match(await key(DOWN, /> \+ Another test/), /↑ more above\s[\s\S]*Enter start · Esc back/);
+  await key(DOWN, /^ +> word\d/m); // Goes around the list.
+  await key(UP, /> \+ Another test/);
+  const last = (await key(UP, /^ +> word\d/m)).match(/> (word\d)/)![1];
+  assert.match(await key(ENTER, /Review +Yellow · next test/), new RegExp(`^ +${last}`));
+  await key(ESC, new RegExp(`> ${last}`));
+  await key(DOWN, /> \+ Another test/);
+  await key(ENTER, /Question 1 of 7/);
+  assert.match(await key(ESC, /Page 1\//), /Today 7\/4/);
+}));

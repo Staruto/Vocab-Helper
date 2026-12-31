@@ -70,8 +70,8 @@ function session(count: number, sessionWorkbook = workbook) {
       await dispatch({ type: "practiceAnswerSubmitted", answer: value });
     },
     async continue() {
-      if (state.practice.feedback === "Incorrect!" && state.practice.phase !== "detail") await dispatch({ type: "practiceDetailRequested" });
-      await dispatch({ type: state.practice.phase === "detail" ? "practiceDetailContinued" : "practiceRetryAdvanced" });
+      await dispatch({ type: "practiceAnswerRevealed" });
+      await dispatch({ type: "practiceContinued" });
     },
   };
 }
@@ -130,9 +130,9 @@ test("the screen controller saves once for rapid repeated input", async () => {
   await controller.dispatch({ type: "practiceAnswerSubmitted", answer: "wrong" });
   assert.equal(controller.getState().practice.score, 1);
   assert.equal(s.saves, 0);
-  const saving = controller.dispatch({ type: "practiceRetryAdvanced" });
+  const saving = controller.dispatch({ type: "practiceContinued" });
   assert.equal(controller.getState().practice.phase, "saving");
-  await controller.dispatch({ type: "practiceRetryAdvanced" });
+  await controller.dispatch({ type: "practiceContinued" });
   await saving;
   assert.equal(controller.getState().practice.phase, "done");
   assert.equal(s.saves, 1);
@@ -152,7 +152,7 @@ test("practice loading and saving stay internal while results and failures remai
   assert.deepEqual(visible, ["initial"]);
   await controller.dispatch({ type: "practiceAnswerSubmitted", answer: "word1" });
   s.capabilities.practice.completePracticeSession = () => { throw new Error("Save failed"); };
-  const saving = controller.dispatch({ type: "practiceRetryAdvanced" });
+  const saving = controller.dispatch({ type: "practiceContinued" });
   assert.equal(controller.getState().practice.phase, "saving");
   assert.equal(visible.at(-1), "initial");
   await saving;
@@ -170,7 +170,7 @@ test("disposed controllers suppress late state notifications and further effects
   const controller = createOrchestrationController(createInitialState(workbook), s.capabilities, () => { notifications++; });
   await controller.dispatch({ type: "practiceStarted", candidates: s.entries });
   await controller.dispatch({ type: "practiceAnswerSubmitted", answer: "word1" });
-  const saving = controller.dispatch({ type: "practiceRetryAdvanced" });
+  const saving = controller.dispatch({ type: "practiceContinued" });
   controller.dispose();
   const before = notifications;
   await saving;

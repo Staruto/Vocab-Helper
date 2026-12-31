@@ -75,7 +75,7 @@ Results of an action, questions, and errors appear above the command input: ques
 
 Pages hold up to 20 entries and shrink to fit shorter terminals, so the title, column headers, and selected row stay visible down to 14 rows. Resizing keeps the selected entry on the visible page. Command suggestions and the list-order picker may temporarily cover part of the page. The selected word stays in view.
 
-The other pages also fit terminals down to 14 rows. Long lists follow the selection. The workbook menu is a centered list that gives up its blank rows before it scrolls; below 20 rows it shows one line per workbook, without the word counts. Entry details, the practice review, and data-loss warnings scroll with Up/Down when they do not fit. Short terminals drop blank rows and secondary headings, and the TTS section also hides its Cache area.
+The other pages also fit terminals down to 14 rows. Long lists follow the selection. The workbook menu is a centered list that gives up its blank rows before it scrolls; below 20 rows it shows one line per workbook, without the word counts. Entry details, also during a test, and data-loss warnings scroll with Up/Down when they do not fit. Short terminals drop blank rows and secondary headings, and the TTS section also hides its Cache area. A test question cuts a long meaning when it has no room for all of it.
 
 With the command input focused, Esc first clears any typed text and closes the suggestions. Otherwise it clears an active search, wherever the focus is, or returns to the workbook menu when there is none. `/help` opens a full-page command list; Up/Down scrolls it when it does not fit, and Esc or Enter closes it.
 
@@ -144,7 +144,7 @@ Existing supported-language workbooks are upgraded automatically, including work
 
 ### Example Sentences
 
-In any Example Sentence 1-5 preset, surround keywords with `{...}` and translations with `(...)`. Entry details and practice review list the sentences under **Examples**, numbered with the keys that play them. Keywords display in cyan bold and translations in auxiliary gray italics, with both kinds of brackets hidden. For example, `She lives {near the station}. (translation)` highlights the keyword and puts the translation on its own line below. A sentence without `{...}` highlights the word where it appears exactly as you saved it, except a single kana. Multiple and adjacent pairs are supported; surrounding text keeps its normal style. Empty pairs disappear. Unmatched or nested groups stay literal while independent valid pairs still format.
+In any Example Sentence 1-5 preset, surround keywords with `{...}` and translations with `(...)`. Entry details, also during a test, list the sentences under **Examples**, numbered with the keys that play them. Keywords display in cyan bold and translations in auxiliary gray italics, with both kinds of brackets hidden. For example, `She lives {near the station}. (translation)` highlights the keyword and puts the translation on its own line below. A sentence without `{...}` highlights the word where it appears exactly as you saved it, except a single kana. Multiple and adjacent pairs are supported; surrounding text keeps its normal style. Empty pairs disappear. Unmatched or nested groups stay literal while independent valid pairs still format.
 
 This works with `/add`, `/edit`, and `/import`, including renamed presets. The original text, including braces, is kept for editing. Workbook list columns keep their compact display.
 
@@ -157,7 +157,7 @@ Similar Words: {閉じる}(とじる, to shut things like books and eyes) {終�
 Verb Pair: {閉まる}(しまる, 自動詞, to close by itself: ドアが閉まる)
 ```
 
-Entry details and practice review show one item per line, with the parts lined up: 自 or 他, the word in cyan bold, its reading in gray, the explanation, and the usage. All parts are optional. A missing reading comes from the word's own entry, if you have one. In details, words that you have in a workbook are [links](#adding-viewing-and-editing-entries).
+Entry details, also during a test, show one item per line, with the parts lined up: 自 or 他, the word in cyan bold, its reading in gray, the explanation, and the usage. All parts are optional. A missing reading comes from the word's own entry, if you have one. In details, words that you have in a workbook are [links](#adding-viewing-and-editing-entries).
 
 A verb pair starts with the word itself, so both verbs are together, with one of its collocations as the usage. Naming the pair in one of the two entries is enough: the other one shows it too, with the meaning and first collocation of the verb that names it. Nothing of this is written into your entries.
 
@@ -171,7 +171,7 @@ Write a translation in parentheses after a phrase, and separate phrases with `�
 Common Collocations: 頭を下げる(to bow)、値段を下げる(to lower the price)
 ```
 
-Entry details and practice review show one phrase per line, with its translation beside it in gray italics. Translations are optional, and all separators look the same. Separators inside parentheses, and a `/` without spaces as in `until/till`, belong to the text around them. A verb pair borrows only the phrase, without its translation.
+Entry details, also during a test, show one phrase per line, with its translation beside it in gray italics. Translations are optional, and all separators look the same. Separators inside parentheses, and a `/` without spaces as in `until/till`, belong to the text around them. A verb pair borrows only the phrase, without its translation.
 
 ## Import
 
@@ -210,11 +210,15 @@ Daily practice counts each word once per completed session, excluding retries. P
 
 Daily totals persist across restarts and entry edits, imports, and deletions. Tracking starts with this feature; past totals cannot be reconstructed from existing learning statistics. New and existing workbooks start with no goal.
 
-Run `/test` to begin a practice session. For workbooks with multiple meanings, press Tab to show the next meaning, wrapping through the workbook's meaning order. Empty meanings display as `-`. Switching preserves your typed answer. Every new question starts on the primary meaning, including retry questions.
+Run `/test` to begin a practice session. The page asks one word at a time: its meaning and tags, with the answer line below. The line under the title has one segment for each word: green for right and red for wrong the first time, violet for the word being asked, and gray for the words to come. For workbooks with multiple meanings, press Tab to show the next meaning, wrapping through the workbook's meaning order. Empty meanings display as `-`. Switching preserves your typed answer. Every new question starts on the primary meaning, including retry questions.
+
+The answer appears below the question: the word with its reading, another of its meanings, and an example sentence, or its collocations when it has no example. It appears at once when you are right. When you are wrong, Tab or Backspace lets you type again, and Enter shows the answer. After that, Tab opens the full details, Enter goes on, and the keys that play the word and its examples work as in entry details.
+
+Words that you miss come back in retry rounds until each one is right. Then the results show how many words were right the first time, today's progress, and the missed words with their next test. Enter opens the details of a missed word, and **Another test** starts a session of the same size.
 
 Learning results are saved together when you advance past the final correct answer, after all retries finish. Test Count includes every answer; correct initial answers lower Error Count, wrong answers raise it (up to 3), and correct retries leave it unchanged. Esc or Ctrl+C before completion discards the unfinished session. If saving fails, Enter retries saving and Esc discards the results.
 
-Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15, and entries answered correctly several sessions in a row [wait longer](#longer-waits) too. Words marked to review soon come first once their day arrives, then new entries, followed by entries due today or earlier, then future entries to fill the session, with future starred entries and then marked words still waiting last; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. The **Review** line in entry details shows the tier, the next test or since when it is due, how many sessions in a row went right, and the day of the last test. After an answer in practice it leaves out the next test, which is only set when the session ends. The title in edit mode also shows Test Count and Error Count.
+Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15, and entries answered correctly several sessions in a row [wait longer](#longer-waits) too. Words marked to review soon come first once their day arrives, then new entries, followed by entries due today or earlier, then future entries to fill the session, with future starred entries and then marked words still waiting last; higher Error Count takes priority within due and future groups, with random ties. `/test` defaults to 15 entries; `/test [count]` changes the session size. The **Review** line in entry details shows the tier, the next test or since when it is due, how many sessions in a row went right, and the day of the last test. During a test it leaves out the next test, which is only set when the session ends. The title in edit mode also shows Test Count and Error Count.
 
 ### Starred words
 

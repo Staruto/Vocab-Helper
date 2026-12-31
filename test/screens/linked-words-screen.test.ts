@@ -54,9 +54,10 @@ test("a selected link scrolls into view, and practice shows related words withou
   assert.match(await key("\t", /to end/), /more above/);
   await key(ESC, /Page 1\//);
   await key("/test 2", /test 2/);
-  await key(ENTER, /Question 1\/2/);
+  await key(ENTER, /Question 1 of 2/);
   await key("wrong", /wrong/);
   await key(ENTER, /Incorrect!/);
-  assert.doesNotMatch(await key(ENTER, /Enter\/Esc back/), /Tab/);
-  await key(ENTER, /Question 2\/2/);
+  await key(ENTER, /Tab view details/);
+  assert.doesNotMatch(await key("\t", /Enter continue · Esc back/), /Tab/);
+  await key(ENTER, /Question 2 of 2/);
 }));

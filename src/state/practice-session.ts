@@ -15,8 +15,12 @@ export type PracticeSessionState = {
   detailSourcePhase: "initial" | "retry";
   score: number;
   feedback: string | null;
+  /** The word is on the page: at once after a right answer, and on request after a wrong one. */
+  answerShown: boolean;
   results: PracticeSessionResult[];
   completedDay: string | null;
+  /** Once the results are saved, the entries that were wrong the first time. */
+  missed: EntryRow[];
   error: string | null;
 };
 
@@ -27,11 +31,12 @@ export type PracticeSessionIntent =
   | { type: "answerChanged"; answer: string }
   | { type: "answerSubmitted"; answer: string }
   | { type: "answerRetried" }
+  | { type: "answerRevealed" }
   | { type: "detailRequested" }
-  | { type: "detailContinued" }
+  | { type: "detailClosed" }
+  | { type: "continued" }
   | { type: "starToggled" }
   | { type: "reviewSoonToggled" }
-  | { type: "retryAdvanced" }
   | { type: "saveRetried" }
   | { type: "saveSucceeded"; entries: EntryRow[] }
   | { type: "saveFailed"; error: string };
@@ -64,8 +69,10 @@ export function createPracticeSessionState(): PracticeSessionState {
     detailSourcePhase: "initial",
     score: 0,
     feedback: null,
+    answerShown: false,
     results: [],
     completedDay: null,
+    missed: [],
     error: null,
   };
 }
@@ -97,9 +104,16 @@ export function practiceReviewSoon(state: Omit<PracticeSessionState, "phase"> & 
   return state.results.find((result) => result.entryId === entry.id)?.reviewSoon ?? false;
 }
 
+/** Whether each word was right the first time, or null for the words that have no answer yet. */
+export function firstAnswers(state: Pick<PracticeSessionState, "candidates" | "results" | "missed"> & { phase: string }): Array<boolean | null> {
+  if (state.phase === "done") return state.candidates.map(({ id }) => !state.missed.some((entry) => entry.id === id));
+  const answers = new Map(state.results.map((result) => [result.entryId, result.answers[0]]));
+  return state.candidates.map(({ id }) => answers.get(id) ?? null);
+}
+
 function requestSave(state: PracticeSessionState, completedDay: string): PracticeSessionTransition {
   return {
-    state: { ...state, phase: "saving", completedDay, currentEntry: null, meaningIndex: 0, feedback: null, error: null },
+    state: { ...state, phase: "saving", completedDay, currentEntry: null, meaningIndex: 0, feedback: null, answerShown: false, error: null },
     effects: [{ type: "saveRequested", results: state.results, completedDay }],
   };
 }
@@ -123,30 +137,32 @@ export function updatePracticeSession(
 
   if (intent.type === "cancelled") return { state: createPracticeSessionState(), effects: [] };
 
+  const onQuestion = state.phase === "initial" || state.phase === "retry";
+
   if (intent.type === "meaningCycled") {
-    if ((state.phase !== "initial" && state.phase !== "retry") || state.feedback !== null || !state.currentEntry || intent.meaningCount < 2) return { state, effects: [] };
+    if (!onQuestion || state.feedback !== null || !state.currentEntry || intent.meaningCount < 2) return { state, effects: [] };
     return { state: { ...state, meaningIndex: (state.meaningIndex + 1) % intent.meaningCount }, effects: [] };
   }
 
   if (intent.type === "answerChanged") {
-    if ((state.phase !== "initial" && state.phase !== "retry") || state.feedback) return { state, effects: [] };
+    if (!onQuestion || state.feedback) return { state, effects: [] };
     return { state: { ...state, error: null }, effects: [] };
   }
 
   if (intent.type === "answerSubmitted") {
-    if ((state.phase !== "initial" && state.phase !== "retry") || state.feedback || !state.currentEntry) return { state, effects: [] };
+    if (!onQuestion || state.feedback || !state.currentEntry) return { state, effects: [] };
     const isCorrect = intent.answer.trim() === state.currentEntry.vocabulary;
     const existing = state.results.find((result) => result.entryId === state.currentEntry!.id);
     const result = { entryId: state.currentEntry.id, answers: [...(existing?.answers ?? []), isCorrect] };
     const results = existing ? state.results.map((item) => item.entryId === result.entryId ? result : item) : [...state.results, result];
     return {
-      state: { ...state, results, feedback: isCorrect ? "Correct!" : "Incorrect!", score: state.score + (state.phase === "initial" && isCorrect ? 1 : 0) },
+      state: { ...state, results, feedback: isCorrect ? "Correct!" : "Incorrect!", answerShown: isCorrect, score: state.score + (state.phase === "initial" && isCorrect ? 1 : 0) },
       effects: [],
     };
   }
 
   if (intent.type === "answerRetried") {
-    if ((state.phase !== "initial" && state.phase !== "retry") || state.feedback !== "Incorrect!" || !state.currentEntry) return { state, effects: [] };
+    if (!onQuestion || state.feedback !== "Incorrect!" || state.answerShown || !state.currentEntry) return { state, effects: [] };
     const results = state.results.flatMap((result) => {
       if (result.entryId !== state.currentEntry!.id) return [result];
       const answers = result.answers.slice(0, -1);
@@ -155,9 +171,18 @@ export function updatePracticeSession(
     return { state: { ...state, results, feedback: null }, effects: [] };
   }
 
+  if (intent.type === "answerRevealed") {
+    if (!onQuestion || state.feedback === null || state.answerShown) return { state, effects: [] };
+    return { state: { ...state, answerShown: true }, effects: [] };
+  }
+
   if (intent.type === "detailRequested") {
-    if ((state.phase !== "initial" && state.phase !== "retry") || state.feedback === null || !state.currentEntry) return { state, effects: [] };
+    if ((state.phase !== "initial" && state.phase !== "retry") || !state.answerShown) return { state, effects: [] };
     return { state: { ...state, phase: "detail", detailSourcePhase: state.phase }, effects: [] };
+  }
+
+  if (intent.type === "detailClosed") {
+    return state.phase === "detail" ? { state: { ...state, phase: state.detailSourcePhase }, effects: [] } : { state, effects: [] };
   }
 
   if (intent.type === "starToggled") {
@@ -183,25 +208,22 @@ export function updatePracticeSession(
 
   if (intent.type === "saveSucceeded") {
     return state.phase === "saving"
-      ? { state: { ...state, phase: "done", candidates: intent.entries, results: [], retryRound: [], nextRetryRound: [], currentEntry: null, feedback: null, error: null }, effects: [] }
+      ? { state: { ...state, phase: "done", candidates: intent.entries, missed: intent.entries.filter(({ id }) => state.results.some((result) => result.entryId === id && !result.answers[0])), results: [], retryRound: [], nextRetryRound: [], currentEntry: null, feedback: null, error: null }, effects: [] }
       : { state, effects: [] };
   }
 
-  if (intent.type === "detailContinued" || intent.type === "retryAdvanced") {
-    if (!state.currentEntry) return { state, effects: [] };
-    const fromDetail = intent.type === "detailContinued";
-    if (fromDetail ? state.phase !== "detail" : ((state.phase !== "initial" && state.phase !== "retry") || state.feedback !== "Correct!")) return { state, effects: [] };
-    const source = fromDetail ? state.detailSourcePhase : state.phase === "retry" ? "retry" : "initial";
-    const incorrect = fromDetail && state.feedback !== "Correct!";
-    const queued = incorrect ? [...state.nextRetryRound, state.currentEntry] : state.nextRetryRound;
+  if (intent.type === "continued") {
+    if (!state.currentEntry || !state.answerShown) return { state, effects: [] };
+    const source = (state.phase === "detail" ? state.detailSourcePhase : state.phase) === "retry" ? "retry" : "initial";
+    const queued = state.feedback === "Correct!" ? state.nextRetryRound : [...state.nextRetryRound, state.currentEntry];
     const round = source === "initial" ? state.candidates : state.retryRound;
     const nextIndex = state.index + 1;
     if (nextIndex < round.length) {
-      return { state: { ...state, phase: source, index: nextIndex, nextRetryRound: queued, currentEntry: round[nextIndex], feedback: null, meaningIndex: 0 }, effects: [] };
+      return { state: { ...state, phase: source, index: nextIndex, nextRetryRound: queued, currentEntry: round[nextIndex], feedback: null, answerShown: false, meaningIndex: 0 }, effects: [] };
     }
     if (queued.length) {
       return {
-        state: { ...state, phase: "retry", retryRound: queued, nextRetryRound: [], index: 0, retryNumber: source === "retry" ? state.retryNumber + 1 : 1, currentEntry: queued[0], feedback: null, meaningIndex: 0 },
+        state: { ...state, phase: "retry", retryRound: queued, nextRetryRound: [], index: 0, retryNumber: source === "retry" ? state.retryNumber + 1 : 1, currentEntry: queued[0], feedback: null, answerShown: false, meaningIndex: 0 },
         effects: [],
       };
     }

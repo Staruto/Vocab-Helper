@@ -8,7 +8,6 @@ import { adjacentEntryId, detailNavigationLabel } from "../display/detail-displa
 import { draftSummary, editorLayout } from "../display/editor-display.js";
 import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, readDetailDraft, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
 import { type TtsProvider } from "../../tts/tts.js";
-import { ttsTargetForKey } from "../../tts/tts-target.js";
 import { useTtsPlayback } from "../use-tts-playback.js";
 import { useEntryPage } from "../use-entry-page.js";
 import { useTerminalSize } from "../use-terminal-size.js";
@@ -34,7 +33,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
 }): JSX.Element {
   const { width, height } = useTerminalSize();
   const [boundaryMessage, setBoundaryMessage] = useState("");
-  const { message: audioMessage, stop: stopAudio, play: playAudio } = useTtsPlayback(tts);
+  const { message: audioMessage, stop: stopAudio, pressKey: pressPlayKey } = useTtsPlayback(tts);
   const [entries, setEntries] = useState(() => backend.listEntries(workbook.id));
   const [tagTypes] = useState(() => backend.listTagTypes(workbook.id));
   const context = useMemo(() => ({ workbook, tagTypes }), [workbook, tagTypes]);
@@ -86,11 +85,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
     }
     if (action) { setBoundaryMessage(""); selectLink(null); dispatch(action.type === "exit" ? { ...action, repeated: repeatedWords(current).length > 0 } : action); return; }
     if (current.mode !== "view" || entryId === null) return;
-    if (!key.ctrl && input.toLowerCase() === "s") { stopAudio(); return; }
-    if (!key.ctrl && current.original && workbook.vocabularyLanguageCode && tts.supports(workbook.vocabularyLanguageCode)) {
-      const target = ttsTargetForKey(workbook, current.original, input);
-      if (target) { playAudio(workbook.vocabularyLanguageCode, target.text); return; }
-    }
+    if (!key.ctrl && current.original && pressPlayKey(workbook, current.original, input)) return;
     if (key.ctrl && input === "t" && current.original) { applyMark(toggleStar(current.original)); return; }
     if (key.ctrl && input === "r" && current.original) { applyMark(toggleReviewSoon(current.original)); return; }
     if (key.escape) { onCancel(); return; }
