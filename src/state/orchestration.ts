@@ -2,6 +2,7 @@ import { localCalendarDay } from "../domain/calendar.js";
 import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, TagType, WorkbookRow } from "../data/db.js";
 import { cleanImportPath, parseLabeledTextImport, type ImportPreview } from "../domain/import.js";
 import { createEmptyFilePreview, createImportPreview, includedImportRows, updateImportPreview, type ImportPreviewIntent, type ImportPreviewMode, type ImportTextMode } from "./import-preview.js";
+import type { SavedWords } from "../domain/saved-words.js";
 import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, listOrderSummary, parseListOrder, type ListOrder } from "../domain/list-order.js";
 import { filterEntriesForSearch } from "../domain/search.js";
 import { changeListPage, moveListFocus, restoreListPosition, VOCABULARY_PAGE_SIZE, type VocabularyListFocus } from "./list-navigation.js";
@@ -26,6 +27,8 @@ export type OrchestrationState = {
   workbook: WorkbookRow;
   entries: EntryRow[];
   tagTypes: TagType[];
+  /** What the workbooks of the same language already have. */
+  savedWords: SavedWords;
   activeSearchQuery: string;
   pageIndex: number;
   pageSize: number;
@@ -116,8 +119,8 @@ const normalize = (raw: string): string[] => raw.trim().replace(/^\/+/, "").spli
 /** Ends a command. One that was started from a row goes back to that row. */
 const endCommand = (state: OrchestrationState) => ({ commandBuffer: "", commandForSelected: false, inputFocus: state.commandForSelected ? "table" as const : state.inputFocus });
 
-export function createInitialState(workbook: WorkbookRow, entries: EntryRow[] = [], tagTypes: TagType[] = [], pageSize = VOCABULARY_PAGE_SIZE): OrchestrationState {
-  return { workbook, entries, tagTypes, activeSearchQuery: "", pageIndex: 0, pageSize, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", commandForSelected: false, message: null, mode: { kind: "command" }, importRequestId: 0, importDraft: "", practice: { ...createPracticeSessionState(), requestId: 0 } };
+export function createInitialState(workbook: WorkbookRow, entries: EntryRow[] = [], tagTypes: TagType[] = [], pageSize = VOCABULARY_PAGE_SIZE, savedWords: SavedWords = new Map()): OrchestrationState {
+  return { workbook, entries, tagTypes, savedWords, activeSearchQuery: "", pageIndex: 0, pageSize, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", commandForSelected: false, message: null, mode: { kind: "command" }, importRequestId: 0, importDraft: "", practice: { ...createPracticeSessionState(), requestId: 0 } };
 }
 
 function visibleListEntries(state: OrchestrationState): EntryRow[] {

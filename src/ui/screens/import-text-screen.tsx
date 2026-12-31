@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Box, Text, useInput } from "ink";
 import type { EntryRow, TagType, WorkbookRow } from "../../data/db.js";
 import { blankImportRecord, parseLabeledTextImport } from "../../domain/import.js";
+import type { SavedWords } from "../../domain/saved-words.js";
 import { countImportText, type ImportTextMode } from "../../state/import-preview.js";
 import type { Intent } from "../../state/orchestration.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
@@ -14,16 +15,16 @@ import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR } from "../theme.js";
 
 const LABEL_WIDTH = 17;
 
-type ImportTextScreenProps = { mode: ImportTextMode; text: string; entries: EntryRow[]; tagTypes: TagType[]; workbook: WorkbookRow; width: number; rows: number; dispatch: (intent: Intent) => void };
+type ImportTextScreenProps = { mode: ImportTextMode; text: string; entries: EntryRow[]; tagTypes: TagType[]; savedWords: SavedWords; workbook: WorkbookRow; width: number; rows: number; dispatch: (intent: Intent) => void };
 
 /** Where records are typed or pasted, before they go through the same preview as a file. */
-export function ImportTextScreen({ mode, text, entries, tagTypes, workbook, width, rows, dispatch }: ImportTextScreenProps): JSX.Element {
+export function ImportTextScreen({ mode, text, entries, tagTypes, savedWords, workbook, width, rows, dispatch }: ImportTextScreenProps): JSX.Element {
   const { spacious, textRows } = importTextLayout(rows);
   const onSource = mode.focus === "source";
   const summary = useMemo(() => {
     const preview = parseLabeledTextImport(text, workbook, tagTypes);
-    return importTextSummary(preview.records.length, countImportText(preview, entries, { workbook, tagTypes }));
-  }, [text, entries, tagTypes, workbook]);
+    return importTextSummary(preview.records.length, countImportText(preview, entries, { workbook, tagTypes, savedWords }));
+  }, [text, entries, tagTypes, savedWords, workbook]);
   const template = useMemo(() => blankImportRecord(workbook, tagTypes), [workbook, tagTypes]);
 
   useInput((input, key) => {

@@ -89,19 +89,6 @@ test("related words link to workbooks of the same language only, and to the open
   assert.deepEqual(page(entry).links.map(({ id }) => id), [here.id]);
 }));
 
-test("a word that is also elsewhere links to its other entries, with a reading only where it differs", () => withWords(({ add, page }) => {
-  const minutes = add("N5", "十分", "10 minutes", { kana: "じゅっぷん" });
-  const alone = page(minutes);
-  assert.deepEqual([alone.links, lines(alone).some((line) => line.startsWith("Also In"))], [[], false]);
-  const enough = add("N5", "十分", "enough", { kana: "じゅうぶん" });
-  const other = add("N4", "十分", "enough; plenty", { kana: "じゅうぶん" });
-  add("English", "十分", "another language");
-  const rows = (entry: EntryRow) => { const all = lines(page(entry)); const first = all.findIndex((line) => line.startsWith("Also In")); return all.slice(first, all.indexOf("", first)).map((line) => line.replace("Also In", "").trim()); };
-  assert.deepEqual(rows(minutes), ["N5  じゅうぶん  enough", "N4  じゅうぶん  enough; plenty"]); // The open workbook comes first.
-  assert.deepEqual(rows(other), ["N5  じゅっぷん  10 minutes", "N5              enough"]);
-  assert.deepEqual(page(other).links.map(({ id }) => id), [minutes.id, enough.id]);
-}));
-
 test("collocations take one row each, and a translation without room beside its phrase goes below", () => withWords(({ add, page }) => {
   const entry = add("N4", "下げる", "to lower", { common_collocations: "頭を下げる(to bow)、値段を下げる" });
   const rows = (width: number) => { const all = lines(page(entry, width)); const first = all.findIndex((line) => line.startsWith("Common Coll")); return all.slice(first, all.indexOf("", first)); };

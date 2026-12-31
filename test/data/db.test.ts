@@ -725,12 +725,17 @@ test("related entries are found by name or by their verb pair, only among words 
     const found = repository.listRelatedEntries(entry.id, ["終わる", "が"]);
     assert.deepEqual(found.map(({ id }) => id).slice(0, 3), [own.id, pair.id, decomposed.id]); // Its own workbook comes first.
     assert.equal(found.length, 4);
-    assert.deepEqual(found[1], { id: pair.id, workbookId: n5.id, workbookName: n5.name, vocabulary: "閉める", meaning: "to close it", kana: "しめる", collocations: "窓を閉める", verbPair: "{閉まる}" });
+    assert.deepEqual(found[1], { id: pair.id, workbookId: n5.id, vocabulary: "閉める", meaning: "to close it", kana: "しめる", collocations: "窓を閉める", verbPair: "{閉まる}" });
     assert.deepEqual(repository.listRelatedEntries(own.id, []), []);
+    const saved = repository.listSavedWords(n4.id);
+    assert.deepEqual(saved.map(({ entryId, workbookName }) => [entryId, workbookName]).slice(0, 3), [[entry.id, "N4"], [own.id, "N4"], [pair.id, "N5"]]);
+    assert.equal(saved.length, 5);
+    assert.deepEqual(saved[2], { entryId: pair.id, workbookId: n5.id, workbookName: "N5", vocabulary: "閉める", kana: "しめる", meaning: "to close it" });
     // A workbook without a language only knows its own words.
     const word = repository.addEntry(plain.id, "word", "meaning");
     const other = repository.addEntry(plain.id, "other", "meaning");
     repository.addEntry(repository.createWorkbook("Plain 2").id, "other", "meaning");
     assert.deepEqual(repository.listRelatedEntries(word.id, ["other"]).map(({ id }) => id), [other.id]);
+    assert.deepEqual(repository.listSavedWords(plain.id).map(({ entryId }) => entryId), [word.id, other.id]);
   } finally { repository.close(); }
 });

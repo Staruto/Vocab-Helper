@@ -1,6 +1,7 @@
 import type { EntryRow, ImportEntryInput, TagType, WorkbookRow } from "../data/db.js";
 import { countChangedEntries, importFieldChanges, planImport, vocabularyKey, type ImportFieldChange, type ImportPlanItem, type ImportPlanStatus, type ImportTarget } from "../domain/import-plan.js";
 import { importFilePathsEqual, type ImportPreview, type ImportRecord } from "../domain/import.js";
+import type { SavedWord, SavedWords } from "../domain/saved-words.js";
 
 export const IMPORT_FILTERS = ["all", "new", "changed", "unchanged", "problems"] as const;
 export type ImportFilter = typeof IMPORT_FILTERS[number];
@@ -15,6 +16,8 @@ export type ImportPreviewRow = {
   item?: ImportPlanItem;
   /** Line of the earlier record for the same word, whose values this one replaces. */
   repeatsLine?: number;
+  /** The same word in other workbooks, when importing it would add it here too. */
+  elsewhere?: SavedWord[];
 };
 
 export type ImportPreviewMode = {
@@ -60,9 +63,21 @@ export type ImportPreviewIntent =
   | { type: "importRememberToggled" }
   | { type: "importDetailToggled" };
 
-type ImportContext = { workbook: WorkbookRow; tagTypes: TagType[] };
+type ImportContext = { workbook: WorkbookRow; tagTypes: TagType[]; savedWords: SavedWords };
 
-function buildRows(preview: ImportPreview, existing: EntryRow[], excluded: number[], { workbook, tagTypes }: ImportContext): ImportPreviewRow[] {
+/** Finds a word in other workbooks. A word that this workbook already has is updated, so it is not looked for elsewhere. */
+function findElsewhere(existing: EntryRow[], { workbook, savedWords }: ImportContext): (vocabulary: string) => SavedWord[] | undefined {
+  const own = new Set(existing.map((entry) => vocabularyKey(entry.vocabulary)));
+  return (vocabulary) => {
+    const key = vocabularyKey(vocabulary);
+    const saved = own.has(key) ? [] : (savedWords.get(key) ?? []).filter(({ workbookId }) => workbookId !== workbook.id);
+    return saved.length ? saved : undefined;
+  };
+}
+
+function buildRows(preview: ImportPreview, existing: EntryRow[], excluded: number[], context: ImportContext): ImportPreviewRow[] {
+  const { workbook, tagTypes } = context;
+  const elsewhere = findElsewhere(existing, context);
   const importable = preview.records.filter((record): record is ImportRecord & { entry: ImportEntryInput } => Boolean(record.entry));
   const plan = (records: typeof importable) => {
     const items = planImport(workbook, existing, records.map((record) => record.entry));
@@ -78,7 +93,7 @@ function buildRows(preview: ImportPreview, existing: EntryRow[], excluded: numbe
     if (!item) return { record, status: "skipped", excluded: false, changes: [] };
     const repeatsLine = isExcluded ? undefined : lastLine.get(item.target);
     if (!isExcluded) lastLine.set(item.target, record.line);
-    return { record, status: item.status, excluded: isExcluded, item, repeatsLine, changes: importFieldChanges(item, workbook, tagTypes) };
+    return { record, status: item.status, excluded: isExcluded, item, repeatsLine, elsewhere: elsewhere(record.vocabulary), changes: importFieldChanges(item, workbook, tagTypes) };
   });
 }
 
@@ -93,18 +108,22 @@ function recordKeys(records: ImportRecord[]): Map<number, string> {
   }));
 }
 
-/** Opens the preview of a file or of pasted text. Reloading the same source keeps the choices already made. */
+/**
+ * Opens the preview of a file or of pasted text. Reloading the same source keeps the choices already made.
+ * Words that another workbook has start left out, so that a word gets into a second workbook only on purpose.
+ */
 export function createImportPreview(source: { path: string; pasted?: boolean; preview: ImportPreview; existing: EntryRow[] }, context: ImportContext, previous?: ImportPreviewMode): ImportPreviewMode {
   const file = { ...source, pasted: source.pasted ?? false };
   const sameSource = previous && previous.pasted === file.pasted && (file.pasted || importFilePathsEqual(file.path, previous.path));
   const reloaded = sameSource ? previous : undefined;
-  let excluded: number[] = [];
-  if (reloaded) {
-    const oldKeys = recordKeys(reloaded.preview.records);
-    const keys = new Set(reloaded.excluded.map((number) => oldKeys.get(number)));
-    const newKeys = recordKeys(file.preview.records);
-    excluded = file.preview.records.filter((record) => record.entry && keys.has(newKeys.get(record.recordNumber))).map((record) => record.recordNumber);
-  }
+  const oldKeys = recordKeys(reloaded?.preview.records ?? []);
+  const newKeys = recordKeys(file.preview.records);
+  const elsewhere = findElsewhere(file.existing, context);
+  /** Whether the user could already choose each word, and left it out. */
+  const choices = new Map(reloaded?.preview.records.filter((record) => record.entry).map((record) => [oldKeys.get(record.recordNumber), reloaded.excluded.includes(record.recordNumber)]));
+  const excluded = file.preview.records
+    .filter((record) => record.entry && (choices.get(newKeys.get(record.recordNumber)) ?? Boolean(elsewhere(record.vocabulary))))
+    .map((record) => record.recordNumber);
   const mode: ImportPreviewMode = {
     kind: "importPreview", ...file, pathBuffer: file.path, excluded, rows: buildRows(file.preview, file.existing, excluded, context),
     selected: reloaded?.selected ?? 1, filter: reloaded?.filter ?? "all",
@@ -120,17 +139,22 @@ export function createEmptyFilePreview(existing: EntryRow[], context: ImportCont
   return { ...createImportPreview({ path: "", preview: { records: [], entries: [], issues: [] }, existing }, context, previous), focus: "path" };
 }
 
+export type ImportTextCounts = Record<ImportPreviewRow["status"] | "elsewhere", number>;
+
 /** What importing the text would do right now, for the counts under the editor. */
-export function countImportText(preview: ImportPreview, existing: EntryRow[], context: ImportContext): Record<ImportPreviewRow["status"], number> {
-  const counts = { new: 0, changed: 0, unchanged: 0, skipped: 0 };
-  for (const item of planImport(context.workbook, existing, preview.entries)) counts[item.status]++;
+export function countImportText(preview: ImportPreview, existing: EntryRow[], context: ImportContext): ImportTextCounts {
+  const counts = { new: 0, changed: 0, unchanged: 0, skipped: 0, elsewhere: 0 };
+  const elsewhere = findElsewhere(existing, context);
+  const entries = preview.entries.filter(({ vocabulary }) => !elsewhere(vocabulary));
+  for (const item of planImport(context.workbook, existing, entries)) counts[item.status]++;
+  counts.elsewhere = preview.entries.length - entries.length;
   counts.skipped = preview.records.length - preview.entries.length;
   return counts;
 }
 
 export function filterImportRows(rows: ImportPreviewRow[], filter: ImportFilter): ImportPreviewRow[] {
   if (filter === "all") return rows;
-  if (filter === "problems") return rows.filter((row) => row.record.issues.length > 0);
+  if (filter === "problems") return rows.filter((row) => row.record.issues.length > 0 || row.elsewhere);
   return rows.filter((row) => row.status === filter);
 }
 

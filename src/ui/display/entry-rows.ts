@@ -8,7 +8,7 @@ import { visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import { displayWidth, padLine, truncate, wrapSpans } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, HIGHLIGHT_COLOR, TAG_BADGE_COLOR, tierColor } from "../theme.js";
 import { starAdviceText } from "./detail-display.js";
-import { sameWordRows, similarWordRows, verbPairRows, type RelatedWordRow } from "./related-word-rows.js";
+import { similarWordRows, verbPairRows, type RelatedWordRow } from "./related-word-rows.js";
 
 /** Styled text on an entry's page. `link` is the position of the entry that it opens in `EntryPage.links`. */
 export type EntrySpan = { text: string; color?: string; bold?: boolean; italic?: boolean; link?: number };
@@ -117,7 +117,6 @@ export function buildEntryPage({ workbook, entry, tagTypes, related, width, toda
   const similarWords = preset("similar_words");
   const pairWords = verbPairRows(workbook, entry, related);
   const similar = similarWordRows(workbook, entry, related);
-  const sameWord = sameWordRows(workbook, entry, related);
   const [firstTags, ...otherTags] = visibleAssignedTagGroups(entry, tagTypes);
   const badges = (names: string[]): EntrySpan[] => names.map((name, index) => ({ text: `${index ? " " : ""}[${name}]`, color: TAG_BADGE_COLOR }));
 
@@ -141,7 +140,6 @@ export function buildEntryPage({ workbook, entry, tagTypes, related, width, toda
     collocations?.value ? [{ label: collocations.field.label, rows: (contentWidth: number) => collocationRows(parseCollocations(collocations.value), contentWidth) }] : [],
     relatedBlock(verbPair, pairWords),
     relatedBlock(similarWords, similar),
-    sameWord.length ? [{ label: "Also In", rows: (contentWidth: number) => relatedRows(sameWord, contentWidth, links) }] : [],
     filled.filter(({ field }) => !field.presetKey).map(({ field, value }) => textBlock(field.label, [plain(value)])),
     [textBlock("Review", reviewSpans(entry, workbook.longerWaits, today))],
   ].filter((group) => group.length);

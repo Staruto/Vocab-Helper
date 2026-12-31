@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { EntryRow, WorkbookRow } from "../../src/data/db.js";
 import { parseLabeledTextImport } from "../../src/domain/import.js";
-import type { ImportPreviewMode } from "../../src/state/import-preview.js";
+import { groupSavedWords } from "../../src/domain/saved-words.js";
+import { countImportText, filterImportRows, type ImportPreviewMode } from "../../src/state/import-preview.js";
 import { createInitialState, update, type Intent, type OrchestrationState } from "../../src/state/orchestration.js";
+import { importSummaryLines, importTextSummary } from "../../src/ui/display/import-display.js";
 
 const workbook: WorkbookRow = { id: 1, name: "Demo", wordCount: 0, createdAt: "", vocabularyLabel: "Vocabulary", vocabularyLanguageCode: "EN", vocabularyKind: "preset_language", importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, longerWaits: true, meaningAttributes: [{ position: 1, label: "Primary Meaning", languageCode: null }, { position: 2, label: "Secondary Meaning", languageCode: null }], metadataAttributes: [{ key: "note", role: "optional", label: "Note", languageCode: null, required: false, visible: true, displayOrder: 1 }] };
 const entry = (id: number, vocabulary: string): EntryRow => ({ id, workbookId: 1, vocabulary, meaning: "meaning", meanings: ["meaning", ""], kanaText: null, attributes: {}, tags: [], createdAt: "", updatedAt: "", testCount: 0, errorCount: 0, tier: "gray", correctStreak: 0, starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null });
@@ -241,4 +243,25 @@ test("import starts from the workbook's defaults, and choices made in the screen
   state = send(state, { type: "modeCancelled" }, { type: "commandSubmitted", raw: "/import" }, { type: "importDraftPreviewed" });
   assert.equal(previewMode(state).preserveTestData, false);
   assert.deepEqual(state.workbook.importDefaults, custom.importDefaults);
+});
+
+test("a word that another workbook has is left out of an import until it is included", () => {
+  const n5 = (vocabulary: string) => ({ entryId: 90, workbookId: 9, workbookName: "N5", vocabulary, kana: "", meaning: "meaning" });
+  const existing = [entry(1, "both")];
+  const initial = createInitialState(workbook, existing, [], undefined, groupSavedWords([n5("both"), n5("か\u3099"), n5("later")]));
+  const load = (state: OrchestrationState, text: string) => {
+    const loading = update(state, { type: "importPathLoadRequested", path: "words.txt" }).state;
+    return update(loading, { type: "importPreviewLoaded", requestId: loading.importRequestId, path: "words.txt", preview: parseLabeledTextImport(text, workbook, []), existing }).state;
+  };
+  let state = load(initial, "Vocabulary: が\n\nVocabulary: both\n\nVocabulary: new");
+  assert.deepEqual(previewMode(state).excluded, [1]); // A word of this workbook is updated as before.
+  assert.deepEqual(previewMode(state).rows.map((row) => row.elsewhere?.[0].workbookName), ["N5", undefined, undefined]);
+  assert.deepEqual(filterImportRows(previewMode(state).rows, "problems").map((row) => row.record.vocabulary), ["が"]);
+  assert.match(importSummaryLines(previewMode(state)).map(({ text }) => text).join("\n"), /adds 1 word.*updates 1[\s\S]*\nLeaves out 1 word that another workbook has/);
+  assert.equal(importTextSummary(3, countImportText(previewMode(state).preview, existing, state)), "3 records: 1 new, 1 changed, 1 in another workbook");
+  state = send(state, { type: "importPreviewMoved", delta: 1 }, { type: "importRecordToggled" });
+  assert.deepEqual(previewMode(state).excluded, []);
+  // Reloading keeps that choice, and a word that was not in the file before starts left out.
+  state = load(state, "Vocabulary: later\n\nVocabulary: が\n\nVocabulary: new");
+  assert.deepEqual(previewMode(state).excluded, [1]);
 });

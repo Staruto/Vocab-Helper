@@ -12,9 +12,9 @@ type WordEntry = Pick<EntryRow, "vocabulary" | "attributes">;
 
 const sameWord = (left: string, right: string): boolean => vocabularyKey(left) === vocabularyKey(right);
 
-/** The words that an entry names, and the entry's own word to find it in other places. Look them up with `listRelatedEntries`. */
+/** The words that an entry names, to look up with `listRelatedEntries`. */
 export function namedWords(workbook: WorkbookRow, entry: WordEntry): string[] {
-  return [entry.vocabulary, ...[VERB_PAIR_PRESET.key, "similar_words"].flatMap((key) => parseSimilarWords(presetValue(workbook.metadataAttributes, entry, key)) ?? []).map(({ word }) => word)];
+  return [VERB_PAIR_PRESET.key, "similar_words"].flatMap((key) => parseSimilarWords(presetValue(workbook.metadataAttributes, entry, key)) ?? []).map(({ word }) => word);
 }
 
 /** Each named word with its reading, which comes from the word's own entry when the explanation has none. */
@@ -31,15 +31,6 @@ function namedWordRows(value: string, vocabulary: string, related: RelatedEntry[
 export function similarWordRows(workbook: WorkbookRow, entry: WordEntry, related: RelatedEntry[]): RelatedWordRow[] | null {
   const value = presetValue(workbook.metadataAttributes, entry, "similar_words");
   return value && !parseSimilarWords(value) ? null : namedWordRows(value, entry.vocabulary, related);
-}
-
-/** The other entries of the same word, each named by its workbook. The reading is only given where it differs, as for 十分. */
-export function sameWordRows(workbook: WorkbookRow, entry: WordEntry, related: RelatedEntry[]): RelatedWordRow[] {
-  const reading = shownReading(entry.vocabulary, presetValue(workbook.metadataAttributes, entry, "kana"));
-  return related.filter((other) => sameWord(other.vocabulary, entry.vocabulary)).map((other) => {
-    const otherReading = shownReading(other.vocabulary, other.kana);
-    return { word: other.workbookName, reading: otherReading === reading ? "" : otherReading, direction: "", note: other.meaning, usage: "", target: other, self: false };
-  });
 }
 
 /**

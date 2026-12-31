@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { EntryRow, RelatedEntry, WorkbookRow } from "../../data/db.js";
+import { RelatedEntry, WorkbookRow } from "../../data/db.js";
+import { vocabularyKey } from "../../domain/import-plan.js";
+import { groupSavedWords, savedWordNote, type SavedWord } from "../../domain/saved-words.js";
 import { adjacentEntryId, detailNavigationLabel } from "../display/detail-display.js";
 import { createAddDetailEditor, createDetailEditor, detailExitChoices, detailEditorKeyAction, saveDetailEditor, updateDetailEditor, DetailEditorState } from "../../state/detail-editor.js";
 import { type TtsProvider } from "../../tts/tts.js";
@@ -12,16 +14,13 @@ import { firstVisibleIndex, moreIndicator, usableRows } from "../viewport.js";
 import { backend } from "../services.js";
 import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js";
 import { padLine } from "../text-layout.js";
-import { AUXILIARY_TEXT_COLOR, ERROR_COLOR } from "../theme.js";
+import { AUXILIARY_TEXT_COLOR, ERROR_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { ChoiceRow } from "../components/choice-row.js";
 import { EntryDetails } from "../components/entry-details.js";
 import { EntryEditor } from "../components/entry-editor.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
 import { playHints } from "../entry-hints.js";
-
-/** Another entry of the word that is open is told apart by its workbook. */
-const openName = (link: RelatedEntry, { vocabulary }: EntryRow): string => link.vocabulary === vocabulary ? `in ${link.workbookName}` : link.vocabulary;
 
 export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom = null, otherWorkbook = false, tts, onCreated, onNavigate, onOpenLink, onCancel, onQuit }: {
   workbook: WorkbookRow; entryId: number | null; editing?: boolean;
@@ -42,6 +41,13 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
     return entry && entry.workbookId === workbook.id ? createDetailEditor(entry, editing) : null;
   });
   const editorRef = useRef(editor);
+  const [savedWords] = useState(() => groupSavedWords(backend.listSavedWords(workbook.id)));
+  /** Other entries that already have the word that is typed, if saving it would repeat them. */
+  function repeatedWords(current: DetailEditorState): SavedWord[] {
+    const key = vocabularyKey(current.draft.vocabulary);
+    if (current.original && vocabularyKey(current.original.vocabulary) === key) return [];
+    return (savedWords.get(key) ?? []).filter((word) => word.entryId !== current.original?.id);
+  }
   const page = useEntryPage(workbook, editor?.mode === "view" ? editor.original : null, tagTypes, width);
   const [selectedLink, setSelectedLink] = useState<number | null>(null);
   const selectedLinkRef = useRef(selectedLink);
@@ -74,7 +80,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
       } else dispatch({ type: choice.action });
       return;
     }
-    if (action) { setBoundaryMessage(""); selectLink(null); dispatch(action); return; }
+    if (action) { setBoundaryMessage(""); selectLink(null); dispatch(action.type === "exit" ? { ...action, repeated: repeatedWords(current).length > 0 } : action); return; }
     if (current.mode !== "view" || entryId === null) return;
     if (!key.ctrl && input.toLowerCase() === "s") { stopAudio(); return; }
     if (!key.ctrl && current.original && workbook.vocabularyLanguageCode && tts.supports(workbook.vocabularyLanguageCode)) {
@@ -101,10 +107,12 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
   });
   if (!editor) return <Box flexDirection="column"><Text color={ERROR_COLOR}>{padLine("This vocabulary is no longer available.", width)}</Text><HintBar hints={["Esc back"]} width={width} /></Box>;
   const entry = editor.original;
+  const repeated = repeatedWords(editor);
   if (editor.mode === "confirm") {
     return <Box flexDirection="column">
       <PageTitle text="Unsaved vocabulary changes" width={width} />
-      <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Choose what to do with your staged changes.", width)}</Text>
+      {repeated.length ? <Text color={YELLOW_TIER_COLOR}>{padLine(savedWordNote(repeated), width)}</Text>
+        : <Text color={AUXILIARY_TEXT_COLOR}>{padLine("Choose what to do with your staged changes.", width)}</Text>}
       <Text>{padLine("", width)}</Text>
       {detailExitChoices(editor).map((choice, index) => <ChoiceRow key={choice.label} text={choice.label} selected={index === editor.exitChoice} width={width} color="white" />)}
       <Text>{padLine("", width)}</Text>
@@ -127,7 +135,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
   }
   if (editor.mode === "edit") return <Box flexDirection="column">
     <EntryEditor workbook={workbook} entry={entry} tagTypes={tagTypes} width={width} editor={editor} onChange={(value) => dispatch({ type: "change", value })} maxRows={usableRows(height) - 2} />
-    <Text color={ERROR_COLOR}>{padLine(editor.error, width)}</Text>
+    {repeated.length && !editor.error ? <Text color={YELLOW_TIER_COLOR}>{padLine(savedWordNote(repeated), width)}</Text> : <Text color={ERROR_COLOR}>{padLine(editor.error, width)}</Text>}
     <HintBar hints={[["↑↓ choose", "↑↓"], "Enter edit tags", "Esc/Ctrl+S exit"]} width={width} />
   </Box>;
   if (!entry || !page) return <Box />;
@@ -137,7 +145,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
     detailNavigationLabel(currentIndex >= 0 ? entries[currentIndex + 1] ?? null : null, "next"),
   ] as const;
   const linkHints: KeyHint[] = !page.links.length ? [] : selectedLink === null ? [["Tab linked words", "Tab links"]]
-    : [...(page.links.length > 1 ? ["Tab next link"] : []), [`Enter open ${openName(page.links[selectedLink], entry)}`, "Enter open"]];
+    : [...(page.links.length > 1 ? ["Tab next link"] : []), [`Enter open ${page.links[selectedLink].vocabulary}`, "Enter open"]];
   return <Box flexDirection="column">
     <EntryDetails title={{ vocabulary: entry.vocabulary, neighbors, note: otherWorkbook ? workbook.name : undefined }} page={page} width={width} selectedLink={selectedLink} maxRows={usableRows(height) - 1 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}

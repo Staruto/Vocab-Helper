@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ImportFieldChange } from "../../src/domain/import-plan.js";
+import { savedWordNote } from "../../src/domain/saved-words.js";
 import type { ImportPreviewRow } from "../../src/state/import-preview.js";
 import { fitImportRows, importDetailRows, importRowColors, importRowStatus, importScreenLayout, importTextRows, type ImportDetailRow } from "../../src/ui/display/import-display.js";
 import { displayWidth } from "../../src/ui/text-layout.js";
@@ -81,4 +82,14 @@ test("the import screen stays below the terminal height", () => {
       if (sideBySide) assert.equal(layout.listWidth + 4 + layout.detailWidth, width);
     }
   }
+});
+
+test("a word of another workbook shows where it is saved", () => {
+  const elsewhere = [{ entryId: 1, workbookId: 2, workbookName: "Japanese N5", vocabulary: "会議", kana: "かいぎ", meaning: "meeting" }];
+  const leftOut = row([], { status: "new", excluded: true, elsewhere });
+  assert.equal(importRowStatus(leftOut).text, "In Japanese N5");
+  assert.deepEqual(texts(importDetailRows(leftOut, 60)).slice(0, 2), ["Already in Japanese N5: かいぎ, meeting.", "Left out of this import. Press Space to include it."]);
+  assert.equal(importRowStatus({ ...leftOut, excluded: false }).text, "New !");
+  const others = [{ ...elsewhere[0], meaning: "" }, { ...elsewhere[0], kana: "", meaning: "council" }, { ...elsewhere[0], workbookId: 3, workbookName: "Travel", kana: "", meaning: "" }];
+  assert.equal(savedWordNote(others), "Already in Japanese N5: かいぎ; council and in Travel");
 });

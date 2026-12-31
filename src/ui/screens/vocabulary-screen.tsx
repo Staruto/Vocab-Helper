@@ -8,6 +8,7 @@ import { LIST_ORDER_OPTIONS, listOrderSummary } from "../../domain/list-order.js
 import { restoreListPosition, type VocabularyListContext, type VocabularyListFocus } from "../../state/list-navigation.js";
 import { buildWorkbookProgress } from "../display/workbook-display.js";
 import { vocabularyScreenLayout } from "../display/vocabulary-layout.js";
+import { groupSavedWords } from "../../domain/saved-words.js";
 import { createInitialState, type UiMode, update as updateOrchestration } from "../../state/orchestration.js";
 import { runTransitionEffects } from "../../state/ink-orchestration.js";
 import { backend, orchestrationCapabilities } from "../services.js";
@@ -71,7 +72,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const [width, setWidth] = useState(() => stdout?.columns ?? 80);
   const [rows, setRows] = useState(() => stdout?.rows ?? 24);
   const [orchestration, setOrchestration] = useState(() => {
-    const initial = createInitialState(backend.getWorkbook(workbook.id) ?? workbook, orchestrationCapabilities.reads.listEntries(workbook.id), orchestrationCapabilities.reads.listTagTypes(workbook.id), vocabularyScreenLayout(rows).pageSize);
+    const initial = createInitialState(backend.getWorkbook(workbook.id) ?? workbook, orchestrationCapabilities.reads.listEntries(workbook.id), orchestrationCapabilities.reads.listTagTypes(workbook.id), vocabularyScreenLayout(rows).pageSize, groupSavedWords(backend.listSavedWords(workbook.id)));
     initial.importDraft = importDraft.current;
     if (!initialListContext) return initial;
     const visible = filterEntriesForSearch(initial.entries, initial.workbook, initial.tagTypes, initialListContext.activeSearchQuery);
@@ -464,7 +465,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
     </Box>;
   }
 
-  if (mode.kind === "importText") return <ImportTextScreen mode={mode} text={orchestration.importDraft} entries={entries} tagTypes={tagTypes} workbook={orchestration.workbook} width={width} rows={rows} dispatch={dispatchIntent} />;
+  if (mode.kind === "importText") return <ImportTextScreen mode={mode} text={orchestration.importDraft} entries={entries} tagTypes={tagTypes} savedWords={orchestration.savedWords} workbook={orchestration.workbook} width={width} rows={rows} dispatch={dispatchIntent} />;
   if (mode.kind === "importPreview") return <ImportScreen mode={mode} workbook={orchestration.workbook} width={width} rows={rows} dispatch={dispatchIntent} />;
 
   return (

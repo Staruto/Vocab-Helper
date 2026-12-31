@@ -42,7 +42,7 @@ export type DetailEditorAction =
   | { type: "toggleTag" }
   | { type: "acceptTags" }
   | { type: "cancelTags" }
-  | { type: "exit" }
+  | { type: "exit"; /** Saving would repeat a saved word, so the choice starts on going back to the draft. */ repeated?: boolean }
   | { type: "moveChoice"; delta: number }
   | { type: "continue" }
   | { type: "discard" };
@@ -115,7 +115,7 @@ export function updateDetailEditor(state: DetailEditorState, action: DetailEdito
   if (action.type === "moveChoice" && state.mode === "confirm") return { ...state, exitChoice: (state.exitChoice + action.delta + detailExitChoices(state).length) % detailExitChoices(state).length };
   if (action.type === "exit" && (state.mode === "edit" || state.mode === "tags")) {
     const staged = state.mode === "tags" ? acceptTags(state, tagTypes) : state;
-    return detailHasChanges(staged, workbook, tagTypes) ? { ...staged, mode: "confirm", exitChoice: 0, error: "" } : leaveEditor(state);
+    return detailHasChanges(staged, workbook, tagTypes) ? { ...staged, mode: "confirm", exitChoice: action.repeated ? detailExitChoices(staged).findIndex((choice) => choice.action === "continue") : 0, error: "" } : leaveEditor(state);
   }
   if (state.mode === "tags" && state.picker) {
     const picker = state.picker;

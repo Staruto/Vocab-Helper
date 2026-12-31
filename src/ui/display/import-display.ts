@@ -1,7 +1,8 @@
 import type { ImportFieldChange } from "../../domain/import-plan.js";
 import { formatImportIssue } from "../../domain/import.js";
+import { savedWordNote } from "../../domain/saved-words.js";
 import { diffWords } from "../../domain/text-diff.js";
-import { changedWordCount, includedImportRows, type ImportPreviewMode, type ImportPreviewRow } from "../../state/import-preview.js";
+import { changedWordCount, includedImportRows, type ImportPreviewMode, type ImportPreviewRow, type ImportTextCounts } from "../../state/import-preview.js";
 import { displayWidth, graphemeWidth, padLine, splitGraphemes, truncate } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, DIFF_ADDED_COLOR, DIFF_ADDED_WORD_COLOR, DIFF_CHANGED_COLOR, DIFF_REMOVED_COLOR, DIFF_REMOVED_WORD_COLOR, DIFF_TEXT_COLOR, ERROR_COLOR, SHOWN_TEXT_COLOR, SUCCESS_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { usableRows } from "../viewport.js";
@@ -51,7 +52,8 @@ const clearsAnything = (row: ImportPreviewRow) => row.changes.some((change) => c
 
 export function importRowStatus(row: ImportPreviewRow): ImportLine {
   if (row.status === "skipped") return { text: "Skipped !", color: ERROR_COLOR };
-  const flag = row.record.issues.length ? " !" : "";
+  const flag = row.record.issues.length || row.elsewhere ? " !" : "";
+  if (row.excluded && row.elsewhere) return { text: `In ${row.elsewhere[0].workbookName}`, color: YELLOW_TIER_COLOR };
   if (row.excluded) return { text: `Left out${flag}`, color: AUXILIARY_TEXT_COLOR };
   if (row.status === "new") return { text: `New${flag}`, color: SUCCESS_COLOR };
   if (row.status === "unchanged") return { text: `Unchanged${flag}`, color: AUXILIARY_TEXT_COLOR };
@@ -145,7 +147,10 @@ export function importDetailRows(row: ImportPreviewRow, width: number): ImportDe
   const kept = row.changes.filter((change) => !change.cleared.length);
   const notes = [...issues, ...(row.repeatsLine ? [{ text: `Repeats the word on line ${row.repeatsLine}. The later record wins.`, color: YELLOW_TIER_COLOR }] : [])];
   const blocks = [
-    row.excluded ? importTextRows([{ text: "Left out of this import. Press Space to include it.", color: AUXILIARY_TEXT_COLOR }], width) : [],
+    importTextRows([
+      ...(row.elsewhere ? [{ text: `${savedWordNote(row.elsewhere)}.`, color: YELLOW_TIER_COLOR }] : []),
+      ...(row.excluded ? [{ text: "Left out of this import. Press Space to include it.", color: AUXILIARY_TEXT_COLOR }] : []),
+    ], width),
     ...group({ text: `Clears ${clearedCounts(cleared)}`, color: DANGER_COLOR }, cleared),
     importTextRows(notes, width),
     ...group({ text: keptHeading(kept, isNew) }, kept),
@@ -171,13 +176,16 @@ export function importSummaryLines(mode: ImportPreviewMode, short = false): Impo
   const skipped = mode.rows.filter((row) => row.status === "skipped").length;
   const ignored = (kind: string) => included.flatMap((row) => row.record.issues).filter((issue) => issue.kind === kind).length;
   const fields = ignored("ignored-field"); const unknownTags = ignored("ignored-tag");
-  if (short) return [{ text: `Adds ${count("new")}, updates ${count("changed")}${clears ? ` (clears ${clears})` : ""}${skipped ? `, skips ${skipped}` : ""}.`, color: clears ? DANGER_COLOR : undefined }];
+  const elsewhere = mode.rows.filter((row) => row.excluded && row.elsewhere).length;
+  const leftOut = mode.excluded.length - elsewhere;
+  if (short) return [{ text: `Adds ${count("new")}, updates ${count("changed")}${clears ? ` (clears ${clears})` : ""}${skipped ? `, skips ${skipped}` : ""}${elsewhere ? `, leaves out ${elsewhere} in other workbooks` : ""}.`, color: clears ? DANGER_COLOR : undefined }];
   return [
     { text: `Ctrl+S adds ${plural(count("new"), "word")}, updates ${count("changed")}, and leaves ${count("unchanged")} unchanged.` },
     ...(clears ? [{ text: `Updates clear ${clears} missing from the ${mode.pasted ? "text" : "file"}. See Changed.`, color: DANGER_COLOR }] : []),
     ...(skipped ? [{ text: `Skips ${plural(skipped, "record")} that cannot be read. See Problems.`, color: ERROR_COLOR }] : []),
     ...(fields || unknownTags ? [{ text: `Ignores ${[fields ? plural(fields, "field") : "", unknownTags ? plural(unknownTags, "tag") : ""].filter(Boolean).join(" and ")}. See Problems.`, color: YELLOW_TIER_COLOR }] : []),
-    ...(mode.excluded.length ? [{ text: `Leaves out ${plural(mode.excluded.length, "record")}.`, color: AUXILIARY_TEXT_COLOR }] : []),
+    ...(elsewhere ? [{ text: `Leaves out ${plural(elsewhere, "word")} that another workbook has. See Problems.`, color: YELLOW_TIER_COLOR }] : []),
+    ...(leftOut ? [{ text: `Leaves out ${plural(leftOut, "record")}.`, color: AUXILIARY_TEXT_COLOR }] : []),
   ];
 }
 
@@ -194,8 +202,8 @@ export function importTextLayout(terminalRows: number): { spacious: boolean; tex
 }
 
 /** Counts under the editor while the text is written. */
-export function importTextSummary(records: number, counts: Record<ImportPreviewRow["status"], number>): string {
+export function importTextSummary(records: number, counts: ImportTextCounts): string {
   if (!records) return "No records yet.";
-  const parts = [["new", counts.new], ["changed", counts.changed], ["unchanged", counts.unchanged], ["not readable yet", counts.skipped]] as const;
+  const parts = [["new", counts.new], ["changed", counts.changed], ["unchanged", counts.unchanged], ["in another workbook", counts.elsewhere], ["not readable yet", counts.skipped]] as const;
   return `${plural(records, "record")}: ${parts.filter(([, count]) => count).map(([label, count]) => `${count} ${label}`).join(", ")}`;
 }
