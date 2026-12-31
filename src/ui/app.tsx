@@ -4,6 +4,7 @@ import { CreateWorkbookInput, WorkbookConfigurationInput, WorkbookRow, WorkbookS
 import { SettingsScreen } from "./screens/settings/settings-screen.js";
 import { type VocabularyListContext } from "../state/list-navigation.js";
 import { localCalendarDay } from "../domain/calendar.js";
+import type { Question, TestSettings } from "../domain/questions.js";
 import { TtsRouter } from "../tts/tts.js";
 import { createTtsProviderCatalog, createTtsVoicePreview, NULL_TTS_PROVIDER_ID, providerIdForEditor } from "../tts/tts-catalog.js";
 import { backend, ttsEngineConfig, ttsStatus } from "./services.js";
@@ -11,6 +12,7 @@ import { leaveAlternateScreen } from "./terminal.js";
 import { VocabularyScreen } from "./screens/vocabulary-screen.js";
 import { PracticeProfileScreen } from "./screens/practice-profile-screen.js";
 import { PracticeScreen } from "./screens/practice-screen.js";
+import { PracticeStartScreen } from "./screens/practice-start-screen.js";
 import type { SettingsSection } from "./screens/settings/settings-navigation.js";
 import { EntryViewScreen } from "./screens/entry-view-screen.js";
 import { WorkbookWizard } from "./screens/workbook-wizard.js";
@@ -27,7 +29,8 @@ type AppScreen =
   | { kind: "add"; workbook: WorkbookRow }
   | { kind: "view"; workbook: WorkbookRow; entryId: number; editing?: boolean; listContext?: VocabularyListContext; /** The entries whose links led here, the first one opened from the list. */ trail?: TrailStop[] }
   | { kind: "profile"; workbook: WorkbookRow }
-  | { kind: "practice"; workbook: WorkbookRow; count: number }
+  | { kind: "practice-start"; workbook: WorkbookRow }
+  | { kind: "practice"; workbook: WorkbookRow; settings: TestSettings; questions?: Question[] }
   | { kind: "vocab"; workbook: WorkbookRow; listContext?: VocabularyListContext };
 function createTtsRouter(): TtsRouter {
   const { enabled, providerId } = backend.getTtsSettings();
@@ -155,13 +158,21 @@ export function App(): JSX.Element {
     return backend.getWorkbook(workbookId) ?? workbooks.find((w) => w.id === workbookId)!;
   }
 
+  /** Without a number of words, the settings come first, unless there are no words to ask. */
+  function startPractice(workbook: WorkbookRow, count?: number): void {
+    if (count === undefined && workbook.wordCount) setScreen({ kind: "practice-start", workbook });
+    else setScreen({ kind: "practice", workbook, settings: { ...workbook.testSettings, words: count ?? workbook.testSettings.words } });
+  }
+
   if (screen.kind === "vocab") {
-    return <VocabularyScreen workbook={screen.workbook} importDraft={importDraft} initialListContext={screen.listContext} onBackToMenu={backToMenu} onQuit={quit} onOpenSettings={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id) })} onOpenTags={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id), section: "Tags" })} onOpenProfile={() => setScreen({ kind: "profile", workbook: refreshWorkbook(screen.workbook.id) })} onAddEntry={() => setScreen({ kind: "add", workbook: screen.workbook })} onViewEntry={(entryId, editing, listContext) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing, listContext })} onStartPractice={(count) => { const workbook = refreshWorkbook(screen.workbook.id); setScreen({ kind: "practice", workbook, count: Math.min(count ?? workbook.testSettings.words, workbook.wordCount) }); }} />;
+    return <VocabularyScreen workbook={screen.workbook} importDraft={importDraft} initialListContext={screen.listContext} onBackToMenu={backToMenu} onQuit={quit} onOpenSettings={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id) })} onOpenTags={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id), section: "Tags" })} onOpenProfile={() => setScreen({ kind: "profile", workbook: refreshWorkbook(screen.workbook.id) })} onAddEntry={() => setScreen({ kind: "add", workbook: screen.workbook })} onViewEntry={(entryId, editing, listContext) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing, listContext })} onStartPractice={(count) => startPractice(refreshWorkbook(screen.workbook.id), count)} />;
   }
 
   if (screen.kind === "profile") return <PracticeProfileScreen workbook={screen.workbook} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
 
-  if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} count={screen.count} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
+  if (screen.kind === "practice-start") return <PracticeStartScreen workbook={screen.workbook} onStart={(settings, questions) => setScreen({ kind: "practice", workbook: screen.workbook, settings, questions })} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
+
+  if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} settings={screen.settings} questions={screen.questions} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
 
   if (screen.kind === "settings") {
     return <SettingsScreen workbook={screen.workbook} backend={backend} initialSection={screen.section} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}

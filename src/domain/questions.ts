@@ -7,6 +7,12 @@ import { exampleSentence, highlightWord, type ExampleSentence } from "./styled-t
 export const TEST_TYPES = ["meaning", "sentence"] as const;
 export type TestType = typeof TEST_TYPES[number];
 export const TEST_TYPE_NAMES: Record<TestType, string> = { meaning: "Meaning", sentence: "Sentence" };
+/** What a type asks for, in a few words and in full. */
+export const TEST_TYPE_TASKS: Record<TestType, string> = { meaning: "see the meaning, write the word", sentence: "fill the blank in an example sentence" };
+export const TEST_TYPE_DETAILS: Record<TestType, string> = {
+  meaning: "See the meaning, write the word.",
+  sentence: "Fill the blank in an example sentence. Words without one use a collocation.",
+};
 
 /** What the tests of a workbook ask: the types that are on, in the order of `TEST_TYPES`, and how many words. */
 export type TestSettings = { types: TestType[]; words: number };
@@ -20,6 +26,8 @@ export type Question = {
   type: TestType;
   /** What a Sentence question can show, beginning with the sentence for the first round. Each retry round shows the next one. */
   sentences: ExampleSentence[];
+  /** Other types that are on in Settings and that the word was not right in yet. They keep it from the longest wait. */
+  openTypes: TestType[];
 };
 
 type TestedWorkbook = Pick<WorkbookRow, "metadataAttributes" | "testSettings">;
@@ -33,27 +41,35 @@ export function questionSentences(fields: MetadataAttribute[], entry: EntryRow):
     .map(({ phrase, translation }) => ({ sentence: highlightWord([{ text: phrase, highlight: false }], entry.vocabulary), translation })).filter(canAsk);
 }
 
-/** The types that are on and can ask for the word. Every word has a meaning, so that is what is left for one without sentences. */
-function possibleTypes({ testSettings }: TestedWorkbook, sentences: ExampleSentence[]): TestType[] {
-  const types = testSettings.types.filter((type) => type !== "sentence" || sentences.length > 0);
-  return types.length ? types : ["meaning"];
+/** The types that can ask for the word. Every word has a meaning, so that is what is left for one without sentences. */
+function possibleTypes(types: TestType[], sentences: ExampleSentence[]): TestType[] {
+  const possible = types.filter((type) => type !== "sentence" || sentences.length > 0);
+  return possible.length ? possible : ["meaning"];
 }
 
-/** Whether the word was right in every type that can ask for it, each time counting the last test of that type. */
+/** The types that are on in Settings and that the word was not right in, each time counting the last test of that type. */
+function openTypes({ testSettings }: TestedWorkbook, sentences: ExampleSentence[], history: TypeHistory[]): TestType[] {
+  return possibleTypes(testSettings.types, sentences).filter((type) => !history.some((past) => past.type === type && past.right));
+}
+
+/** Whether the word was right in every type that is on in Settings and can ask for it. */
 export function isEveryTypeRight(workbook: TestedWorkbook, entry: EntryRow, history: TypeHistory[]): boolean {
-  return possibleTypes(workbook, questionSentences(workbook.metadataAttributes, entry)).every((type) => history.some((past) => past.type === type && past.right));
+  return openTypes(workbook, questionSentences(workbook.metadataAttributes, entry), history).length === 0;
 }
 
 /**
  * How the next test asks for a word. A type that was missed comes back until it is right. After that come the types that the word has not
- * had yet, and then the one it has gone longest without. `history` begins with the type that was asked longest ago.
+ * had yet, and then the one it has gone longest without. `history` begins with the type that was asked longest ago. `types` are the ones
+ * that this test uses, which can be others than those in Settings.
  */
-export function nextQuestion(workbook: TestedWorkbook, entry: EntryRow, history: TypeHistory[]): Question {
+export function nextQuestion(workbook: TestedWorkbook, entry: EntryRow, history: TypeHistory[], types: TestType[] = workbook.testSettings.types): Question {
   const sentences = questionSentences(workbook.metadataAttributes, entry);
-  const types = possibleTypes(workbook, sentences);
-  const asked = history.filter((past) => types.includes(past.type));
-  const type = asked.find(({ right }) => !right)?.type ?? types.find((item) => !asked.some((past) => past.type === item)) ?? asked[0].type;
-  if (type !== "sentence") return { entry, type, sentences: [] };
+  const possible = possibleTypes(types, sentences);
+  const asked = history.filter((past) => possible.includes(past.type));
+  const type = asked.find(({ right }) => !right)?.type ?? possible.find((item) => !asked.some((past) => past.type === item)) ?? asked[0].type;
   const first = (asked.find((past) => past.type === type)?.tests ?? 0) % sentences.length;
-  return { entry, type, sentences: [...sentences.slice(first), ...sentences.slice(0, first)] };
+  return {
+    entry, type, sentences: type === "sentence" ? [...sentences.slice(first), ...sentences.slice(0, first)] : [],
+    openTypes: openTypes(workbook, sentences, history).filter((item) => item !== type),
+  };
 }

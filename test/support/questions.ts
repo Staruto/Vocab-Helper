@@ -3,7 +3,7 @@ import type { Question } from "../../src/domain/questions.js";
 
 /** A question that asks for a word with its meaning. */
 export function meaningQuestion(entry: EntryRow): Question {
-  return { entry, type: "meaning", sentences: [] };
+  return { entry, type: "meaning", sentences: [], openTypes: [] };
 }
 
 /** The attributes of a word, from the names of the presets. */

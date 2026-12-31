@@ -4,7 +4,7 @@ import { cleanImportPath, parseLabeledTextImport, type ImportPreview } from "../
 import { createEmptyFilePreview, createImportPreview, includedImportRows, updateImportPreview, type ImportPreviewIntent, type ImportPreviewMode, type ImportTextMode } from "./import-preview.js";
 import type { SavedWords } from "../domain/saved-words.js";
 import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, listOrderSummary, parseListOrder, type ListOrder } from "../domain/list-order.js";
-import type { Question } from "../domain/questions.js";
+import type { Question, TestSettings } from "../domain/questions.js";
 import { filterEntriesForSearch } from "../domain/search.js";
 import { changeListPage, moveListFocus, restoreListPosition, VOCABULARY_PAGE_SIZE, type VocabularyListFocus } from "./list-navigation.js";
 import { createPracticeSessionState, updatePracticeSession, type PracticeSessionIntent, type PracticeSessionState } from "./practice-session.js";
@@ -53,7 +53,7 @@ export type OrchestrationCapabilities = {
   reads: { listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): TagType[]; getWorkbook(workbookId: number): WorkbookRow | null };
   writes: { addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[]): EntryRow; updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[], options?: EntryUpdateOptions): EntryRow; deleteEntry(entryId: number): void };
   import: { readLabeledTextFile(path: string): Promise<{ path: string; text: string }>; importEntries(workbookId: number, entries: ImportEntryInput[], options?: EntryUpdateOptions): ImportResult; readWorkbookImportPath(workbookId: number): string | null; saveWorkbookImportPath(workbookId: number, path: string | null): WorkbookRow };
-  practice: { selectPracticeQuestions(workbookId: number, count: number): Question[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] };
+  practice: { selectPracticeQuestions(workbookId: number, settings: TestSettings): Question[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] };
 };
 
 export type Intent =
@@ -86,7 +86,7 @@ export type Intent =
   | { type: "importLoadFailed"; requestId: number; path: string; error: string }
   | { type: "importCommitFailed"; error: string }
   | { type: "importCommitted"; message: string; importFilePath: string | null }
-  | { type: "practiceQuestionsRequested"; workbookId: number; count: number }
+  | { type: "practiceQuestionsRequested"; workbookId: number; settings: TestSettings }
   | { type: "practiceStarted"; questions: Question[]; requestId?: number }
   | { type: "practiceQuestionsFailed"; requestId: number; error: string }
   | { type: "practiceCancelled" }
@@ -107,7 +107,7 @@ export type Intent =
 export type Effect =
   | { type: "saveListOrder"; workbookId: number; order: ListOrder }
   | { type: "loadEntries"; workbookId: number; message?: string }
-  | { type: "loadPracticeQuestions"; workbookId: number; count: number; requestId: number }
+  | { type: "loadPracticeQuestions"; workbookId: number; settings: TestSettings; requestId: number }
   | { type: "loadImportPreview"; workbookId: number; path: string; requestId: number }
   | { type: "commitImport"; workbookId: number; path: string; entries: ImportEntryInput[]; options: EntryUpdateOptions; remember: boolean }
   | { type: "deleteEntry"; entryId: number }
@@ -188,7 +188,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     const requestId = state.practice.requestId + 1;
     return {
       state: { ...state, commandBuffer: "", practice: { ...createInitialState(state.workbook).practice, phase: "loading", requestId } },
-      effects: [{ type: "loadPracticeQuestions", workbookId: intent.workbookId, count: intent.count, requestId }],
+      effects: [{ type: "loadPracticeQuestions", workbookId: intent.workbookId, settings: intent.settings, requestId }],
     };
   }
   if (intent.type === "entriesLoaded") {

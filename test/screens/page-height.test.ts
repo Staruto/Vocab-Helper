@@ -58,7 +58,8 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       await key("\x05", /Esc\/Ctrl\+S exit/);
       await key(ESC, /↑↓ scroll/);
       await key(ESC, /Page 1\//);
-      await key("/test 2", /test 2/);
+      await key("/test", /test/);
+      assert.match(await key(ENTER, /Enter start/), /Test - Height[^]*Meaning[^]*Sentence[^]*Words[^]*> Start +2 words, 2 questions[^]*Esc back/);
       await key(ENTER, /Question 1 of 2/);
       for (let question = 1; question <= 2; question++) { // Order is random, and only word1 is long.
         await key("wrong", /> wrong/);

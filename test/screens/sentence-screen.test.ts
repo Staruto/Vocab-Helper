@@ -17,6 +17,7 @@ function seed(repository: VocabularyRepository): void {
 test("a test mixes meanings and sentences, and scores each type", { timeout: 30_000 }, () => withTui(24, seed, async ({ key }) => {
   await key(ENTER, /Page 1\/1/);
   await key("/test", /\/test/);
+  assert.match(await key(ENTER, /Enter start/), /Meaning +‹ On › +1 word [^]*Sentence +‹ On › +1 word /);
   let page = await key(ENTER, /Question 1 of 2/);
   for (const [answered, next] of [[/Correct!/, /Question 2 of 2/], [/Correct!/, /Retry round 1/]] as const) {
     if (!page.includes("______")) {

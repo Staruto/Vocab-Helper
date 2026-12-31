@@ -34,9 +34,9 @@ function session(count: number, sessionWorkbook = workbook) {
     writes: { addEntry: unexpected, updateEntry: unexpected, deleteEntry: unexpected },
     import: { readLabeledTextFile: unexpected, importEntries: unexpected, readWorkbookImportPath: unexpected, saveWorkbookImportPath: unexpected },
     practice: {
-      selectPracticeQuestions: (workbookId, requested) => {
+      selectPracticeQuestions: (workbookId, { words }) => {
         assert.equal(workbookId, workbook.id);
-        return entries.slice(0, requested).map(meaningQuestion);
+        return entries.slice(0, words).map(meaningQuestion);
       },
       completePracticeSession: (_workbookId, results, completedDay) => {
         saves++;
@@ -66,7 +66,7 @@ function session(count: number, sessionWorkbook = workbook) {
     get state() { return state; },
     records, entries, capabilities, dispatch,
     get saves() { return saves; },
-    async start() { await dispatch({ type: "practiceQuestionsRequested", workbookId: 1, count }); },
+    async start() { await dispatch({ type: "practiceQuestionsRequested", workbookId: 1, settings: { types: ["meaning"], words: count } }); },
     async answer(value: string) {
       await dispatch({ type: "practiceAnswerSubmitted", answer: value });
     },
@@ -78,7 +78,7 @@ function session(count: number, sessionWorkbook = workbook) {
 }
 
 test("candidate loading ignores older results, including after cancellation", () => {
-  const intent = { type: "practiceQuestionsRequested", workbookId: 1, count: 1 } as const;
+  const intent: Intent = { type: "practiceQuestionsRequested", workbookId: 1, settings: { types: ["meaning"], words: 1 } };
   const first = update(createInitialState(workbook), intent).state;
   const second = update(first, intent).state;
   const result: Intent = { type: "practiceStarted", questions: [entry(1)].map(meaningQuestion), requestId: first.practice.requestId };
@@ -146,7 +146,7 @@ test("practice loading and saving stay internal while results and failures remai
   const controller = createOrchestrationController(createInitialState(workbook), s.capabilities, (state) => {
     visible.push(state.practice.phase);
   });
-  const loading = controller.dispatch({ type: "practiceQuestionsRequested", workbookId: 1, count: 1 });
+  const loading = controller.dispatch({ type: "practiceQuestionsRequested", workbookId: 1, settings: { types: ["meaning"], words: 1 } });
   assert.equal(controller.getState().practice.phase, "loading");
   assert.equal(visible.length, 0);
   await loading;

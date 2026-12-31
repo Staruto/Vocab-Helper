@@ -725,21 +725,28 @@ export class VocabularyRepository {
   }
   increasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, true); }
   decreasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, false); }
-  /** Marked entries whose day has come, then new, due, future, future starred, and marked entries that must still wait. */
-  selectPracticeCandidates(workbookId: number, count: number): EntryRow[] {
+  /**
+   * The ids of a workbook's words in the order in which tests take them: marked entries whose day has come, then new, due, future, future
+   * starred, and marked entries that must still wait. Equally urgent ones come in random order.
+   */
+  listPracticeOrder(workbookId: number): number[] {
     this.requireWorkbook(workbookId);
     const today = localCalendarDay();
     const rows = this.db.prepare(`SELECT e.id FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.workbook_id = ?
       ORDER BY CASE WHEN s.review_soon = 1 THEN CASE WHEN s.next_test_deadline <= ? THEN 0 ELSE 5 END
         WHEN s.last_tested IS NULL THEN 1
         WHEN ${DEADLINE_DAY_SQL} <= ? THEN 2 WHEN s.is_starred = 0 THEN 3 ELSE 4 END,
-      CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM() LIMIT ?`).all(workbookId, today, today, Math.max(0, Math.floor(count))) as Array<{ id: number }>;
-    return rows.map((row) => this.getEntry(Number(row.id))!);
+      CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM()`).all(workbookId, today, today) as Array<{ id: number }>;
+    return rows.map((row) => Number(row.id));
   }
-  /** One question for each word that a test of this size takes, in random order. */
-  selectPracticeQuestions(workbookId: number, count: number): Question[] {
+  /** One question for each of these words, in random order. */
+  listPracticeQuestions(workbookId: number, entryIds: number[], types: TestType[]): Question[] {
     const workbook = this.requireWorkbook(workbookId);
-    return shuffled(this.selectPracticeCandidates(workbookId, count)).map((entry) => nextQuestion(workbook, entry, this.typeHistory(entry.id)));
+    return shuffled(entryIds).map((id) => nextQuestion(workbook, this.requireEntry(id), this.typeHistory(id), types));
+  }
+  /** The questions of a test with these settings. */
+  selectPracticeQuestions(workbookId: number, { types, words }: TestSettings): Question[] {
+    return this.listPracticeQuestions(workbookId, this.listPracticeOrder(workbookId).slice(0, words), types);
   }
 
   private adjustPriority(entryId: number, increase: boolean): EntryRow {

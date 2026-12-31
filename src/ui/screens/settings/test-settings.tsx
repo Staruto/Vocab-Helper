@@ -1,10 +1,5 @@
-import { TEST_TYPES, TEST_TYPE_NAMES, type TestSettings as TestSettingsValues, type TestType } from "../../../domain/questions.js";
+import { TEST_TYPES, TEST_TYPE_DETAILS, TEST_TYPE_NAMES, type TestSettings as TestSettingsValues, type TestType } from "../../../domain/questions.js";
 import { SettingRowsPanel, type SettingRowDefinition, type SettingsPanel } from "./settings-panel.js";
-
-const TYPE_DETAILS: Record<TestType, string> = {
-  meaning: "See the meaning, write the word.",
-  sentence: "Fill the blank in an example sentence. Words without one use a collocation.",
-};
 
 function parseWords(value: string): number {
   const words = Number(value);
@@ -21,7 +16,7 @@ export function TestSettings({ panel, draft, saved, onChange }: { panel: Setting
   return <SettingRowsPanel panel={panel} rows={[
     ...TEST_TYPES.map((type): SettingRowDefinition => ({
       kind: "toggle", label: `${TEST_TYPE_NAMES[type]} questions`, value: draft.types.includes(type), changed: draft.types.includes(type) !== saved.types.includes(type),
-      detail: TYPE_DETAILS[type],
+      detail: TEST_TYPE_DETAILS[type],
       onChange: (on) => toggle(type, on),
     })),
     {

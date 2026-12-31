@@ -130,7 +130,7 @@ test("practice initial scoring and empty candidates are explicit", () => {
 
 test("practice candidate loading is an effect and commit failures stay visible", () => {
   let state = createInitialState(workbook);
-  let transition = update(state, { type: "practiceQuestionsRequested", workbookId: workbook.id, count: 3 });
+  let transition = update(state, { type: "practiceQuestionsRequested", workbookId: workbook.id, settings: workbook.testSettings });
   assert.equal(transition.effects[0]?.type, "loadPracticeQuestions");
   state = send(openPreview("Vocabulary: word"), { type: "importConfirmed" });
   transition = update(state, { type: "importCommitFailed", error: "Import failed; no entries were written." });

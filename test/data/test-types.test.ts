@@ -34,7 +34,7 @@ function withRepository(run: (fixture: Fixture) => void): void {
       repository, workbook,
       add: (name) => repository.addEntry(workbook.id, name, "meaning", undefined, presetAttributes(workbook, { example_sentence_1: `これは${name}です。` })).id,
       practice: (id, type, ...answers) => { repository.completePracticeSession(workbook.id, [{ entryId: id, type, answers }], DAY); },
-      nextType: (id) => repository.selectPracticeQuestions(workbook.id, 99).find(({ entry }) => entry.id === id)!.type,
+      nextType: (id) => repository.listPracticeQuestions(workbook.id, [id], ["meaning", "sentence"])[0].type,
       history: (id) => db.prepare("SELECT test_type, practice_day, wrong_answers FROM entry_test_history WHERE entry_id = ? ORDER BY id").all(id).map((row) => [String(row.test_type), String(row.practice_day), Number(row.wrong_answers)]),
     });
   } finally { db.close(); repository.close(); rmSync(directory, { recursive: true, force: true }); }
@@ -88,10 +88,23 @@ test("each test is saved with its type and decides how the next one asks", () =>
 test("a test asks its words in random order, once each", () => {
   withRepository(({ repository, workbook, add }) => {
     const ids = Array.from({ length: 12 }, (_, index) => add(`word-${index}`));
-    const orders = Array.from({ length: 5 }, () => repository.selectPracticeQuestions(workbook.id, 12).map(({ entry }) => entry.id));
+    const orders = Array.from({ length: 5 }, () => repository.selectPracticeQuestions(workbook.id, { types: ["meaning"], words: 12 }).map(({ entry }) => entry.id));
     for (const order of orders) assert.deepEqual([...order].sort((a, b) => a - b), ids);
     assert.ok(new Set(orders.map(String)).size > 1);
-    assert.equal(repository.selectPracticeQuestions(workbook.id, 5).length, 5);
+    assert.equal(repository.selectPracticeQuestions(workbook.id, { types: ["meaning"], words: 5 }).length, 5);
+  });
+});
+
+test("the types of one test can be others than the saved ones", () => {
+  withRepository(({ repository, workbook, add, practice }) => {
+    const [tested, fresh, left] = ["机", "椅子", "本"].map(add);
+    practice(tested, "meaning", true);
+    const asked = (...types: TestType[]) => Object.fromEntries(repository.listPracticeQuestions(workbook.id, [tested, fresh], types).map(({ entry, type }) => [entry.id, type]));
+    assert.deepEqual(asked("meaning", "sentence"), { [tested]: "sentence", [fresh]: "meaning" });
+    assert.deepEqual(asked("meaning"), { [tested]: "meaning", [fresh]: "meaning" });
+    assert.deepEqual(asked("sentence"), { [tested]: "sentence", [fresh]: "sentence" });
+    assert.deepEqual(repository.listPracticeOrder(workbook.id).slice(0, 2).sort(), [fresh, left].sort());
+    assert.deepEqual(repository.getWorkbook(workbook.id)!.testSettings.types, ["meaning", "sentence"]);
   });
 });
 
