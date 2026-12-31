@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { oppositeDirection, parseRelatedWord, shownReading, splitPhrases } from "../../src/domain/related-words.js";
+import { oppositeDirection, parseCollocations, parseRelatedWord, shownReading } from "../../src/domain/related-words.js";
 
 test("an explanation is taken apart into reading, direction, meaning, and usage", () => {
   assert.deepEqual(parseRelatedWord({ word: "閉まる", explanation: "しまる, 自動詞, to close by itself: ドアが閉まる" }),
@@ -32,9 +32,18 @@ test("the partner of an intransitive verb is transitive, and the other way aroun
 });
 
 test("collocations split at any usual separator outside parentheses", () => {
-  const phrases = ["窓を閉める", "店を閉める", "鍵"];
-  for (const separator of ["、", ", ", "; ", "；", "，", " / ", "／"]) assert.deepEqual(splitPhrases(phrases.join(separator)), phrases, separator);
-  assert.deepEqual(splitPhrases("一週間(七日間、毎日)、postpone until/till"), ["一週間(七日間、毎日)", "postpone until/till"]);
-  assert.deepEqual(splitPhrases(" 、猫、 "), ["猫"]);
-  assert.deepEqual(splitPhrases(""), []);
+  const phrases = (value: string) => parseCollocations(value).map(({ phrase }) => phrase);
+  const expected = ["窓を閉める", "店を閉める", "鍵"];
+  for (const separator of ["、", ", ", "; ", "；", "，", " / ", "／"]) assert.deepEqual(phrases(expected.join(separator)), expected, separator);
+  assert.deepEqual(phrases("postpone until/till, pap smear"), ["postpone until/till", "pap smear"]);
+  assert.deepEqual(phrases(" 、猫、 "), ["猫"]);
+  assert.deepEqual(phrases(""), []);
+});
+
+test("parentheses at the end of a collocation are its translation", () => {
+  assert.deepEqual(parseCollocations("頭を下げる(to bow, to apologize)、値段を下げる （to lower the price） ; 温度を下げる"), [
+    { phrase: "頭を下げる", translation: "to bow, to apologize" }, { phrase: "値段を下げる", translation: "to lower the price" }, { phrase: "温度を下げる", translation: "" },
+  ]);
+  assert.deepEqual(parseCollocations("(人)に会う(to meet (someone))"), [{ phrase: "(人)に会う", translation: "to meet (someone)" }]);
+  for (const text of ["(人)に会う", "(only this)", "下げる)", "下げる(to lower"]) assert.deepEqual(parseCollocations(text), [{ phrase: text, translation: "" }], text);
 });
