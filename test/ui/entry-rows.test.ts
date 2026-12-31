@@ -89,6 +89,27 @@ test("related words link to workbooks of the same language only, and to the open
   assert.deepEqual(page(entry).links.map(({ id }) => id), [here.id]);
 }));
 
+test("a reading decides which entry of the same spelling opens", () => withWords(({ add, page }) => {
+  const minutes = add("N5", "十分", "ten minutes", { kana: "じゅっぷん", similar_words: "{十分}(じゅうぶん, enough)" });
+  const enough = add("N5", "十分", "enough", { kana: "じゅうぶん" });
+  const targets = (similar_words: string) => page(add("N4", "完全", "perfect", { similar_words })).links.map(({ id }) => id);
+  assert.deepEqual(targets("{十分}(じゅうぶん, enough)"), [enough.id]);
+  assert.deepEqual(targets("{十分}(enough)"), [minutes.id]); // Without a reading, the first one opens.
+  assert.deepEqual(targets("{十分}(じっぷん, ten minutes)"), []);
+  assert.deepEqual(page(minutes).links.map(({ id }) => id), [enough.id]);
+  const empty = add("N4", "空く", "to become empty", { kana: "あく / すく" });
+  const unread = add("N4", "開く", "to open");
+  assert.deepEqual(targets("{空く}(すく, to get empty) {開く}(ひらく, to open)"), [empty.id, unread.id]);
+}));
+
+test("a verb pair keeps verbs of the same spelling apart by their reading", () => withWords(({ add, page }) => {
+  const stop = add("N5", "止める", "to stop something", { kana: "とめる" });
+  add("N4", "止む", "to cease", { kana: "やむ", verb_pair: "{止める}(やめる, 他動詞, to quit)" });
+  const halt = add("N4", "止まる", "to come to a stop", { kana: "とまる", verb_pair: "{止める}(とめる, 他動詞, to stop it)" });
+  assert.deepEqual(page(stop).links.map(({ id }) => id), [halt.id]);
+  assert.deepEqual(page(halt).links.map(({ id }) => id), [stop.id]);
+}));
+
 test("collocations take one row each, and a translation without room beside its phrase goes below", () => withWords(({ add, page }) => {
   const entry = add("N4", "下げる", "to lower", { common_collocations: "頭を下げる(to bow)、値段を下げる" });
   const rows = (width: number) => { const all = lines(page(entry, width)); const first = all.findIndex((line) => line.startsWith("Common Coll")); return all.slice(first, all.indexOf("", first)); };

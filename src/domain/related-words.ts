@@ -15,6 +15,14 @@ export function shownReading(word: string, reading: string): string {
   return kanaKey(word) === kanaKey(reading) ? "" : reading.trim();
 }
 
+/**
+ * Whether an entry is read as given, so that 十分 (じゅうぶん) is not taken for 十分 (じゅっぷん). An entry can have several readings, such as
+ * `あく / すく`. Without a reading on one of the sides, nothing speaks against it.
+ */
+export function readsAs(kana: string, reading: string): boolean {
+  return !reading.trim() || !kana.trim() || kana.split(/[,、，;；/／・]/).some((part) => kanaKey(part) === kanaKey(reading));
+}
+
 /** Whether kana can be the reading of a word: the kana inside the word must appear in it in the same order. */
 function isReadingOf(text: string, word: string): boolean {
   const kana = kanaKey(text);
