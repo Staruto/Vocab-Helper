@@ -4,9 +4,14 @@ import { TtsCache, type TtsCacheKey, descriptorForCache, normalizeTtsLanguage } 
 import { isTtsSynthesisProvider, type TtsAudio, type TtsSynthesisProvider } from "./tts-audio.js";
 import type { TtsStatus } from "./tts-status.js";
 
+/** A word in a text, and the ways in which it can be read there. */
+export type SpokenWord = { start: number; end: number; readings: string[] };
+
 export type TtsRequest = {
   languageCode: string;
   text: string;
+  /** The words whose reading is known, for engines that can be told how to read. */
+  words?: SpokenWord[];
   onStatus?: (message: string) => void;
 };
 
