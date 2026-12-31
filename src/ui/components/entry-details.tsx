@@ -37,6 +37,11 @@ function SpanText({ span, selectedLink }: { span: EntrySpan; selectedLink: numbe
   return <Text color={selected ? SELECTED_TEXT_COLOR : span.color} backgroundColor={selected ? SELECTED_ROW_COLOR : undefined} bold={span.bold} italic={span.italic} underline={linked}>{span.text}</Text>;
 }
 
+/** One row of an entry's page. Links are only underlined where `selectedLink` is given. */
+export function EntryPageRow({ spans, selectedLink }: { spans: EntrySpan[]; selectedLink?: number | null }): JSX.Element {
+  return <Text wrap="truncate-end">{spans.length ? spans.map((span, index) => <SpanText key={index} span={span} selectedLink={selectedLink} />) : " "}</Text>;
+}
+
 /** An entry as it is read: its title, then what `buildEntryPage` made of its fields. */
 export function EntryDetails({ title, page, width, maxRows, selectedLink }: {
   title: Title; page: EntryPage; width: number; /** Rows available, including the title and the scroll indicator. */ maxRows: number;
@@ -44,10 +49,7 @@ export function EntryDetails({ title, page, width, maxRows, selectedLink }: {
   selectedLink?: number | null;
 }): JSX.Element {
   const heading = titleRows(title, width);
-  const rows = [...page.rows, []].map((spans, index) => ({
-    id: String(index),
-    element: <Text wrap="truncate-end">{spans.length ? spans.map((span, spanIndex) => <SpanText key={spanIndex} span={span} selectedLink={selectedLink} />) : " "}</Text>,
-  }));
+  const rows = [...page.rows, []].map((spans, index) => ({ id: String(index), element: <EntryPageRow spans={spans} selectedLink={selectedLink} /> }));
   const focusedRow = selectedLink == null ? undefined : page.rows.findIndex((spans) => spans.some(({ link }) => link === selectedLink));
   return <Box flexDirection="column">
     {heading}

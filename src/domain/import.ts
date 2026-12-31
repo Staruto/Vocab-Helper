@@ -17,7 +17,8 @@ export type ImportRecord = {
 };
 export type ImportPreview = { records: ImportRecord[]; entries: ImportEntryInput[]; issues: ImportIssue[] };
 
-type Destination = { name: string } & (
+/** A field or tag type that a line can fill in. */
+export type RecordField = { name: string } & (
   | { kind: "vocabulary" }
   | { kind: "meaning"; index: number }
   | { kind: "optional"; key: string }
@@ -84,7 +85,7 @@ function suggestion(name: string, candidates: Array<{ name: string }>): string {
   return best ? `. Did you mean "${best.name}"?` : "";
 }
 
-function splitLabel(line: string, destinations: Destination[]): { label: string; value: string } | null {
+export function splitLabel(line: string, destinations: RecordField[]): { label: string; value: string } | null {
   const separators = [...line.matchAll(/[:：]/g)].map((match) => match.index);
   if (!separators.length) return null;
   // A field name may itself contain a colon, so prefer the first split that names a field.
@@ -92,14 +93,24 @@ function splitLabel(line: string, destinations: Destination[]): { label: string;
   return { label: line.slice(0, index).trim(), value: line.slice(index + 1).trim() };
 }
 
-/** Splits on commas, and on Japanese commas unless they are part of a tag's own name. */
+/** Splits on commas, `,` or `、`, unless they are part of a tag's own name. */
 function splitTagNames(value: string, tags: TagType["tags"]): string[] {
-  return value.split(",").flatMap((name) => matchName(name, tags).length ? [name] : name.split("、")).map((name) => name.trim()).filter(Boolean);
+  const parts = value.split(/([,、])/);
+  const names: string[] = [];
+  for (let start = 0; start < parts.length;) {
+    let end = parts.length;
+    while (end > start + 1 && !matchName(parts.slice(start, end).join(""), tags).length) end -= 2;
+    names.push(parts.slice(start, end).join("").trim());
+    start = end + 1;
+  }
+  return names.filter(Boolean);
 }
 
+type RecordLine = { number: number; text: string };
+
 /** Blocks of lines separated by blank lines, keeping each line's number in the file. */
-function splitRecords(text: string): Array<Array<{ number: number; text: string }>> {
-  const records: Array<Array<{ number: number; text: string }>> = [];
+function splitRecords(text: string): RecordLine[][] {
+  const records: RecordLine[][] = [];
   let open = false;
   text.split(/\r\n?|\n/).forEach((raw, index) => {
     const line = raw.trim();
@@ -112,7 +123,7 @@ function splitRecords(text: string): Array<Array<{ number: number; text: string 
 }
 
 /** Everything a line can fill in, in the order the workbook shows it. */
-function importDestinations(workbook: WorkbookRow, tagTypes: TagType[]): Destination[] {
+export function recordFields(workbook: WorkbookRow, tagTypes: TagType[]): RecordField[] {
   return [
     { kind: "vocabulary", name: workbook.vocabularyLabel },
     ...workbook.meaningAttributes.map((field, index) => ({ kind: "meaning" as const, name: field.label, index })),
@@ -123,48 +134,63 @@ function importDestinations(workbook: WorkbookRow, tagTypes: TagType[]): Destina
 
 /** A record with every field name and no values. */
 export function blankImportRecord(workbook: WorkbookRow, tagTypes: TagType[]): string {
-  return importDestinations(workbook, tagTypes).map((destination) => `${destination.name}: `).join("\n");
+  return recordFields(workbook, tagTypes).map((field) => `${field.name}: `).join("\n");
+}
+
+export type RecordContent = ImportEntryInput & {
+  issues: ImportIssue[];
+  /** The field that each line fills in, by line number. */
+  fields: Map<number, RecordField>;
+};
+
+/**
+ * Reads the lines of one record. With `sharedNames`, fields that have the same name take the lines with that name in order,
+ * which only works where every field has a line; without it such lines are reported.
+ */
+export function readRecord(record: RecordLine[], destinations: RecordField[], sharedNames = false): RecordContent {
+  const issues: ImportIssue[] = [];
+  const fields = new Map<number, RecordField>();
+  let vocabulary = "";
+  const meanings = destinations.filter(({ kind }) => kind === "meaning").map(() => "");
+  const attributes: Record<string, string> = {};
+  const tagIds: number[] = [];
+  const filled = new Set<RecordField>();
+  const report = (line: number, kind: ImportIssueKind, message: string) => { issues.push({ line, kind, message }); };
+
+  for (const line of record) {
+    const parts = splitLabel(line.text, destinations);
+    if (!parts) { report(line.number, "invalid", `no ":" after a field name in "${line.text}"`); continue; }
+    const { label, value } = parts;
+    const matches = matchName(label, destinations);
+    if (matches.length === 0) { report(line.number, "ignored-field", `unknown field "${label}"${suggestion(label, destinations)}`); continue; }
+    if (matches.length > 1 && !sharedNames) { report(line.number, "ignored-field", `"${label}" matches more than one field`); continue; }
+    const destination = matches.find((field) => !filled.has(field)) ?? matches[0];
+    if (filled.has(destination)) { report(line.number, "invalid", `field "${destination.name}" appears more than once`); continue; }
+    filled.add(destination);
+    fields.set(line.number, destination);
+    if (destination.kind === "vocabulary") vocabulary = value;
+    else if (destination.kind === "meaning") meanings[destination.index] = value;
+    else if (destination.kind === "optional") attributes[destination.key] = value;
+    else {
+      const { name: typeName, tags } = destination.type;
+      for (const tagName of splitTagNames(value, tags)) {
+        const found = matchName(tagName, tags);
+        if (found.length === 1) tagIds.push(found[0].id);
+        else report(line.number, "ignored-tag", found.length ? `"${tagName}" matches more than one ${typeName} tag` : `unknown ${typeName} tag "${tagName}"${suggestion(tagName, tags)}`);
+      }
+    }
+  }
+  return { vocabulary, meanings, attributes, tagIds: [...new Set(tagIds)], issues, fields };
 }
 
 export function parseLabeledTextImport(text: string, workbook: WorkbookRow, tagTypes: TagType[]): ImportPreview {
-  const destinations = importDestinations(workbook, tagTypes);
-
+  const destinations = recordFields(workbook, tagTypes);
   const parsed = splitRecords(text).map((record, index): ImportRecord => {
-    const issues: ImportIssue[] = [];
-    let vocabulary = "";
-    const meanings = workbook.meaningAttributes.map(() => "");
-    const attributes: Record<string, string> = {};
-    const tagIds: number[] = [];
-    const filled = new Set<Destination>();
-    const report = (line: number, kind: ImportIssueKind, message: string) => { issues.push({ line, kind, message }); };
-
-    for (const line of record) {
-      const parts = splitLabel(line.text, destinations);
-      if (!parts) { report(line.number, "invalid", `no ":" after a field name in "${line.text}"`); continue; }
-      const { label, value } = parts;
-      const matches = matchName(label, destinations);
-      if (matches.length === 0) { report(line.number, "ignored-field", `unknown field "${label}"${suggestion(label, destinations)}`); continue; }
-      if (matches.length > 1) { report(line.number, "ignored-field", `"${label}" matches more than one field`); continue; }
-      const destination = matches[0];
-      if (filled.has(destination)) { report(line.number, "invalid", `field "${destination.name}" appears more than once`); continue; }
-      filled.add(destination);
-      if (destination.kind === "vocabulary") vocabulary = value;
-      else if (destination.kind === "meaning") meanings[destination.index] = value;
-      else if (destination.kind === "optional") attributes[destination.key] = value;
-      else {
-        const { name: typeName, tags } = destination.type;
-        for (const tagName of splitTagNames(value, tags)) {
-          const found = matchName(tagName, tags);
-          if (found.length === 1) tagIds.push(found[0].id);
-          else report(line.number, "ignored-tag", found.length ? `"${tagName}" matches more than one ${typeName} tag` : `unknown ${typeName} tag "${tagName}"${suggestion(tagName, tags)}`);
-        }
-      }
-    }
-
+    const { issues, fields: _, ...entry } = readRecord(record, destinations);
     const line = record[0].number;
-    if (!vocabulary) report(line, "invalid", `missing required field "${workbook.vocabularyLabel}"`);
+    if (!entry.vocabulary) issues.push({ line, kind: "invalid", message: `missing required field "${workbook.vocabularyLabel}"` });
     const valid = !issues.some((issue) => issue.kind === "invalid");
-    return { recordNumber: index + 1, line, vocabulary, issues, ...(valid ? { entry: { vocabulary, meanings, attributes, tagIds: [...new Set(tagIds)] } } : {}) };
+    return { recordNumber: index + 1, line, vocabulary: entry.vocabulary, issues, ...(valid ? { entry } : {}) };
   });
   return { records: parsed, entries: parsed.flatMap((record) => record.entry ?? []), issues: parsed.flatMap((record) => record.issues) };
 }

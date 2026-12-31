@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { VocabularyRepository } from "../../src/data/db.js";
-import { buildReviewFields } from "../../src/ui/display/detail-display.js";
+import { calendarDay } from "../../src/domain/calendar.js";
 import { assertDatabaseIntegrity, runSchemaMigrations, SCHEMA_MIGRATIONS } from "../../src/data/schema.js";
 
 type Stats = {
@@ -61,7 +61,7 @@ test("startup repairs only missing deadlines across workbooks and runs once", (t
     assert.equal((fixture.db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version = 5").get() as { count: number }).count, 1);
     assertDatabaseIntegrity(fixture.db);
     const entry = repository.getEntry([...expected.keys()][0])!;
-    assert.equal(buildReviewFields(entry).at(-1)?.value, "2026-10-16");
+    assert.equal(calendarDay(entry.nextTestDeadline!), "2026-10-16");
     assert.equal(repository.selectPracticeCandidates(1, 1)[0].id, freshId);
     const testedSelection = repository.selectPracticeCandidates(1, 3);
     assert.ok(testedSelection.slice(1).every((item) => expected.has(item.id)));

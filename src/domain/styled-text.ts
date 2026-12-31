@@ -41,27 +41,6 @@ export function parseExampleSentence(value: string): StyledTextSpan[] | null {
   return spans;
 }
 
-export function wrapStyledText(spans: StyledTextSpan[], width: number, measure: (text: string) => number): StyledTextSpan[][] {
-  const lines: StyledTextSpan[][] = [];
-  let line: StyledTextSpan[] = [];
-  let text = "";
-  for (const span of spans) {
-    for (const char of Array.from(span.text)) {
-      if (text && measure(text + char) > Math.max(1, width)) {
-        lines.push(line);
-        line = [];
-        text = "";
-      }
-      const last = line.at(-1);
-      if (last?.highlight === span.highlight && Boolean(last.translation) === Boolean(span.translation)) last.text += char;
-      else line.push({ text: char, highlight: span.highlight, ...(span.translation ? { translation: true } : {}) });
-      text += char;
-    }
-  }
-  lines.push(line);
-  return lines;
-}
-
 /** Highlights the word where a sentence uses it as it is, for sentences without `{...}` around it. */
 export function highlightWord(spans: StyledTextSpan[], vocabulary: string): StyledTextSpan[] {
   // A suffix such as ~便 is written without its mark in a sentence.

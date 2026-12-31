@@ -14,6 +14,8 @@ export type Tui = {
   directory: string;
   /** Sends input, waits for the expected text, and checks that every frame fit the terminal. */
   key(input: string, expected: RegExp): Promise<string>;
+  /** Sends input as separate chunks, the way a terminal may deliver a paste. */
+  pieces(inputs: string[], expected: RegExp): Promise<string>;
   resize(rows: number, expected: RegExp): Promise<string>;
 };
 
@@ -58,6 +60,12 @@ export async function withTui(rows: number, seed: (repository: VocabularyReposit
         const text = await frame(expected);
         assert.ok(!output.includes("\x1b[2J"), `The whole terminal was repainted:\n${text}`);
         return text;
+      },
+      async pieces(inputs, expected) {
+        output = "";
+        // The app reads whatever has arrived, so a short wait keeps the chunks apart.
+        for (const input of inputs) { child.stdin!.write(input); await delay(8); }
+        return frame(expected);
       },
       async resize(next, expected) { output = ""; height = next; child.send(next); return frame(expected); },
     });

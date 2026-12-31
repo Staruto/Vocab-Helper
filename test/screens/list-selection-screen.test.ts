@@ -164,7 +164,7 @@ test("/edit, /view, and /delete act on the selected word, or ask for one", { tim
     await key(ENTER, /← alpha +beta +gamma →/);
     await key(ESC, /Enter details/);
     await key("/edit", /> \/edit/);
-    await key(ENTER, /Enter edit tags/);
+    await key(ENTER, /Edit - beta/);
     await key(ESC, /Ctrl\+E edit/);
     await key(ESC, /Enter details/);
     await key("/delete", /> \/delete/);

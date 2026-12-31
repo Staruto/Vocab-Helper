@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exampleSentence, highlightWord, parseExampleSentence, wrapStyledText } from "../../src/domain/styled-text.js";
+import { exampleSentence, highlightWord, parseExampleSentence } from "../../src/domain/styled-text.js";
 import { VocabularyRepository } from "../../src/data/db.js";
-import { buildDetailSections } from "../../src/ui/display/detail-display.js";
 import { parseLabeledTextImport } from "../../src/domain/import.js";
-import { createAddDetailEditor, createDetailEditor, detailEditRows, saveDetailEditor, updateDetailEditor } from "../../src/state/detail-editor.js";
+import { createAddDetailEditor, createDetailEditor, saveDetailEditor, updateDetailEditor } from "../../src/state/detail-editor.js";
 
 test("sentence highlighting preserves surrounding text, whitespace, and adjacent pairs", () => {
   assert.deepEqual(parseExampleSentence("She lives {near the station}."), [
@@ -47,47 +46,7 @@ test("independent complete pairs highlight alongside unmatched braces and nested
   ]);
 });
 
-test("styled wrapping preserves highlighting across line breaks and handles wide text", () => {
-  const spans = parseExampleSentence("a {bcdef}!")!;
-  assert.deepEqual(wrapStyledText(spans, 4, (text) => text.length), [
-    [{ text: "a ", highlight: false }, { text: "bc", highlight: true }],
-    [{ text: "def", highlight: true }, { text: "!", highlight: false }],
-  ]);
-  const wideMeasure = (text: string) => Array.from(text).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 2 : 1), 0);
-  assert.deepEqual(wrapStyledText(parseExampleSentence("猫{と犬}。")!, 4, wideMeasure), [
-    [{ text: "猫", highlight: false }, { text: "と", highlight: true }],
-    [{ text: "犬", highlight: true }, { text: "。", highlight: false }],
-  ]);
-  assert.deepEqual(wrapStyledText([], 4, wideMeasure), [[]]);
-  assert.deepEqual(spans, parseExampleSentence("a {bcdef}!"));
-  assert.deepEqual(wrapStyledText(parseExampleSentence("a (bcdef)!")!, 4, (text) => text.length), [
-    [{ text: "a ", highlight: false }, { text: "bc", highlight: false, translation: true }],
-    [{ text: "def", highlight: false, translation: true }, { text: "!", highlight: false }],
-  ]);
-});
-
-test("all five sentence presets use their identity, including renamed and collision-adjusted fields", () => {
-  const repository = new VocabularyRepository(":memory:");
-  try {
-    const workbook = repository.createWorkbook("English", "Word", "EN");
-    const value = "A {sentence}.";
-    const presets = workbook.metadataAttributes.filter((field) => /^example_sentence_[1-5]$/.test(field.presetKey ?? ""));
-    assert.equal(presets.length, 5);
-    const fields = presets.map((field, index) => ({ ...field, key: `collision_${index}`, label: `Renamed ${index}` }));
-    const attributes = Object.fromEntries(fields.map((field) => [field.key, value]));
-    const entry = repository.addEntry(workbook.id, "sentence", "a phrase");
-    const sections = buildDetailSections({ ...workbook, metadataAttributes: fields }, { ...entry, attributes }, []);
-    assert.deepEqual(sections.attributes, fields.map((field) => ({ key: field.label, value })));
-    assert.deepEqual(buildDetailSections({ ...workbook, metadataAttributes: fields.map((field) => ({ ...field, active: false })) }, { ...entry, attributes }, []).attributes, []);
-    const custom = { ...presets[0], presetKey: null, key: "custom" };
-    assert.deepEqual(buildDetailSections({ ...workbook, metadataAttributes: [custom] }, { ...entry, attributes: { custom: value } }, []).attributes, [{ key: "Example Sentence 1", value }]);
-    for (const raw of ["plain", "{broken", ""]) {
-      assert.deepEqual(buildDetailSections({ ...workbook, metadataAttributes: [presets[0]] }, { ...entry, attributes: { [presets[0].key]: raw } }, []).attributes, [{ key: "Example Sentence 1", value: raw || "—" }]);
-    }
-  } finally { repository.close(); }
-});
-
-test("add, edit, and import keep sentence braces in storage and produce the same styled details", () => {
+test("add, edit, and import keep sentence braces in storage", () => {
   const repository = new VocabularyRepository(":memory:");
   try {
     let workbook = repository.createWorkbook("English", "Word", "EN");
@@ -96,40 +55,33 @@ test("add, edit, and import keep sentence braces in storage and produce the same
       fields: workbook.metadataAttributes.filter((field) => field.role !== "vocabulary").map((field) => field.presetKey ? { ...field, active: /^example_sentence_[1-5]$/.test(field.presetKey), label: field.presetKey === "example_sentence_1" ? "Usage" : field.label } : field),
     });
     const original = "She lives {near the station}.";
-    let state = createAddDetailEditor(workbook);
-    for (const value of ["near", "not far", ...Array(5).fill(original)]) {
-      state = updateDetailEditor(state, { type: "change", value }, workbook, []);
-      state = updateDetailEditor(state, { type: "move", delta: 1 }, workbook, []);
-    }
-    state = updateDetailEditor(state, { type: "exit" }, workbook, []);
-    state = saveDetailEditor(state, workbook, (draft) => repository.addEntry(workbook.id, draft.vocabulary, draft.meanings[0], draft.meanings, draft.attributes, draft.tagIds));
+    const context = { workbook, tagTypes: [] };
+    const text = (value: string) => ["Word: near", "Primary Meaning: not far", `Usage: ${value}`, ...[2, 3, 4, 5].map((index) => `Example Sentence ${index}: ${value}`)].join("\n");
+    let state = updateDetailEditor(createAddDetailEditor(context), { type: "change", text: text(original), cursor: 0 }, context);
+    state = updateDetailEditor(state, { type: "exit" }, context);
+    state = saveDetailEditor(state, context, (draft) => repository.addEntry(workbook.id, draft.vocabulary, draft.meanings[0], draft.meanings, draft.attributes, draft.tagIds));
     assert.ok(state.original);
     const entry = state.original;
     for (let index = 1; index <= 5; index++) assert.equal(entry.attributes[`example_sentence_${index}`], original);
-    let editor = createDetailEditor(entry, true);
-    assert.equal(editor.draft.attributes.example_sentence_1, original);
+    let editor = createDetailEditor(entry, context, true);
+    assert.equal(editor.text, text(original));
     const changed = "She lives {nearby}, {too}.";
-    for (const [index, row] of detailEditRows(workbook, []).entries()) {
-      if (row.kind !== "attribute") continue;
-      editor = updateDetailEditor(editor, { type: "move", delta: index - editor.selected }, workbook, []);
-      editor = updateDetailEditor(editor, { type: "change", value: changed }, workbook, []);
-    }
-    editor = updateDetailEditor(editor, { type: "exit" }, workbook, []);
-    editor = saveDetailEditor(editor, workbook, (draft, options) => repository.updateEntry(entry.id, draft.vocabulary, draft.meanings[0], draft.meanings, draft.attributes, draft.tagIds, options));
+    editor = updateDetailEditor(editor, { type: "change", text: text(changed), cursor: 0 }, context);
+    editor = updateDetailEditor(editor, { type: "exit" }, context);
+    editor = saveDetailEditor(editor, context, (draft, options) => repository.updateEntry(entry.id, draft.vocabulary, draft.meanings[0], draft.meanings, draft.attributes, draft.tagIds, options));
     assert.equal(editor.mode, "view");
     const edited = editor.original;
     assert.ok(edited);
     for (let index = 1; index <= 5; index++) assert.equal(edited.attributes[`example_sentence_${index}`], changed);
-    const expected = buildDetailSections(workbook, edited, []).attributes;
-    assert.ok(expected.every((field) => field.value === changed));
+    const expected = edited.attributes;
     const labels = workbook.metadataAttributes.filter((field) => field.role === "optional" && field.active).map((field) => `${field.label}: ${changed}`).join("\n");
     const preview = parseLabeledTextImport(`Word: near\nPrimary Meaning: not far\n${labels}`, workbook, []);
     assert.equal(repository.importEntries(workbook.id, preview.entries).unchanged, 1);
-    assert.deepEqual(buildDetailSections(workbook, repository.getEntry(entry.id)!, []).attributes, expected);
+    assert.deepEqual(repository.getEntry(entry.id)!.attributes, expected);
     const imported = parseLabeledTextImport(`Word: close\nPrimary Meaning: not far\n${labels}`, workbook, []);
     const result = repository.importEntries(workbook.id, imported.entries);
     assert.equal(result.added, 1);
-    assert.deepEqual(buildDetailSections(workbook, result.entries[0], []).attributes, expected);
+    assert.deepEqual(result.entries[0].attributes, expected);
   } finally { repository.close(); }
 });
 

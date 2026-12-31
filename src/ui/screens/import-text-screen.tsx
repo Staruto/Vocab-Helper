@@ -10,6 +10,7 @@ import { PageTitle } from "../components/page-title.js";
 import { rowMarker, SettingRow } from "../components/setting-rows.js";
 import { TextArea } from "../components/text-area.js";
 import { importTextSummary, importTextLayout } from "../display/import-display.js";
+import { insertRecord } from "../text-area-model.js";
 import { padLine } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR } from "../theme.js";
 
@@ -42,7 +43,7 @@ export function ImportTextScreen({ mode, text, entries, tagTypes, savedWords, wo
     {gap}
     <SettingRow focused={onSource} width={width} cells={[{ text: rowMarker(onSource) + padLine("Source", LABEL_WIDTH) }, { text: "‹ Paste ›" }, { text: "  or import a file", color: AUXILIARY_TEXT_COLOR }]} />
     <Text color={ACCENT_COLOR}>{"▔".repeat(width)}</Text>
-    <TextArea value={text} onChange={(next) => dispatch({ type: "importDraftChanged", text: next })} width={width} rows={textRows} focus={!onSource} initialLine={mode.line} recordTemplate={template}
+    <TextArea value={text} onChange={(next) => { if (next !== text) dispatch({ type: "importDraftChanged", text: next }); }} width={width} rows={textRows} focus={!onSource} initialLine={mode.line} addFields={(state) => insertRecord(state, template)}
       placeholder={["Paste or type records here. For example:", "", `${workbook.vocabularyLabel}: ...`, `${workbook.meaningAttributes[0]?.label ?? "Meaning"}: ...`, "", "Leave a blank line between records."]}
       onLeaveTop={() => dispatch({ type: "importTextFocused", focus: "source" })} />
     {gap}

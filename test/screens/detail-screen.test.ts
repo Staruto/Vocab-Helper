@@ -69,20 +69,12 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
   const key = async (input: string, expected: RegExp): Promise<string> => {
     output = ""; stdin.write(input); return frame(expected);
   };
-  function attributeLine(rendered: string, label: string): string {
-    const line = rendered.split("\n").find((line) => stripVTControlCharacters(line).includes(`${label}:`));
-    assert.ok(line, `Missing attribute row ${label}`);
-    return line;
-  }
-  function assertSelectedRow(rendered: string, label: string, editable: boolean): void {
-    const line = attributeLine(rendered, label);
-    assert.match(stripVTControlCharacters(line), /^> /);
-    assert.match(line, /38;2;197;168;255m/);
-    assert.doesNotMatch(line, /38;2;229;198;95m/);
-    assert.doesNotMatch(line, /\x1b\[40m/);
-    // A text row has only the standard white block caret; tag rows have no background.
-    assert.equal((line.match(/\x1b\[47m/g) ?? []).length, editable ? 1 : 0);
-  }
+  const line = (rendered: string, label: string): string => {
+    const found = rendered.split("\n").find((line) => stripVTControlCharacters(line).includes(`${label}:`));
+    assert.ok(found, `Missing the line of ${label}`);
+    return found;
+  };
+  const YELLOW = /38;2;229;198;95m/;
   const down = "\x1b[B"; const up = "\x1b[A";
   try {
     await frame(/> Detail keyboard test/);
@@ -91,30 +83,22 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key("\r", /or type its ID here/);
     await key(String(entry.id), /\/edit 1/);
     let rendered = await key("\r", /Esc\/Ctrl\+S exit/);
-    assert.match(stripVTControlCharacters(rendered), /\nVocabulary\s*\n>\s+Word:/);
-    const vocabularyHeading = rendered.split("\n").find((line) => stripVTControlCharacters(line).trim() === "Vocabulary")!;
-    assert.match(vocabularyHeading, /\x1b\[1m/);
-    assert.match(vocabularyHeading, /\x1b\[36m/);
-    assert.match(stripVTControlCharacters(rendered), /Word:\s+猫/);
-    assertSelectedRow(rendered, "Word", true);
-    rendered = await key("X", /Word:\s+猫X/);
-    assertSelectedRow(rendered, "Word", true);
-    assert.match(stripVTControlCharacters(attributeLine(rendered, "Word")), /^> \*Word:/);
-    await key("\x1b[D", /Esc\/Ctrl\+S exit/);
-    rendered = await key(down, /Meaning:\s+primary/);
-    assertSelectedRow(rendered, "Meaning", true);
-    assert.match(attributeLine(rendered, "Word"), /38;2;229;198;95m/);
-    assert.match(stripVTControlCharacters(attributeLine(rendered, "Word")), /^  \*Word:/);
-    assert.equal(stripVTControlCharacters(attributeLine(rendered, "Word")).indexOf("猫"), stripVTControlCharacters(attributeLine(rendered, "Meaning")).indexOf("primary"));
-    await key("Z", /Meaning:\s+primaryZ/);
-    await key(up, /Word:\s+猫X/);
-    await key("!", /Word:\s+猫X!/); // Revisiting resets the caret to the end.
+    assert.match(stripVTControlCharacters(rendered), /Edit - 猫 +Tests 2 · Error count \d/);
+    assert.match(stripVTControlCharacters(rendered), /1 +Word: 猫 *\n +2 +Meaning: primary/);
+    assert.equal((rendered.match(/\x1b\[47m/g) ?? []).length, 1); // One caret, after the word.
+    rendered = await key("X", /1\* +Word: 猫X/);
+    assert.match(line(rendered, "Word"), YELLOW);
+    assert.match(stripVTControlCharacters(rendered), /Changes Word\./);
+    rendered = await key(down, /Meaning: primary/);
+    assert.doesNotMatch(line(rendered, "Meaning"), YELLOW);
+    await key("\x1b[FZ", /Meaning: primaryZ/);
+    await key(`${up}\x1b[F!`, /Word: 猫X!/);
     rendered = await key("\x1b", /Unsaved vocabulary changes/);
-    assert.match(stripVTControlCharacters(rendered), /> Save Changes \(Preserve Test Data\)/);
+    assert.match(stripVTControlCharacters(rendered), /Changes Word, Meaning\.[\s\S]*> Save Changes \(Preserve Test Data\)/);
     await key(down, /> Save Changes \(Reset Test Data\)/);
     await key(down, /> Discard Changes/);
     await key(down, /> Continue Editing/);
-    await key("\r", /Word:\s+猫X!/);
+    await key("\r", /Word: 猫X!/);
     await key("\x13", /Unsaved vocabulary changes/);
     await key(down, /> Save Changes \(Reset Test Data\)/);
     await key(down, /> Discard Changes/);
@@ -131,25 +115,20 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key("\r", /Ctrl\+E edit/);
     await key("\x05", /Esc\/Ctrl\+S exit/);
     await key("!", /Word:\s+猫!/);
-    for (let index = 0; index < 7; index++) await key(down, /Esc\/Ctrl\+S exit/);
-    rendered = output;
-    assert.match(stripVTControlCharacters(rendered), /Hidden:\s+\[secret\]/);
-    assert.match(stripVTControlCharacters(rendered), /Empty:/);
+    await key("\x1b[6~", /Enter choose tags/); // Page Down, to the last lines.
+    rendered = await key(up, /Hidden: secret/);
     output = ""; child.send({ width: 34, height: 12 });
     rendered = await frame(/Hidden:/);
-    assertSelectedRow(rendered, "Hidden", false);
     assert.ok(stripVTControlCharacters(rendered).split("\n").length <= 13);
     await key("\r", /Select tags/);
     await key(" ", /\[ \] secret/);
-    await key("\x1b", /Hidden:\s+\[secret\]/); // Cancelling the picker keeps staged assignments.
+    await key("\x1b", /Hidden: secret/); // Cancelling the picker keeps the line.
     await key("\r", /Select tags/);
     await key(" ", /\[ \] secret/);
     await key("\x13", /Unsaved vocabulary changes/); // Pending picker selection participates in exit.
-    rendered = await key("\x1b", /\*Hidden:/);
-    assertSelectedRow(rendered, "Hidden", false);
-    rendered = await key(down, /Empty:/);
-    assertSelectedRow(rendered, "Empty", false);
-    assert.match(attributeLine(rendered, "Hidden"), /38;2;229;198;95m/);
+    rendered = await key("\x1b", /\* +Hidden: *\n/);
+    assert.match(line(rendered, "Hidden"), YELLOW);
+    await key(down, /Empty:/);
     await key("\r", /No tags configured/);
     await key("\r", /Empty:/);
     await key("\x13", /Unsaved vocabulary changes/);
@@ -159,7 +138,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     assert.match(stripVTControlCharacters(rendered).replace(/\s+/g, " "), /Review Yellow · (?:next test|due since) Nov 6.* · last tested Oct 30/);
     assert.doesNotMatch(stripVTControlCharacters(output), /Hidden:/);
     await key("\x05", /Esc\/Ctrl\+S exit/);
-    await key("?", /Word:\s+猫!\?/);
+    await key("?", /Word: 猫!\?/);
     await key("\x13", /Unsaved vocabulary changes/);
     await key(down, /> Save Changes \(Reset Test Data\)/);
     rendered = await key("\r", /Ctrl\+E edit/);
@@ -170,13 +149,11 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await frame(/Page 1\/1/);
     await key("/add", /\/add/);
     rendered = await key("\r", /New Vocabulary/);
-    assertSelectedRow(rendered, "Word", true);
-    assert.match(stripVTControlCharacters(rendered), /Tests:\s+0/);
-    assert.match(stripVTControlCharacters(rendered), /Last tested:\s+Never/);
+    assert.match(stripVTControlCharacters(rendered), /1 +Word: *\n[\s\S]*Empty:/);
     await key("\x1b", /Page 1\/1/);
     await key("/add", /\/add/);
     await key("\r", /New Vocabulary/);
-    await key("discarded", /Word:\s+discarded/);
+    await key("discarded", /Word: discarded/);
     rendered = await key("\x13", /Unsaved vocabulary changes/);
     assert.doesNotMatch(stripVTControlCharacters(rendered), /Test Data/);
     assert.equal((stripVTControlCharacters(rendered).match(/Changes/g) ?? []).length, 2);
@@ -184,19 +161,17 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key("\r", /Page 1\/1/);
     await key("/add", /\/add/);
     await key("\r", /New Vocabulary/);
-    await key("created", /Word:\s+created/);
+    await key("created", /Word: created/);
     stdin.write("\x1b[C"); await delay(70); // Entry navigation stays disabled without repainting.
     await key("\x13", /Unsaved vocabulary changes/);
     rendered = await key("\r", /Ctrl\+E edit/);
     assert.match(stripVTControlCharacters(rendered), /← second +created +→/);
     await key("\x05", /Esc\/Ctrl\+S exit/);
-    rendered = await key(down, /Meaning:/);
-    assertSelectedRow(rendered, "Meaning", true);
-    await key("new meaning", /Meaning:\s+new meaning/);
-    await key(down, /Other meaning:/);
-    await key("alternate", /Other meaning:\s+alternate/);
-    await key(up, /Meaning:\s+new meaning/);
-    await key("!", /Meaning:\s+new meaning!/);
+    await key("\r", /Edit - created/); // Enter goes to the next empty field.
+    await key("new meaning", /Meaning: new meaning/);
+    await key("\r", /Esc\/Ctrl\+S exit/);
+    await key("alternate", /Other meaning: alternate/);
+    await key(`${up}\x1b[F!`, /Meaning: new meaning!/);
     for (let index = 0; index < 5; index++) await key(down, /Esc\/Ctrl\+S exit/);
     await key("\r", /Select tags/);
     await key(" ", /one/);
@@ -204,14 +179,13 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key(down, /> Save Changes \(Reset Test Data\)/);
     await key(down, /> Discard Changes/);
     await key(down, /> Continue Editing/);
-    rendered = await key("\r", /Labels:\s+\[one\]/);
-    assertSelectedRow(rendered, "Labels", false);
+    await key("\r", /Labels: one/);
     await key("\x13", /Unsaved vocabulary changes/);
     rendered = await key("\r", /Ctrl\+E edit/);
     assert.match(stripVTControlCharacters(rendered), /← second +created +→/);
     assert.match(stripVTControlCharacters(rendered), /Other meaning +alternate/);
     await key("\x05", /Esc\/Ctrl\+S exit/);
-    await key("!", /Word:\s+created!/);
+    await key("!", /Word: created!/);
     rendered = await key("\x13", /Unsaved vocabulary changes/);
     assert.match(stripVTControlCharacters(rendered), /Save Changes \(Preserve Test Data\)/);
     await key("\r", /Ctrl\+E edit/); // The created entry is updated rather than inserted again.
