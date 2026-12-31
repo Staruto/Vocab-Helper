@@ -93,11 +93,12 @@ export type Intent =
   | { type: "practiceAnswerChanged"; answer: string }
   | { type: "practiceAnswerSubmitted"; answer: string }
   | { type: "practiceAnswerRetried" }
-  | { type: "practiceRetryAdvanced" }
+  | { type: "practiceAnswerRevealed" }
   | { type: "practiceStarToggled" }
   | { type: "practiceReviewSoonToggled" }
   | { type: "practiceDetailRequested" }
-  | { type: "practiceDetailContinued" }
+  | { type: "practiceDetailClosed" }
+  | { type: "practiceContinued" }
   | { type: "practiceSaveRetried" }
   | { type: "practiceSessionSaved"; requestId: number; entries: EntryRow[] }
   | { type: "practiceSaveFailed"; requestId: number; error: string };
@@ -139,13 +140,10 @@ function applyPracticeSession(state: OrchestrationState, intent: PracticeSession
   const session = transition.state;
   let requestId = practice.requestId;
   let commandBuffer = state.commandBuffer;
-  if (intent.type === "started" || intent.type === "cancelled") commandBuffer = "";
-  if (intent.type === "answerRetried" && (practice.phase === "initial" || practice.phase === "retry") && practice.feedback === "Incorrect!") commandBuffer = "";
-  if (intent.type === "detailContinued" && practice.phase === "detail") commandBuffer = "";
-  if (intent.type === "retryAdvanced" && (practice.phase === "initial" || practice.phase === "retry") && practice.feedback === "Correct!") commandBuffer = "";
-  if (intent.type === "saveRetried" && practice.phase === "saveFailed") commandBuffer = "";
-  if (intent.type === "answerChanged" && (practice.phase === "initial" || practice.phase === "retry") && practice.feedback === null) commandBuffer = intent.answer;
-  if (intent.type === "answerSubmitted" && (practice.phase === "initial" || practice.phase === "retry") && practice.feedback === null && practice.currentEntry) commandBuffer = intent.answer;
+  if (session !== currentSession) {
+    if (intent.type === "answerChanged" || intent.type === "answerSubmitted") commandBuffer = intent.answer;
+    else if (["started", "cancelled", "answerRetried", "continued", "saveRetried"].includes(intent.type)) commandBuffer = "";
+  }
   if (session === currentSession && commandBuffer === state.commandBuffer && transition.effects.length === 0) return { state, effects: [] };
   if (transition.effects.length > 0) {
     requestId += 1;
@@ -325,6 +323,9 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   if (intent.type === "practiceAnswerRetried") {
     return applyPracticeSession(state, { type: "answerRetried" });
   }
+  if (intent.type === "practiceAnswerRevealed") {
+    return applyPracticeSession(state, { type: "answerRevealed" });
+  }
   if (intent.type === "practiceStarToggled") {
     return applyPracticeSession(state, { type: "starToggled" });
   }
@@ -335,6 +336,12 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   if (intent.type === "practiceDetailRequested") {
     return applyPracticeSession(state, { type: "detailRequested" });
   }
+  if (intent.type === "practiceDetailClosed") {
+    return applyPracticeSession(state, { type: "detailClosed" });
+  }
+  if (intent.type === "practiceContinued") {
+    return applyPracticeSession(state, { type: "continued" });
+  }
   if (intent.type === "practiceSaveRetried") {
     return applyPracticeSession(state, { type: "saveRetried" });
   }
@@ -342,9 +349,6 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     const p = state.practice;
     if (p.phase !== "saving" || intent.requestId !== p.requestId) return { state, effects: [] };
     return applyPracticeSession(state, intent.type === "practiceSaveFailed" ? { type: "saveFailed", error: intent.error } : { type: "saveSucceeded", entries: intent.entries });
-  }
-  if (intent.type === "practiceDetailContinued" || intent.type === "practiceRetryAdvanced") {
-    return applyPracticeSession(state, { type: intent.type === "practiceDetailContinued" ? "detailContinued" : "retryAdvanced" });
   }
   return { state: next, effects };
 }

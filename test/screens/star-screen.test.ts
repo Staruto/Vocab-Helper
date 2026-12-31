@@ -34,19 +34,20 @@ test("Ctrl+T stars a word during practice, and only a finished session saves it"
     await key(ENTER, /Page 1\/1/);
     const answerAndStar = async () => {
       await key("/test 1", /\/test 1/);
-      await key(ENTER, /Question 1\/1/);
-      await key("word", /Answer:.*word/);
+      await key(ENTER, /Question 1 of 1/);
+      await key("word", /> word/);
       assert.match(await key(ENTER, /Correct!/), /Ctrl\+T star · Ctrl\+R soon · Tab view details/);
-      assert.match(await key(CTRL_T, /Correct! ★ Starred\. Next test in 60 days/), /Ctrl\+T unstar/);
+      assert.match(await key(CTRL_T, /★ Starred\. Next test in 60 days/), /Correct![\s\S]*Ctrl\+T unstar/);
     };
     await answerAndStar();
     assert.doesNotMatch(await key(ESC, /Page 1\/1/), /★/);
     await answerAndStar();
-    assert.match(await key("\t", /Enter\/Esc back/), /★ Starred\./);
+    assert.match(await key("\t", /Enter continue · Esc back/), /★ Starred\./);
     assert.doesNotMatch(await key(CTRL_T, /Ctrl\+T star/), /★/);
+    assert.match(await key(ESC, /Tab view details/), /Correct!/);
     await key(CTRL_T, /★ Starred\./);
-    await key(ENTER, /Final initial-round score: 1\/1/);
-    assert.match(await key(ENTER, /Page 1\/1/), /#1 +│ word ★/);
+    await key(ENTER, /1 of 1 right the first time/);
+    assert.match(await key(ESC, /Page 1\/1/), /#1 +│ word ★/);
   });
 });
 
@@ -59,27 +60,27 @@ test("practice and entry details suggest a star after 3 and 5 correct sessions i
     await key(ENTER, /Page 1\/1/);
     const practice = async (answer: string, expected: RegExp) => {
       await key("/test 1", /\/test 1/);
-      await key(ENTER, /Question 1\/1/);
-      await key(answer, new RegExp(`Answer:.*${answer}`));
+      await key(ENTER, /Question 1 of 1/);
+      await key(answer, new RegExp(`> ${answer}`));
       return key(ENTER, expected);
     };
-    const finish = async () => { await key(ENTER, /Final initial-round score/); await key(ENTER, /Page 1\/1/); };
-    await practice("word", /Correct! 3 in a row\. Next test in 30 days\. If it felt easy, star it for 60\./);
+    const finish = async () => { await key(ENTER, /1 of 1 right the first time/); await key(ESC, /Page 1\/1/); };
+    await practice("word", /Correct![\s\S]* 3 in a row\. Next test in 30 days\. If it felt easy, star it for 60\./);
     await key("\t", /Green · 3 right in a row, consider a star ·/);
-    await key(ENTER, /Final initial-round score/);
-    await key(ENTER, /Page 1\/1/);
-    await practice("word", /Correct! 4 in a row\./);
     await finish();
-    assert.match(await practice("word", /Correct! 5 in a row\. You know this word well\. Next test in 60 days\./), /Ctrl\+T star/);
+    await practice("word", /Correct![\s\S]* 4 in a row\./);
+    await finish();
+    assert.match(await practice("word", /Correct![\s\S]* 5 in a row\. You know this word well\. Next test in 60 days\./), /Ctrl\+T star/);
     assert.doesNotMatch(await key(CTRL_T, /★ Starred\./), /in a row/);
-    await key(CTRL_T, /Correct! 5 in a row\./);
+    await key(CTRL_T, / 5 in a row\./);
     await finish();
     await key("/view 1", /\/view 1/);
     await key(ENTER, /5 right in a row, you\s+know this well ·/);
     await key(CTRL_T, /5 right in a row ·/);
     await key(ESC, /Page 1\/1/);
     assert.doesNotMatch(await practice("wrong", /Incorrect!/), /in a row/);
-    assert.doesNotMatch(await key(ENTER, /Review +Green/), /in a row/);
+    assert.doesNotMatch(await key(ENTER, /Enter continue/), /in a row|Ctrl\+T/);
+    assert.doesNotMatch(await key("\t", /Review +Green/), /in a row/);
   });
 });
 

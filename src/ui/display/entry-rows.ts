@@ -26,14 +26,20 @@ const space = (width: number): EntrySpan => plain(" ".repeat(Math.max(0, width))
 const spansWidth = (spans: EntrySpan[]): number => spans.reduce((width, { text }) => width + displayWidth(text), 0);
 const widest = (texts: string[]): number => Math.max(0, ...texts.map(displayWidth));
 
+/** The lines of an example sentence, with its word in color, and those of its translation. */
+export function exampleLines(value: string, vocabulary: string, width: number): { sentence: EntrySpan[][]; translation: EntrySpan[][] } {
+  const { sentence, translation } = exampleSentence(value, vocabulary);
+  const styled = sentence.map(({ text, highlight, translation: aside }): EntrySpan => aside ? { ...gray(text), italic: true } : highlight ? { text, color: HIGHLIGHT_COLOR, bold: true } : plain(text));
+  return { sentence: wrapSpans(styled, width), translation: translation ? wrapSpans([{ ...gray(translation), italic: true }], width) : [] };
+}
+
 /** Example numbers are the keys that play them, so they do not close up over an empty field. */
 function exampleRows(examples: Array<{ number: string; value: string }>, vocabulary: string, width: number): EntrySpan[][] {
   return examples.flatMap(({ number, value }) => {
-    const { sentence, translation } = exampleSentence(value, vocabulary);
-    const styled = sentence.map(({ text, highlight, translation: aside }): EntrySpan => aside ? { ...gray(text), italic: true } : highlight ? { text, color: HIGHLIGHT_COLOR, bold: true } : plain(text));
+    const { sentence, translation } = exampleLines(value, vocabulary, width - LABEL_GAP);
     return [
-      ...wrapSpans(styled, width - LABEL_GAP).map((line, index) => [gray(padLine(index ? "" : number, LABEL_GAP)), ...line]),
-      ...(translation ? wrapSpans([{ ...gray(translation), italic: true }], width - LABEL_GAP).map((line) => [space(LABEL_GAP), ...line]) : []),
+      ...sentence.map((line, index) => [gray(padLine(index ? "" : number, LABEL_GAP)), ...line]),
+      ...translation.map((line) => [space(LABEL_GAP), ...line]),
     ];
   });
 }

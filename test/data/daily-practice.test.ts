@@ -123,7 +123,7 @@ test("cancelled practice adds nothing; sessions crossing midnight count on compl
     await controller.dispatch({ type: "practiceStarted", candidates: [entry] });
     await controller.dispatch({ type: "practiceAnswerSubmitted", answer: "word" });
     t.mock.timers.tick(120_000);
-    await controller.dispatch({ type: "practiceRetryAdvanced" });
+    await controller.dispatch({ type: "practiceContinued" });
     assert.equal(controller.getState().practice.phase, "done");
     assert.equal(repository.getWorkbook(workbook.id)?.todayPracticeCount, 1);
     t.mock.timers.setTime(new Date(2026, 9, 25, 23, 59).getTime());

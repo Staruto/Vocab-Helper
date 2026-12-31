@@ -67,7 +67,7 @@ test("primary meaning visibility toggles in settings and blank meanings remain u
     const verify = new VocabularyRepository(path);
     try { assert.equal(verify.getWorkbook(workbook.id)?.meaningAttributes[0].visible, false); }
     finally { verify.close(); }
-    await command("/test 1", /Primary Meaning: -/);
+    await command("/test 1", /^ +Primary Meaning\s+-\s*$/m);
     await key("\x1b", /Page 1\/1/);
     await command("/setting", /General +Attributes +Tags/);
     await key("\x1b[C", /Fields that every word/);
@@ -164,7 +164,7 @@ test("promoting a meaning keeps list columns and search paired with their values
     assert.doesNotMatch(rendered, /│ neko-jp +│/);
     await command("/search cat", /1 of 1 matches/);
     await key("\x1b", /Page 1\/1/);
-    await command("/test 1", /Japanese: neko-jp/);
+    await command("/test 1", /^ +Meaning · Japanese\s+neko-jp\s*$/m);
     assert.equal(stderr, "");
   } finally {
     if (child.exitCode === null && child.signalCode === null) {

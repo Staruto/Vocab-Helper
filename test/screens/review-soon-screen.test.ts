@@ -39,19 +39,19 @@ test("Ctrl+R marks a word during practice, and only a finished session saves it"
     await key(ENTER, /Page 1\/1/);
     const answerAndMark = async () => {
       await key("/test 1", /\/test 1/);
-      await key(ENTER, /Question 1\/1/);
-      await key("word", /Answer:.*word/);
-      await key(ENTER, /Correct!.*[\s\S]*Ctrl\+R soon/);
-      await key(CTRL_R, /Correct! △ Marked\. Next test in 2 days, before other words\.[\s\S]*Ctrl\+R unmark/);
+      await key(ENTER, /Question 1 of 1/);
+      await key("word", /> word/);
+      await key(ENTER, /Correct![\s\S]*Ctrl\+R soon/);
+      await key(CTRL_R, /△ Marked\. Next test in 2 days, before other words\.[\s\S]*Ctrl\+R unmark/);
     };
     await answerAndMark();
     assert.doesNotMatch(await key(ESC, /Page 1\/1/), /△/);
     await answerAndMark();
-    assert.match(await key("\t", /Enter\/Esc back/), /△ Marked\./);
+    assert.match(await key("\t", /Enter continue · Esc back/), /△ Marked\./);
     assert.doesNotMatch(await key(CTRL_R, /Ctrl\+R review soon/), /△/);
     await key(CTRL_R, /△ Marked\./);
-    await key(ENTER, /Final initial-round score: 1\/1/);
-    assert.match(await key(ENTER, /Page 1\/1/), /#1 +│ word △/);
+    await key(ENTER, /1 of 1 right the first time/);
+    assert.match(await key(ESC, /Page 1\/1/), /#1 +│ word △/);
   });
 });
 

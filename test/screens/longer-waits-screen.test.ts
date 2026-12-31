@@ -24,8 +24,8 @@ test("turning off longer waits in Settings brings a word back to 15 days", { tim
     await key(ENTER, /(?:next test|due since) Oct 18/);
     await key(ESC, /Page 1\/1/);
     await key("/test 1", /\/test 1/);
-    await key(ENTER, /Question 1\/1/);
-    await key("word", /Answer:.*word/);
-    await key(ENTER, /Correct! 4 in a row\. If it felt easy, star it with Ctrl\+T\./);
+    await key(ENTER, /Question 1 of 1/);
+    await key("word", /> word/);
+    assert.match(await key(ENTER, /Correct!/), /^ +4 in a row\. If it felt easy, star it with Ctrl\+T\.\s*$/m);
   });
 });
