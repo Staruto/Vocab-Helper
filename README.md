@@ -317,11 +317,13 @@ Run `/profile` inside a workbook to see how it is going. Under the title are the
 - **Coming up for review**: how many words are waiting now, and a chart of how many come due on each of the next 14 days. A word that you miss comes back sooner, so later days can still grow.
 - **Days you practiced**: the current and longest streak, and the practice calendar.
 
+**Space** hides the chart, which gives the calendar the whole width of the page: a full year from 113 columns on. Space again brings the chart back. The page remembers your choice, for all workbooks. The key is listed below the page only where the terminal has room for a difference.
+
 **Tab** shows the next workbook's profile, and Shift+Tab the previous one. Esc returns to the word list of the open workbook.
 
 From 104 columns on, the parts stand in two columns. Narrower terminals show one below the other. Terminals too short for everything leave out the chart first, then the calendar, and the two lines about reviews and streaks last.
 
-The Monday–Sunday calendar ends this week and shows as many weeks as fit, up to 53. A grey `·` means no recorded practice, a yellow square means practice below that day's saved goal, and a green square means the goal was reached. Light green means at least 1.5 times the goal. Without a goal, any practice is green. Past days retain their saved goals. Changing or clearing the goal updates today's color only; future practice days record the goal in effect when first saved. On upgrade to v3.6.0, existing recorded days use the workbook's current goal as their saved goal, preserving their appearance at upgrade time. Future days are blank. History exists only since daily tracking began; missing dates show no recorded practice.
+The Monday–Sunday calendar ends this week and shows as many weeks as fit, up to 53. A grey `·` means no recorded practice, a yellow square means practice below that day's saved goal, and a green square means the goal was reached. Light green means at least 1.5 times that day's goal, such as 45 words for a goal of 30. Without a goal, any practice is green. Past days retain their saved goals. Changing or clearing the goal updates today's color only; future practice days record the goal in effect when first saved. On upgrade to v3.6.0, existing recorded days use the workbook's current goal as their saved goal, preserving their appearance at upgrade time. Future days are blank. History exists only since daily tracking began; missing dates show no recorded practice.
 
 Current and longest streaks count consecutive local calendar days with any practice, regardless of goal completion. If today has no practice yet, the current streak may end yesterday. Longest streak uses all recorded history, including dates outside the visible calendar.
 
@@ -331,6 +333,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
+- Version 3.18.0 upgrades the database to schema 24, which stores whether the practice profile shows the chart of coming reviews. Databases upgraded to schema 24 require VocabHelper 3.18.0 or newer.
 - Version 3.16.0 upgrades the database to schema 23, which stores the type and result of every test, and the types and number of words of each workbook's tests. Earlier tests of a word count as Meaning tests; only the last one is known. Sentence questions are on for existing workbooks. Databases upgraded to schema 23 require VocabHelper 3.16.0 or newer.
 - Version 3.14.0 upgrades the database to schema 22, which stores whether each workbook uses longer waits. It is on for existing workbooks. Databases upgraded to schema 22 require VocabHelper 3.14.0 or newer.
 - Version 3.12.0 upgrades the database to schema 21, which stores stars, review-soon marks, whether the list shows each of them, and a count of consecutive sessions answered correctly on the first try. Sessions from before the upgrade were not counted, so an older word with Error Count 0 starts at 1: its last session must have gone right. Databases upgraded to schema 21 require VocabHelper 3.12.0 or newer.

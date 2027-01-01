@@ -37,14 +37,16 @@ function barSpans(bar: string, color: string): Row {
   return [{ text: done, color }, { text: bar.slice(done.length), color: TABLE_LINE_COLOR }];
 }
 
-export type ProfileLayout = { width: number; /** Zero on a page with one column. */ leftWidth: number; rightWidth: number };
+export type ProfileLayout = { width: number; /** Zero on a page with one column. */ leftWidth: number; rightWidth: number; calendarWidth: number; showChart: boolean };
 
-export function profileLayout(terminalColumns: number): ProfileLayout {
+/** The page with the chart of coming reviews, or without it and with a calendar across the whole page. */
+export function profileLayout(terminalColumns: number, showChart: boolean): ProfileLayout {
   const width = Math.max(1, Math.min(TEST_WIDTH, terminalColumns - 4)); // As wide as a test.
-  if (width < TWO_COLUMN_WIDTH) return { width, leftWidth: 0, rightWidth: width };
+  if (width < TWO_COLUMN_WIDTH) return { width, leftWidth: 0, rightWidth: width, calendarWidth: width, showChart };
   // As wide as the chart, whose columns get wider where the calendar still has room for about half a year.
   const leftWidth = COMING_DAYS * ((width === TEST_WIDTH ? MAX_DAY_WIDTH : MIN_DAY_WIDTH) + 1) - 1;
-  return { width, leftWidth, rightWidth: width - leftWidth - COLUMN_GAP.text.length };
+  const rightWidth = width - leftWidth - COLUMN_GAP.text.length;
+  return { width, leftWidth, rightWidth, calendarWidth: showChart ? rightWidth : width, showChart };
 }
 
 /** How many words come due on each coming day, as upright bars with their numbers on top. Without any, there is no chart. */
@@ -74,7 +76,7 @@ function calendarRows(profile: PracticeProfile): Row[] {
   ])];
 }
 const CALENDAR_LEGEND: Row = [
-  { text: "■", color: YELLOW_TIER_COLOR }, dim(" below goal  "), { text: "■", color: GREEN_TIER_COLOR }, dim(" goal met  "), { text: "■", color: STARRED_COLOR }, dim(" well above"),
+  { text: "■", color: YELLOW_TIER_COLOR }, dim(" below goal  "), { text: "■", color: GREEN_TIER_COLOR }, dim(" goal met  "), { text: "■", color: STARRED_COLOR }, dim(" 1.5× or more"),
 ];
 
 function knowledgeRows(workbook: WorkbookSummary, width: number): Row[] {
@@ -125,20 +127,31 @@ function beside(left: Row[], right: Row[], leftWidth: number): Row[] {
 export type ProfileContent = { workbook: WorkbookSummary; profile: PracticeProfile; scores: TypeScore[]; coming: number[]; today: string };
 
 /** Everything between the summary and the key hints, in at most `maxRows` rows. Parts that do not fit are left out, the least important first, and blank rows come last. */
-export function profileRows({ workbook, profile, scores, coming, today }: ProfileContent, { width, leftWidth, rightWidth }: ProfileLayout, maxRows: number): Row[] {
+export function profileRows({ workbook, profile, scores, coming, today }: ProfileContent, { width, leftWidth, rightWidth, showChart }: ProfileLayout, maxRows: number): Row[] {
   const columnWidth = leftWidth || width;
   const knowledge = knowledgeRows(workbook, columnWidth);
   const score = scoreRows(scores, rightWidth);
   const reviews = reviewRows(workbook.dueCount, coming);
   const streak = streakRows(profile.streaks);
-  const chart = reviewChart(coming, today, columnWidth);
+  const chart = showChart ? reviewChart(coming, today, columnWidth) : [];
   const calendar = calendarRows(profile);
   const fullCalendar = [...calendar, CALENDAR_LEGEND];
-  const heads = beside(reviews, streak, leftWidth), facts = beside(knowledge, score, leftWidth), graphs = beside(chart, fullCalendar, leftWidth);
-  // The page from top to bottom. The parts of one block belong together.
-  const blocks = leftWidth ? [[facts], [heads, graphs]] : [[knowledge], [score], [reviews, chart], [streak, fullCalendar, calendar]];
-  // Each entry lists a part and what may stand in for it, the most important part first.
-  const byImportance = leftWidth ? [[heads], [facts], [graphs]] : [[reviews], [streak], [knowledge], [score], [fullCalendar, calendar], [chart]];
+  // The page from top to bottom, where the parts of one block belong together, and the same parts by importance, each with what may stand in for it.
+  let blocks: Row[][][], byImportance: Row[][][];
+  if (!leftWidth) {
+    blocks = [[knowledge], [score], [reviews, chart], [streak, fullCalendar, calendar]];
+    byImportance = [[reviews], [streak], [knowledge], [score], [fullCalendar, calendar], [chart]];
+  } else if (showChart) {
+    const heads = beside(reviews, streak, leftWidth), facts = beside(knowledge, score, leftWidth), graphs = beside(chart, fullCalendar, leftWidth);
+    blocks = [[facts], [heads, graphs]];
+    byImportance = [[heads], [facts], [graphs]];
+  } else {
+    const stacked = (gap: Row[]): Row[] => beside([...knowledge, ...gap, ...reviews], score, leftWidth);
+    const loose = stacked([[]]);
+    const facts = maxRows >= loose.length + streak.length + fullCalendar.length + 2 ? loose : stacked([]); // Where a blank row fits in every other place too.
+    blocks = [[facts, reviews], [streak, fullCalendar, calendar]];
+    byImportance = [[streak], [facts, reviews], [fullCalendar, calendar]];
+  }
   let room = Math.max(0, maxRows);
   const shown = new Set<Row[]>();
   for (const choices of byImportance) {
@@ -148,7 +161,7 @@ export function profileRows({ workbook, profile, scores, coming, today }: Profil
     room -= part.length;
   }
   const visible = blocks.map((parts) => parts.filter((part) => shown.has(part))).filter((parts) => parts.length);
-  const blank: Row = leftWidth ? beside([[]], [], leftWidth)[0] : [];
+  const blank: Row = leftWidth && showChart ? beside([[]], [], leftWidth)[0] : [];
   const blockGaps = visible.length - 1;
   const spaced = room >= blockGaps;
   const partGaps = visible.reduce((total, parts) => total + parts.length - 1, 0);
