@@ -1,20 +1,17 @@
 import type { EntryRow, WorkbookRow } from "../../data/db.js";
 import { exampleValues, presetValue } from "../../domain/attributes.js";
 import { calendarDay, daysBetween, localCalendarDay } from "../../domain/calendar.js";
-import type { MeaningChoice } from "../../domain/listening.js";
+import type { ListeningAnswer, MeaningChoice } from "../../domain/listening.js";
 import { TEST_TYPES, type Question, type TestType, type TypeScore } from "../../domain/questions.js";
 import { parseCollocations, shownReading } from "../../domain/related-words.js";
 import type { ExampleSentence } from "../../domain/styled-text.js";
-import { displayWidth, padLine, rightLine, truncate, wrapSpans } from "../text-layout.js";
+import { displayWidth, padLine, truncate, wrapSpans } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, SHOWN_TEXT_COLOR, TABLE_LINE_COLOR, TAG_BADGE_COLOR } from "../theme.js";
 import { usableRows } from "../viewport.js";
 import { exampleLines, type EntrySpan } from "./entry-rows.js";
-import { WORKBOOK_MENU_WIDTH } from "./workbook-display.js";
 
-/** The test pages are centered, like the workbook menu. */
-export const QUESTION_WIDTH = WORKBOOK_MENU_WIDTH;
-/** The pages before and after the questions are wider, for their columns. */
-export const TEST_LIST_WIDTH = 92;
+/** The widest that the questions and the results get, in the center of the page. Four long meanings with their words just fit. */
+export const TEST_WIDTH = 124;
 
 export const RIGHT_COLOR = SHOWN_TEXT_COLOR;
 export const WRONG_COLOR = DANGER_COLOR;
@@ -162,9 +159,9 @@ function wordLine({ workbook, entry }: QuestionView, tags: string): EntrySpan[] 
 }
 
 const SOUND_WAVE = "▁▂▃▅▇▆▃▂▄▆▇▅▃▂▄▅▃▂▁";
-/** Rows for the sound of a Listening question and a line below it, and for its meanings. */
+/** Rows for the sound of a Listening question and a line below it, and for its meanings with "I don't know". */
 export const LISTENING_ROWS = 2;
-export const CHOICE_ROWS = 4;
+export const CHOICE_ROWS = 5;
 
 /** The middle of a Listening question: the sound, and the word itself once the answer is out. */
 export function listeningLines(view: QuestionView, heard: boolean, maxRows: number): EntrySpan[][] {
@@ -175,36 +172,38 @@ export function listeningLines(view: QuestionView, heard: boolean, maxRows: numb
 
 const CHOICE_LEAD_WIDTH = 7; // Marker, number, and gap.
 const MAX_CHOICE_WORD_WIDTH = 16;
-/** The readings are left out where they would leave the meanings less than this. */
-const MIN_CHOICE_MEANING_WIDTH = 24;
 export const VERDICT_WIDTH = 12;
 
 /**
- * The meanings of a Listening question, one in each row. After the answer, each one also shows its word, because these words sound alike.
- * `right` and `chosen` are entries.
+ * The meanings of a Listening question, one in each row, and "I don't know" below them. After the answer, each meaning also shows its word,
+ * because these words sound alike. The readings are left out where a meaning needs their room. `right` is an entry.
  */
-export function choiceLines(choices: readonly MeaningChoice[], { right, chosen, answerShown, width }: { right: number; chosen: number | null; answerShown: boolean; width: number }): EntrySpan[][] {
-  const lead = (index: number, marked: boolean): string => `${marked ? "  > " : "    "}${index + 1}  `;
-  if (!answerShown) return choices.map(({ entryId, meaning }, index) => entryId === chosen
-    ? [{ text: padLine(lead(index, true) + meaning, width), color: SELECTED_TEXT_COLOR, background: SELECTED_ROW_COLOR, bold: true }]
-    : [{ text: lead(index, false), color: AUXILIARY_TEXT_COLOR }, { text: truncate(meaning, Math.max(1, width - CHOICE_LEAD_WIDTH)), color: "white" }]);
+export function choiceLines(choices: readonly MeaningChoice[], { right, chosen, answerShown, width }: { right: number; chosen: ListeningAnswer | null; answerShown: boolean; width: number }): EntrySpan[][] {
+  const lead = (number: number, marked: boolean): string => `${marked ? "  > " : "    "}${number}  `;
+  const row = (answer: ListeningAnswer, number: number, text: string, color: string): EntrySpan[] => answer === chosen && !answerShown
+    ? [{ text: padLine(lead(number, true) + text, width), color: SELECTED_TEXT_COLOR, background: SELECTED_ROW_COLOR, bold: true }]
+    : [{ text: lead(number, false), color: AUXILIARY_TEXT_COLOR }, { text: truncate(text, Math.max(1, width - CHOICE_LEAD_WIDTH)), color }];
+  const unknown = row("unknown", 0, "I don't know", AUXILIARY_TEXT_COLOR);
+  if (!answerShown) return [...choices.map(({ entryId, meaning }, index) => row(entryId, index + 1, meaning, "white")), unknown];
   const readings = choices.map(({ vocabulary, kana }) => shownReading(vocabulary, kana));
-  const columnWidth = (texts: string[]): number => Math.min(MAX_CHOICE_WORD_WIDTH, Math.max(...texts.map(displayWidth))) + 2;
+  const widest = (texts: string[]): number => Math.max(...texts.map(displayWidth));
+  const columnWidth = (texts: string[]): number => Math.min(MAX_CHOICE_WORD_WIDTH, widest(texts)) + 2;
   const wordWidth = columnWidth(choices.map(({ vocabulary }) => vocabulary));
+  const meaningWidth = widest(choices.map(({ meaning }) => meaning)) + 2;
   const room = width - CHOICE_LEAD_WIDTH - wordWidth - VERDICT_WIDTH;
-  const readingWidth = readings.some(Boolean) && room - columnWidth(readings) >= MIN_CHOICE_MEANING_WIDTH ? columnWidth(readings) : 0;
-  return choices.map(({ entryId, vocabulary, meaning }, index) => {
+  const readingWidth = readings.some(Boolean) && room - columnWidth(readings) >= meaningWidth ? columnWidth(readings) : 0;
+  return [...choices.map(({ entryId, vocabulary, meaning }, index) => {
     const isRight = entryId === right, isChosen = entryId === chosen;
     const word = { color: isRight ? RIGHT_COLOR : isChosen ? WRONG_COLOR : "white", bold: isRight || isChosen };
-    const verdict = isChosen ? (isRight ? "Correct!" : "Incorrect!") : !isRight ? "" : chosen === null ? "Missed" : "Right answer";
+    const verdict = isChosen ? (isRight ? "Correct!" : "Incorrect!") : !isRight ? "" : chosen === "unknown" ? "Missed" : "Right answer";
     return [
-      { text: lead(index, false), color: AUXILIARY_TEXT_COLOR },
-      { ...word, text: `${padLine(meaning, Math.max(1, room - readingWidth - 2))}  ` },
+      { text: lead(index + 1, false), color: AUXILIARY_TEXT_COLOR },
+      { ...word, text: `${padLine(meaning, Math.max(1, Math.min(meaningWidth, room - readingWidth) - 2))}  ` },
       { ...word, text: padLine(vocabulary, wordWidth) },
       ...(readingWidth ? [{ text: padLine(readings[index], readingWidth), color: AUXILIARY_TEXT_COLOR }] : []),
-      { text: rightLine(verdict, VERDICT_WIDTH), color: isRight && chosen !== null ? RIGHT_COLOR : WRONG_COLOR, bold: true },
+      { text: verdict, color: isRight && chosen !== "unknown" ? RIGHT_COLOR : WRONG_COLOR, bold: true },
     ];
-  });
+  }), unknown];
 }
 
 /**

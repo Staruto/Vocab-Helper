@@ -6,7 +6,7 @@ import { TEST_TYPE_NAMES, type Question } from "../../domain/questions.js";
 import { shownReading } from "../../domain/related-words.js";
 import type { PracticeState } from "../../state/orchestration.js";
 import type { TtsProvider } from "../../tts/tts.js";
-import { comesBack, missedColumns, resultsLayout, TEST_LIST_WIDTH, typeScores, WRONG_COLOR } from "../display/practice-display.js";
+import { comesBack, missedColumns, resultsLayout, TEST_WIDTH, typeScores, WRONG_COLOR } from "../display/practice-display.js";
 import { buildWorkbookProgress, countWords } from "../display/workbook-display.js";
 import { playHints } from "../entry-hints.js";
 import { backend } from "../services.js";
@@ -61,7 +61,7 @@ export function PracticeResults({ practice, workbook, tagTypes, tts, playback, o
     else if (key.return) { if (selectedEntry) setOpened(true); else onAnotherTest(); }
   });
 
-  const boxWidth = Math.max(1, Math.min(TEST_LIST_WIDTH, width - 4));
+  const boxWidth = Math.max(1, Math.min(TEST_WIDTH, width - 4));
   const readings = useMemo(() => missed.map(({ entry }) => shownReading(entry.vocabulary, presetValue(workbook.metadataAttributes, entry, "kana"))), [missed, workbook]);
   if (opened && selectedEntry) return <PracticeDetails workbook={workbook} entry={selectedEntry} tagTypes={tagTypes} audioMessage={playback.message} hints={[...playHints(workbook, selectedEntry, tts), "Enter/Esc back"]} />;
 
