@@ -31,6 +31,8 @@ export type WorkbookConfigurationInput = {
   tagTypes: TagTypeDraft[];
 };
 export type CreateWorkbookInput = WorkbookConfigurationInput;
+/** What a new workbook starts with besides its fields and tags. */
+export type NewWorkbookSettings = { dailyGoal?: number | null; /** Takes the import, test, review, and list order settings of this workbook. */ copyFrom?: number };
 export type WorkbookUpdateImpact = { populatedFields: Array<{ key: string; label: string; valueCount: number }> };
 export type MeaningPromotionImpact = { emptyEntryCount: number };
 export type WorkbookAttributesDraft = { vocabularyLabel: string; fields: MetadataAttribute[] };
@@ -41,6 +43,7 @@ export type ImportSource = "file" | "paste";
 /** How /import starts. Each import can still choose differently. */
 export type ImportDefaults = { source: ImportSource; preserveTestData: boolean };
 export type WorkbookSettingsChanges = {
+  name?: string;
   attributes?: WorkbookAttributesDraft;
   tags?: WorkbookTagsDraft;
   importFilePath?: string | null;
@@ -108,6 +111,9 @@ function trimRequired(value: string, label: string): string {
   if (!cleaned) throw new ValidationError(`${label} is required.`);
   return cleaned;
 }
+function assertDailyGoal(goal: number | null): void {
+  if (goal !== null && (!Number.isSafeInteger(goal) || goal <= 0)) throw new ValidationError("Daily goal must be a positive whole number, or empty for no goal.");
+}
 function trimOptional(value: string | null | undefined): string | null { return value?.trim() || null; }
 function tierFor(testCount: number, errorCount: number): EntryRow["tier"] {
   if (testCount <= 0) return "gray";
@@ -163,8 +169,9 @@ export class VocabularyRepository {
   }
   listMeaningAttributes(workbookId: number): MeaningAttribute[] { return this.requireWorkbook(workbookId).meaningAttributes; }
 
-  createConfiguredWorkbook(input: WorkbookConfigurationInput): WorkbookRow {
+  createConfiguredWorkbook(input: WorkbookConfigurationInput, { dailyGoal = null, copyFrom }: NewWorkbookSettings = {}): WorkbookRow {
     const config = this.normalizeConfiguration(input);
+    assertDailyGoal(dailyGoal);
     const now = new Date().toISOString();
     const workbookId = transaction(this.db, () => {
       const result = this.db.prepare(`INSERT INTO workbooks
@@ -174,6 +181,11 @@ export class VocabularyRepository {
       const id = Number(result.lastInsertRowid);
       this.writeFields(id, config);
       this.writeInitialTagTypes(id, config.tagTypes);
+      if (dailyGoal !== null) this.writeSetWorkbookDailyGoal(id, dailyGoal);
+      if (copyFrom !== undefined) {
+        const columns = "import_file_path, import_source, import_preserve_test_data, list_order, longer_waits, test_types, test_words";
+        this.db.prepare(`UPDATE workbooks SET (${columns}) = (SELECT ${columns} FROM workbooks WHERE id = ?) WHERE id = ?`).run(this.requireWorkbook(copyFrom).id, id);
+      }
       this.db.prepare("UPDATE app_settings SET current_workbook_id = COALESCE(current_workbook_id, ?) WHERE singleton_id = 1").run(id);
       return id;
     });
@@ -359,9 +371,7 @@ export class VocabularyRepository {
 
   setWorkbookDailyGoal(workbookId: number, goal: number | null): WorkbookRow {
     this.requireWorkbook(workbookId);
-    if (goal !== null && (!Number.isSafeInteger(goal) || goal <= 0)) {
-      throw new ValidationError("Daily goal must be a positive whole number, or empty for no goal.");
-    }
+    assertDailyGoal(goal);
     transaction(this.db, () => this.writeSetWorkbookDailyGoal(workbookId, goal));
     return this.requireWorkbook(workbookId);
   }
@@ -391,12 +401,12 @@ export class VocabularyRepository {
     this.requireWorkbook(workbookId);
     const tts = changes.tts && { ...changes.tts, providerId: trimRequired(changes.tts.providerId, "TTS provider ID") };
     if (tts?.providerId === "null") throw new ValidationError("TTS provider ID must identify an engine.");
-    if (changes.dailyGoal !== undefined && changes.dailyGoal !== null && (!Number.isSafeInteger(changes.dailyGoal) || changes.dailyGoal <= 0)) {
-      throw new ValidationError("Daily goal must be a positive whole number, or empty for no goal.");
-    }
+    const name = changes.name === undefined ? undefined : trimRequired(changes.name, "Workbook name");
+    assertDailyGoal(changes.dailyGoal ?? null);
     if (changes.test && (!changes.test.types.length || changes.test.types.some((type) => !TEST_TYPES.includes(type)))) throw new ValidationError("At least one test type must be on.");
     if (changes.test && (!Number.isSafeInteger(changes.test.words) || changes.test.words <= 0)) throw new ValidationError("Words per test must be a positive whole number.");
     transaction(this.db, () => {
+      if (name !== undefined) this.db.prepare("UPDATE workbooks SET name = ?, updated_at = ? WHERE id = ?").run(name, new Date().toISOString(), workbookId);
       if (changes.attributes) this.writeUpdateWorkbookAttributes(workbookId, changes.attributes, confirmDataLoss);
       if (changes.tags) this.writeUpdateWorkbookTags(workbookId, changes.tags, confirmDataLoss);
       if (changes.importFilePath !== undefined) this.setWorkbookImportFilePath(workbookId, changes.importFilePath);

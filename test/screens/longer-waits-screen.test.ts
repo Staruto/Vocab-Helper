@@ -15,6 +15,7 @@ test("turning off longer waits in Settings brings a word back to 15 days", { tim
     await key(ESC, /Page 1\/1/);
     await key("/setting", /\/setting/);
     await key(ENTER, /Daily goal/);
+    await key(DOWN, /> Name/);
     await key(DOWN, /> Daily goal/);
     assert.match(await key(DOWN, /> Longer waits +‹ On ›/), /Words right 3 times in a row wait 30 days, and 5 times 60 days\./);
     assert.match(await key(" ", /> Longer waits \* +‹ Off ›/), /Words without a star wait 15 days at most/);

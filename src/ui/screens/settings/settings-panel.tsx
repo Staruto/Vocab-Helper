@@ -4,6 +4,17 @@ import type { KeyHint } from "../../components/hint-bar.js";
 import { rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingLine } from "../../components/setting-rows.js";
 import { displayWidth, padLine, truncate } from "../../text-layout.js";
 
+/** A section's list, for the page of a new workbook to draw. */
+export type SettingsStepList = { lines: SettingLine[]; /** About the edit or the delete in progress, or a message. */ note: string; danger?: boolean; hints: readonly KeyHint[] };
+/** The page of a new workbook that shows a section. The workbook does not exist yet, so no change waits for a save, and nothing can be lost. */
+export type SettingsStep = {
+  onPrevious: () => void;
+  onNext: () => void;
+  /** The keys that leave the page. */
+  hints: readonly KeyHint[];
+  render: (list: SettingsStepList) => JSX.Element;
+};
+
 export type SettingsNotice = { text: string; tone: "error" | "success" | "hint" };
 
 /** What the Settings shell gives each section. */
@@ -14,8 +25,12 @@ export type SettingsPanel = {
   maxRows: number;
   focused: boolean;
   dirty: boolean;
-  /** Returns to the tabs. */
+  /** Shows the section as a page of a new workbook. */
+  step?: SettingsStep;
+  /** Up from the first row. */
   onTop: () => void;
+  /** Esc. */
+  onBack: () => void;
   save: () => void;
   setNotice: (notice?: SettingsNotice) => void;
 };
@@ -26,8 +41,9 @@ export type PanelMessage = { text: string; error?: boolean };
 const EDIT_HINTS: readonly KeyHint[] = [["Enter keep edit", "Enter keep"], ["Ctrl+U clear", "Ctrl+U"], ["Esc cancel edit", "Esc cancel"]];
 
 /** Adds the keys that work in every section. */
-export function panelHints(panel: Pick<SettingsPanel, "focused" | "dirty">, hints: readonly KeyHint[], editing = false): readonly KeyHint[] {
+export function panelHints(panel: Pick<SettingsPanel, "focused" | "dirty" | "step">, hints: readonly KeyHint[], editing = false): readonly KeyHint[] {
   if (editing) return EDIT_HINTS;
+  if (panel.step) return [...hints, ...panel.step.hints];
   const save: KeyHint[] = panel.dirty ? [["Ctrl+S save", "Ctrl+S"]] : [];
   const tabs: KeyHint[] = ["←→ tabs", ["↓/Enter settings", "↓ settings"]];
   return [...(panel.focused ? hints : tabs), ...save, panel.focused ? ["Esc back to tabs", "Esc"] : ["Esc leave", "Esc"]];
@@ -35,8 +51,10 @@ export function panelHints(panel: Pick<SettingsPanel, "focused" | "dirty">, hint
 
 /** Handles the keys that work in every section. */
 export function handlePanelKey(panel: SettingsPanel, input: string, key: Key): boolean {
-  if (key.escape) panel.onTop();
+  if (key.escape) panel.onBack();
   else if (key.ctrl && input === "s") panel.save();
+  else if (panel.step && key.leftArrow) panel.step.onPrevious();
+  else if (panel.step && key.rightArrow) panel.step.onNext();
   else return false;
   return true;
 }
@@ -56,7 +74,7 @@ export function handleEditKey(input: string, key: Key, actions: { commit: () => 
   if (key.return) actions.commit();
   else if (key.escape) actions.cancel();
   else if (key.ctrl && input === "u") actions.clear();
-  else if (key.ctrl && input === "s") actions.say({ text: "Press Enter to keep this edit, then Ctrl+S to save." });
+  else if (key.ctrl && input === "s") actions.say({ text: "Press Enter to keep this edit, then press Ctrl+S." });
 }
 
 export function errorText(error: unknown, fallback: string): string {

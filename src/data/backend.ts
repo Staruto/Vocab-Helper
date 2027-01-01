@@ -1,4 +1,4 @@
-import { PracticeSessionResult, CreateWorkbookInput, defaultDbPath, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, MeaningAttribute, MeaningPromotionImpact, MetadataAttribute, RelatedEntry, TagType, TagUpdateImpact, WorkbookSettingsChanges, WorkbookAttributesDraft, WorkbookConfigurationInput, WorkbookRow, WorkbookSummary, WorkbookTagsDraft, WorkbookUpdateImpact, VocabularyRepository } from "./db.js";
+import { PracticeSessionResult, CreateWorkbookInput, defaultDbPath, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, MeaningAttribute, MeaningPromotionImpact, MetadataAttribute, NewWorkbookSettings, RelatedEntry, TagType, TagUpdateImpact, WorkbookSettingsChanges, WorkbookAttributesDraft, WorkbookRow, WorkbookSummary, WorkbookTagsDraft, WorkbookUpdateImpact, VocabularyRepository } from "./db.js";
 
 import type { ListOrder } from "../domain/list-order.js";
 import type { PracticeWord, Question, TestSettings, TestType, TypeResult, TypeScore } from "../domain/questions.js";
@@ -58,9 +58,7 @@ export class VocabularyBackend {
     return this.repository.createWorkbook(name, vocabularyLabel, vocabularyLanguageCode, meaningAttributes);
   }
 
-  createConfiguredWorkbook(input: CreateWorkbookInput): WorkbookRow { return this.repository.createConfiguredWorkbook(input); }
-  previewWorkbookUpdate(workbookId: number, input: WorkbookConfigurationInput): WorkbookUpdateImpact { return this.repository.previewWorkbookUpdate(workbookId, input); }
-  updateConfiguredWorkbook(workbookId: number, input: WorkbookConfigurationInput, confirmDataLoss = false): WorkbookRow { return this.repository.updateConfiguredWorkbook(workbookId, input, confirmDataLoss); }
+  createConfiguredWorkbook(input: CreateWorkbookInput, settings?: NewWorkbookSettings): WorkbookRow { return this.repository.createConfiguredWorkbook(input, settings); }
 
   deleteWorkbook(workbookId: number): number | null {
     return this.repository.deleteWorkbook(workbookId);

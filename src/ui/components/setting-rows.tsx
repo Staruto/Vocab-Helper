@@ -27,15 +27,25 @@ export function SettingRow({ cells, focused = false, danger, width }: { cells: S
 }
 
 /** The focused row while its text is edited in place; the columns after it stay put. */
-export function SettingEditRow({ before = "", value, onChange, inputWidth, after = "", width, inputKey }: { before?: string; value: string; onChange: (value: string) => void; inputWidth: number; after?: string; width: number; inputKey: string }): JSX.Element {
+export function SettingEditRow({ before = "", value, onChange, placeholder, inputWidth, after = "", width, inputKey }: { before?: string; value: string; onChange: (value: string) => void; placeholder?: string; inputWidth: number; after?: string; width: number; inputKey: string }): JSX.Element {
   const start = rowMarker(true) + before;
   return <Text wrap="truncate-end" backgroundColor={SELECTED_ROW_COLOR}>
-    <Text bold color={SELECTED_TEXT_COLOR}>{start}</Text><CaretInputLine value={value} onChange={onChange} width={inputWidth} inputKey={inputKey} /><Text color={SELECTED_ROW_AUXILIARY_COLOR}>{after}</Text>
+    <Text bold color={SELECTED_TEXT_COLOR}>{start}</Text><CaretInputLine value={value} onChange={onChange} placeholder={placeholder} width={inputWidth} inputKey={inputKey} /><Text color={SELECTED_ROW_AUXILIARY_COLOR}>{after}</Text>
     {" ".repeat(Math.max(0, width - displayWidth(start) - inputWidth - displayWidth(after)))}
   </Text>;
 }
 
 export type SettingLine = { id: string; focused?: boolean; element: JSX.Element } | { id: string; spacer: true };
+
+/** Lines that scroll to the focused one, with a row below them that tells if there are more. */
+export function SettingLines({ lines, viewport, spacious = lines.length <= viewport, indent = 2 }: { lines: SettingLine[]; viewport: number; /** Whether the spacers fit. */ spacious?: boolean; indent?: number }): JSX.Element {
+  const shown = spacious ? lines : lines.filter((line) => !("spacer" in line));
+  const first = firstVisibleIndex(shown.length, Math.max(0, shown.findIndex((line) => "focused" in line && line.focused)), viewport);
+  return <>
+    {shown.slice(first, first + viewport).map((line) => <React.Fragment key={line.id}>{"spacer" in line ? <Text>{" "}</Text> : line.element}</React.Fragment>)}
+    <Text color={AUXILIARY_TEXT_COLOR}>{" ".repeat(indent)}{moreIndicator(first, viewport, shown.length).trim()}</Text>
+  </>;
+}
 
 type SettingListProps = {
   header?: string;
@@ -58,13 +68,10 @@ export function SettingList({ header, lines, detail, danger = false, hints, foot
   const detailRows = width >= WIDE_TERMINAL && oneLine ? 1 : 2;
   const viewport = Math.max(1, maxRows - (header ? 1 : 0) - 1 - detailRows - footerRows);
   const spacious = lines.length + (header ? 1 : 0) <= viewport;
-  const shown = spacious ? lines : lines.filter((line) => !("spacer" in line));
-  const first = firstVisibleIndex(shown.length, Math.max(0, shown.findIndex((line) => "focused" in line && line.focused)), viewport);
   return <Box flexDirection="column">
     {header ? <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{header}</Text> : null}
     {header && spacious ? <Text>{" "}</Text> : null}
-    {shown.slice(first, first + viewport).map((line) => <React.Fragment key={line.id}>{"spacer" in line ? <Text>{" "}</Text> : line.element}</React.Fragment>)}
-    <Text color={AUXILIARY_TEXT_COLOR}>{`  ${moreIndicator(first, viewport, shown.length).trim()}`}</Text>
+    <SettingLines lines={lines} viewport={viewport} spacious={spacious} />
     <Box height={detailRows} paddingLeft={2} overflow="hidden"><Text color={danger ? DANGER_COLOR : undefined}>{detail || " "}</Text></Box>
     <HintBar hints={hints} width={width} indent={2} rows={footerRows} />
   </Box>;

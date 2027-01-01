@@ -60,14 +60,14 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     await a.press(left, /Fields that every word/);
     assert.match(plain(await a.press(down, /> +Word/)), /Meaning +○ hidden/);
     await a.press(up, /←→ tabs/); await a.press(left, /Daily goal/);
-    await a.press(down, /> Daily goal/); await a.press("\r", /Enter keep edit/); await a.press("0", /Daily goal +0/);
+    await a.press(down, /> Name/); await a.press(down, /> Daily goal/); await a.press("\r", /Enter keep edit/); await a.press("0", /Daily goal +0/);
     rendered = await a.press("\r", /positive whole number/); // Rejected while still editing.
     assert.match(plain(rendered), /Enter keep edit/);
     await a.press("\x15"); await a.press("23", /Daily goal +23/);
     selectedTab(await a.press(left), "General", false); // Text cursor navigation keeps focus and section.
     await a.press("\r", /Daily goal \* +23 words per day/);
     assert.equal(a.read((r) => r.getWorkbook(a.workbook.id)?.dailyGoal), null);
-    await a.press(up, /←→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
+    await a.press(up, /> Name/); await a.press(up, /←→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
     await a.press(down, /> Tier colors/); await a.press(" ", /> Tier colors \* +‹ Off ›/);
     assert.equal(a.read((r) => r.getTierColorsEnabled()), true); // Appearance is staged like every other section.
     await a.press(up, /←→ tabs/); await a.press(left, /Meaning questions/); await a.press(left, /Default import file/);

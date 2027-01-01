@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "ink";
-import { CreateWorkbookInput, WorkbookConfigurationInput, WorkbookRow, WorkbookSummary } from "../data/db.js";
+import { CreateWorkbookInput, NewWorkbookSettings, WorkbookRow, WorkbookSummary } from "../data/db.js";
 import { SettingsScreen } from "./screens/settings/settings-screen.js";
 import { type VocabularyListContext } from "../state/list-navigation.js";
 import { localCalendarDay } from "../domain/calendar.js";
@@ -15,7 +15,7 @@ import { PracticeScreen } from "./screens/practice-screen.js";
 import { askableTypes, PracticeStartScreen } from "./screens/practice-start-screen.js";
 import type { SettingsSection } from "./screens/settings/settings-navigation.js";
 import { EntryViewScreen } from "./screens/entry-view-screen.js";
-import { WorkbookWizard } from "./screens/workbook-wizard.js";
+import { NewWorkbookScreen } from "./screens/new-workbook-screen.js";
 import { WorkbookDeleteConfirmScreen } from "./screens/workbook-delete-screen.js";
 import { WorkbookMenuScreen } from "./screens/workbook-menu-screen.js";
 
@@ -23,9 +23,8 @@ type TrailStop = { workbook: WorkbookRow; entryId: number };
 type AppScreen =
   | { kind: "menu" }
   | { kind: "create-workbook" }
-  | { kind: "edit-workbook"; workbook: WorkbookRow }
   | { kind: "delete-workbook"; workbook: WorkbookRow; confirm: string }
-  | { kind: "settings"; workbook: WorkbookRow; section?: SettingsSection }
+  | { kind: "settings"; workbook: WorkbookRow; section?: SettingsSection; fromMenu?: boolean }
   | { kind: "add"; workbook: WorkbookRow }
   | { kind: "view"; workbook: WorkbookRow; entryId: number; editing?: boolean; listContext?: VocabularyListContext; /** The entries whose links led here, the first one opened from the list. */ trail?: TrailStop[] }
   | { kind: "profile"; workbook: WorkbookRow }
@@ -95,10 +94,10 @@ export function App(): JSX.Element {
     setScreen({ kind: "vocab", workbook });
   }
 
-  function backToMenu(): void {
+  function backToMenu(selectedWorkbookId?: number): void {
     const nextWorkbooks = backend.listWorkbooks();
     setWorkbooks(nextWorkbooks);
-    const currentWorkbookId = backend.getCurrentWorkbookId();
+    const currentWorkbookId = selectedWorkbookId ?? backend.getCurrentWorkbookId();
     if (currentWorkbookId !== null) {
       const currentIndex = nextWorkbooks.findIndex((workbook) => workbook.id === currentWorkbookId);
       setSelectedIndex(currentIndex >= 0 ? currentIndex : (nextWorkbooks.length > 0 ? 0 : 0));
@@ -113,26 +112,11 @@ export function App(): JSX.Element {
   }
 
   function editWorkbook(workbook: WorkbookRow): void {
-    setScreen({ kind: "edit-workbook", workbook });
+    setScreen({ kind: "settings", workbook, section: "General", fromMenu: true });
   }
 
-  function handleCreateWorkbook(input: CreateWorkbookInput): void {
-    const workbook = backend.createConfiguredWorkbook(input);
-    backend.setCurrentWorkbookId(workbook.id);
-    const nextWorkbooks = backend.listWorkbooks();
-    setWorkbooks(nextWorkbooks);
-    const nextIndex = nextWorkbooks.findIndex((item) => item.id === workbook.id);
-    setSelectedIndex(nextIndex >= 0 ? nextIndex : (nextWorkbooks.length > 0 ? 0 : 0));
-    setScreen({ kind: "menu" });
-  }
-
-  function handleUpdateWorkbook(workbookId: number, input: WorkbookConfigurationInput, confirmDataLoss: boolean): void {
-    const updated = backend.updateConfiguredWorkbook(workbookId, input, confirmDataLoss);
-    const nextWorkbooks = backend.listWorkbooks();
-    setWorkbooks(nextWorkbooks);
-    const nextIndex = nextWorkbooks.findIndex((item) => item.id === updated.id);
-    setSelectedIndex(nextIndex >= 0 ? nextIndex : 0);
-    setScreen({ kind: "menu" });
+  function handleCreateWorkbook(input: CreateWorkbookInput, settings: NewWorkbookSettings): void {
+    openWorkbook(backend.createConfiguredWorkbook(input, settings));
   }
 
   function handleDeleteWorkbook(workbook: WorkbookRow): void {
@@ -175,7 +159,7 @@ export function App(): JSX.Element {
   if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} settings={screen.settings} questions={screen.questions} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
 
   if (screen.kind === "settings") {
-    return <SettingsScreen workbook={screen.workbook} backend={backend} initialSection={screen.section} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
+    return <SettingsScreen workbook={screen.workbook} backend={backend} initialSection={screen.section} onCancel={() => screen.fromMenu ? backToMenu(screen.workbook.id) : setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
     ttsStatus={ttsStatus} savedTtsSettings={backend.getTtsSettings()}
     onTtsSettingsSaved={({ enabled, providerId }, previous) => {
       tts.setSelectedProviderId(enabled ? providerId : NULL_TTS_PROVIDER_ID);
@@ -213,18 +197,7 @@ export function App(): JSX.Element {
   }
 
   if (screen.kind === "create-workbook") {
-    return <WorkbookWizard onSave={(input) => handleCreateWorkbook(input)} onCancel={backToMenu} onQuit={quit} />;
-  }
-
-  if (screen.kind === "edit-workbook") {
-    return (
-      <WorkbookWizard
-        existingWorkbook={screen.workbook}
-        onSave={(input, confirmDataLoss) => handleUpdateWorkbook(screen.workbook.id, input, confirmDataLoss)}
-        onCancel={backToMenu}
-        onQuit={quit}
-      />
-    );
+    return <NewWorkbookScreen onCreate={handleCreateWorkbook} onCancel={backToMenu} onQuit={quit} />;
   }
 
   if (screen.kind === "delete-workbook") {
