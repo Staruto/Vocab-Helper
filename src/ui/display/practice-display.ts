@@ -246,6 +246,9 @@ export function comesBack(deadline: string | null, today = localCalendarDay()): 
 
 const WORD_STEP = 5;
 
+/** Why a test without Meaning has no questions, although there are words. */
+export const ONLY_NEW_WORDS = "All words here are new. Turn on Meaning to test them.";
+
 /** The next multiple of 5 up or down, but no more words than there are, and never fewer than 5 because of a step. */
 export function stepWords(words: number, step: 1 | -1, available: number): number {
   const next = (step > 0 ? Math.floor(words / WORD_STEP) + 1 : Math.ceil(words / WORD_STEP) - 1) * WORD_STEP;

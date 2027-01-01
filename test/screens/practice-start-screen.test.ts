@@ -7,7 +7,7 @@ import { DOWN, ENTER, ESC, fakeVoice, LEFT, RIGHT, UP, withTui } from "../suppor
 
 const TYPES = ["Meaning", "Sentence"];
 
-/** Two new words, and words that were right in a Meaning test long ago. Every second one of these has a sentence, so its next test uses that. */
+/** Two new words, and words that were right in a Meaning test long ago. Every second one of these has a sentence. */
 function seed(repository: VocabularyRepository, testedWords: number, types: TestType[] = ["meaning", "sentence"]): void {
   const workbook = repository.createWorkbook("N4", "日本語", "JP", [{ position: 1, label: "English", languageCode: "EN" }]);
   for (let index = 0; index < testedWords; index++) {
@@ -38,29 +38,29 @@ test("/test shows the choices from Settings, which can be changed for one test",
 
   page = await key(UP, /> Words +‹ 5 ›/);
   assert.match(page, /←→ change/);
-  page = await key(RIGHT, /‹ 6 ›/); // There are no more.
-  assert.deepEqual(typeRows(page), [["On", 4], ["On", 2]]);
-  await key(LEFT, /‹ 5 ›/);
-  await key(RIGHT, /‹ 6 ›/);
+  const all = typeRows(await key(RIGHT, /‹ 6 ›/)); // There are no more.
+  assert.deepEqual(all, [["On", 4], ["On", 2]]); // New words, and those without a sentence, get Meaning.
 
   page = await key(UP, /> Listening +‹ Off › +needs a voice/);
   assert.match(page, /Listening needs a voice\. Set one up in Settings, Text-to-speech\./);
   page = await key(UP, /> Sentence/);
-  assert.match(page, /Each word gets the type it missed, has not had yet, or had longest ago\./);
+  assert.match(page, /Each word gets new types first, then missed ones, then its oldest one\./);
   page = await key(LEFT, /Sentence +‹ Off ›/);
   assert.deepEqual(typeRows(page), [["On", 6], ["Off", 0]]);
   await key(UP, /> Meaning/);
   page = await key(" ", /At least one type of question stays on\./);
   assert.deepEqual(typeRows(page), [["On", 6], ["Off", 0]]);
-  // The meaning still steps in for words without a sentence when it is off.
+  // Without Meaning, new words are left out. It still steps in for words without a sentence.
   await key(DOWN, /> Sentence/);
   await key(RIGHT, /Sentence +‹ On ›/);
   await key(UP, /> Meaning/);
   page = await key(RIGHT, /Meaning +‹ Off ›/);
-  assert.deepEqual(typeRows(page), [["Off", 4], ["On", 2]]);
-  assert.match(page, /only for words without a sentence/);
+  assert.deepEqual(typeRows(page), [["Off", 2], ["On", 2]]);
+  assert.match(page, /only for words without a sentence[^]*Words +‹ 4 ›[^]*New words start with Meaning, so this test leaves them out\./);
+  assert.deepEqual(typeRows(await key(LEFT, /Meaning +‹ On ›[^]*Words +‹ 6 ›/)), all);
+  await key(LEFT, /Meaning +‹ Off ›/);
 
-  await key(ENTER, /Question 1 of 6/); // Enter starts from every row.
+  await key(ENTER, /Question 1 of 4/); // Enter starts from every row.
   await key(ESC, /Page 1\/1/);
   await key("/test", /\/test/);
   page = await key(ENTER, /> Start +5 words, 5 questions/);
@@ -92,15 +92,16 @@ test("with a voice, Listening takes its share of the words", { timeout: 30_000 }
   await key(ENTER, /Page 1\//);
   await key("/test", /\/test/);
   await key(ENTER, /Enter start/);
-  await key(UP, /> Words/);
-  let page = await key(RIGHT, /‹ 6 ›/);
-  assert.deepEqual(typeRows(page, types), [["Off", 0], ["On", 2], ["On", 4]]); // Two words have a sentence, and every word can be heard.
+  let page = await key(UP, /> Words +‹ 4 ›/); // The new words are left out.
+  const shown = typeRows(page, types), [meaning, [, sentences], [, sounds]] = shown;
+  assert.deepEqual([meaning, sentences + sounds], [["Off", 0], 4]);
+  assert.ok(sounds >= 2); // Every word can be heard, and two of them have no sentence.
   assert.match(page, /hear the word, choose its meaning/);
   await key(UP, /> Listening/);
   page = await key(LEFT, /Listening +‹ Off ›/);
-  assert.deepEqual(typeRows(page, types), [["Off", 4], ["On", 2], ["Off", 0]]);
-  await key(RIGHT, /Listening +‹ On ›/);
-  await key(ENTER, /Question 1 of 6/);
+  assert.deepEqual(typeRows(page, types), [["Off", 2], ["On", 2], ["Off", 0]]);
+  assert.deepEqual(typeRows(await key(RIGHT, /Listening +‹ On ›/), types), shown); // Each word keeps its type.
+  await key(ENTER, /Question 1 of 4/);
 }, 100, fakeVoice(50)));
 
 test("without a voice, a test that only listens asks for the words by their meanings", { timeout: 30_000 }, () => withTui(24, (repository) => seed(repository, 4, ["listening"]), async ({ key }) => {
@@ -110,6 +111,22 @@ test("without a voice, a test that only listens asks for the words by their mean
   await key(ESC, /Page 1\//);
   await key("/test 3", /\/test 3/);
   assert.doesNotMatch(await key(ENTER, /Enter submit/), /No sound/);
+}));
+
+test("without Meaning, a workbook of new words has nothing to ask", { timeout: 30_000 }, () => withTui(24, (repository) => seed(repository, 0, ["sentence"]), async ({ key, pieces }) => {
+  await key(ENTER, /Page 1\//);
+  await key("/test 2", /\/test 2/);
+  await key(ENTER, /All words here are new\. Turn on Meaning to test them\./);
+  await key(ESC, /Page 1\//);
+  await key("/test", /\/test/);
+  const page = await key(ENTER, /> Start +0 words, 0 questions/);
+  assert.match(page, /Words +‹ 0 ›[^]*All words here are new\. Turn on Meaning to test them\./);
+  assert.doesNotMatch(page, /Enter start/);
+  await pieces([ENTER, UP], /> Words +‹ 0 ›/); // Enter and the arrows change nothing here.
+  await pieces([RIGHT, DOWN], /> Start/);
+  await key(DOWN, /> Meaning/);
+  assert.deepEqual(typeRows(await key(RIGHT, /Words +‹ 2 ›[^]*Enter start/)), [["On", 2], ["On", 0]]);
+  await key(ENTER, /Question 1 of 2/);
 }));
 
 test("a workbook without words has nothing to choose", { timeout: 30_000 }, () => withTui(24, (repository) => { repository.createWorkbook("Empty"); }, async ({ key }) => {

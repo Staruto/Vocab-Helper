@@ -210,7 +210,7 @@ export function updatePracticeSession(
 
   if (intent.type === "listeningSkipped") {
     if (!isListening) return { state, effects: [] };
-    // Only this round asks for the meaning instead, so the word keeps its turn for Listening.
+    // The word is then asked by its meaning, and its answer counts for Meaning, so it keeps its turn for Listening.
     const current: Question = { ...state.current!, type: "meaning" };
     const replaced = (round: Question[]): Question[] => round.map((question) => question === state.current ? current : question);
     return { state: { ...state, ...NEW_QUESTION, current, ...(state.phase === "retry" ? { retryRound: replaced(state.retryRound) } : { questions: replaced(state.questions) }) }, effects: [] };

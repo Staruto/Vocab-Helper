@@ -7,7 +7,7 @@ import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/languag
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
 import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
-import { isEveryTypeRight, planQuestions, TEST_TYPES, typeResults, type Question, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
+import { isEveryTypeRight, planQuestions, TEST_TYPES, typeResults, wordsForTypes, type PracticeWord, type Question, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
 import type { SavedWord } from "../domain/saved-words.js";
 import { knownStreak, LIKELY_KNOWN_STREAK, nextStreak } from "../domain/streak.js";
 export { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
@@ -691,7 +691,7 @@ export class VocabularyRepository {
       return results.map((result) => this.requireEntry(result.entryId));
     });
   }
-  /** What the word was asked so far, beginning with the type that it has gone longest without. */
+  /** How often the word was asked in each type, and how the last one went, beginning with the type that it has gone longest without. */
   private typeHistory(entryId: number): TypeHistory[] {
     // With one MAX in the query, SQLite takes the other columns from the row that has it.
     const rows = this.db.prepare(`SELECT test_type, COUNT(*) AS tests, wrong_answers, MAX(id) AS last_id FROM entry_test_history
@@ -737,27 +737,27 @@ export class VocabularyRepository {
   increasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, true); }
   decreasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, false); }
   /**
-   * The ids of a workbook's words in the order in which tests take them: marked entries whose day has come, then new, due, future, future
-   * starred, and marked entries that must still wait. Equally urgent ones come in random order.
+   * A workbook's words in the order in which tests take them: marked entries whose day has come, then new, due, future, future starred, and
+   * marked entries that must still wait. Equally urgent ones come in random order.
    */
-  listPracticeOrder(workbookId: number): number[] {
+  listPracticeOrder(workbookId: number): PracticeWord[] {
     this.requireWorkbook(workbookId);
     const today = localCalendarDay();
-    const rows = this.db.prepare(`SELECT e.id FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.workbook_id = ?
+    const rows = this.db.prepare(`SELECT e.id, s.last_tested IS NULL AS is_new FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.workbook_id = ?
       ORDER BY CASE WHEN s.review_soon = 1 THEN CASE WHEN s.next_test_deadline <= ? THEN 0 ELSE 5 END
         WHEN s.last_tested IS NULL THEN 1
         WHEN ${DEADLINE_DAY_SQL} <= ? THEN 2 WHEN s.is_starred = 0 THEN 3 ELSE 4 END,
-      CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM()`).all(workbookId, today, today) as Array<{ id: number }>;
-    return rows.map((row) => Number(row.id));
+      CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM()`).all(workbookId, today, today) as Array<{ id: number; is_new: number }>;
+    return rows.map((row) => ({ id: Number(row.id), isNew: Boolean(row.is_new), draw: Math.random() }));
   }
   /** One question for each of these words, in random order. */
-  listPracticeQuestions(workbookId: number, entryIds: number[], types: TestType[]): Question[] {
+  listPracticeQuestions(workbookId: number, words: PracticeWord[], types: TestType[]): Question[] {
     const workbook = this.requireWorkbook(workbookId);
-    return planQuestions(workbook, shuffled(entryIds).map((id) => ({ entry: this.requireEntry(id), history: this.typeHistory(id) })), types);
+    return planQuestions(workbook, shuffled(words).map(({ id, draw }) => ({ entry: this.requireEntry(id), draw, history: this.typeHistory(id) })), types);
   }
   /** The questions of a test with these settings. */
   selectPracticeQuestions(workbookId: number, { types, words }: TestSettings): Question[] {
-    return this.listPracticeQuestions(workbookId, this.listPracticeOrder(workbookId).slice(0, words), types);
+    return this.listPracticeQuestions(workbookId, wordsForTypes(this.listPracticeOrder(workbookId), types).slice(0, words), types);
   }
 
   private adjustPriority(entryId: number, increase: boolean): EntryRow {

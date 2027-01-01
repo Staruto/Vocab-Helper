@@ -125,7 +125,7 @@ test("selection compares calendar days, supports legacy timestamps, and keeps pr
     create("future-low", 0, "2026-10-26");
     create("new", 0, null, null, 1);
     create("tested-zero-count", 1, "2026-10-24", "2026-10-01", 0);
-    assert.deepEqual(repository.listPracticeOrder(workbook.id).map((id) => repository.getEntry(id)!.vocabulary), [
+    assert.deepEqual(repository.listPracticeOrder(workbook.id).map(({ id }) => repository.getEntry(id)!.vocabulary), [
       "new", "due-high", "due-today-legacy", "tested-zero-count", "due-today-low", "future-high", "future-low",
     ]);
     const names = (words: number) => repository.selectPracticeQuestions(workbook.id, { types: ["meaning"], words }).map(({ entry }) => entry.vocabulary).sort();

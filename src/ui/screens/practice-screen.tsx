@@ -15,7 +15,7 @@ import { PageTitle } from "../components/page-title.js";
 import { PracticeDetails } from "../components/practice-details.js";
 import { BlankRows, PracticeQuestion } from "../components/practice-question.js";
 import { PracticeResults } from "../components/practice-results.js";
-import { questionLayout, QUESTION_WIDTH } from "../display/practice-display.js";
+import { ONLY_NEW_WORDS, questionLayout, QUESTION_WIDTH } from "../display/practice-display.js";
 import { markHints, playHints } from "../entry-hints.js";
 import { backend, orchestrationCapabilities } from "../services.js";
 import { ERROR_COLOR, SUCCESS_COLOR } from "../theme.js";
@@ -184,7 +184,7 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
     <PageTitle text={`Test - ${workbook.name}`} width={width} />
     {orchestration === initialState ? null : <Box width={width} justifyContent="center"><Box width={boxWidth} flexDirection="column">
       <Text> </Text>
-      <Text color={practice.error ? ERROR_COLOR : undefined}>{practice.error ?? `No entries available in ${workbook.name}.`}</Text>
+      <Text color={practice.error ? ERROR_COLOR : undefined}>{practice.error ?? (workbook.wordCount ? ONLY_NEW_WORDS : `No entries available in ${workbook.name}.`)}</Text>
       <Text> </Text>
       <HintBar hints={hints} width={boxWidth} />
     </Box></Box>}

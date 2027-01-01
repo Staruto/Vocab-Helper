@@ -39,11 +39,11 @@ test("a word right 5 times in a row waits 30 days while a type is still open, be
   }, async ({ key }) => {
     await key(ENTER, /Page 1\/1/);
     await key("/test", /\/test/);
-    await key(ENTER, /Sentence +‹ On › +1 word /);
+    await key(ENTER, /Enter start/);
     await key(UP, /> Words/);
     await key(UP, /> Listening/);
     await key(UP, /> Sentence/);
-    await key(LEFT, /Meaning +‹ On › +1 word /);
+    await key(LEFT, /Meaning +‹ On › +1 word [^]*Sentence +‹ Off ›/);
     await key(ENTER, /Question 1 of 1/);
     await key("机", /> 机/);
     assert.match(await key(ENTER, /Correct!/), /^ +5 in a row\. Next test in 30 days, and in 60 once Sentence is right too\.\s*$/m);
