@@ -104,6 +104,7 @@ export class VocabularyBackend {
   listPracticeQuestions(workbookId: number, words: PracticeWord[], types: TestType[]): Question[] { return this.repository.listPracticeQuestions(workbookId, words, types); }
   selectPracticeQuestions(workbookId: number, settings: TestSettings): Question[] { return this.repository.selectPracticeQuestions(workbookId, settings); }
   listTypeResults(entryId: number): TypeResult[] { return this.repository.listTypeResults(entryId); }
+  listComingReviews(workbookId: number, today: string, days: number): number[] { return this.repository.listComingReviews(workbookId, today, days); }
   listTypeScores(workbookId: number, from: string, to: string): TypeScore[] { return this.repository.listTypeScores(workbookId, from, to); }
   setReviewSoon(entryId: number, reviewSoon: boolean): EntryRow { return this.repository.setReviewSoon(entryId, reviewSoon); }
   setStarred(entryId: number, starred: boolean): EntryRow { return this.repository.setStarred(entryId, starred); }

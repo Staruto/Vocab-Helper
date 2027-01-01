@@ -20,7 +20,7 @@ test("pasted records are previewed, fixed, and imported", options, () => withTui
   // Leaving the screen keeps the text, also through other screens.
   await key(ESC, /still has your text/);
   await key("/profile", /profile/);
-  await key(ENTER, /Current streak/);
+  await key(ENTER, /Days you practiced/);
   await key(ESC, /Page 1\/1/);
   await key("/import paste", /import paste/);
   await key(ENTER, /3 records/);
