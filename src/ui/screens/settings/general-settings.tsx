@@ -18,7 +18,7 @@ export function GeneralSettings({ panel, draft, saved, onChange }: { panel: Sett
     {
       kind: "toggle", label: "Longer waits", value: longerWaits, changed: longerWaits !== saved.longerWaits,
       detail: longerWaits
-        ? `Words right ${LIKELY_KNOWN_STREAK} times in a row wait ${LONGER_REVIEW_DAYS} days, and ${WELL_KNOWN_STREAK} times ${STARRED_REVIEW_DAYS} days if every type of question was right.`
+        ? `Words right ${LIKELY_KNOWN_STREAK} times in a row wait ${LONGER_REVIEW_DAYS} days, and ${WELL_KNOWN_STREAK} times ${STARRED_REVIEW_DAYS} days.`
         : `Words without a star wait ${CORRECT_REVIEW_DAYS} days at most, however often they were right.`,
       onChange: (value) => onChange({ ...draft, longerWaits: value }),
     },

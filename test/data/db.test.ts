@@ -370,7 +370,7 @@ for (const mode of ["edit", "import"] as const) {
           repository = new VocabularyRepository(temp.path);
           assert.deepEqual(repository.getEntry(saved.id), saved);
           assert.deepEqual(repository.getEntry(unrelated.id), unrelated);
-          if (!preserveTestData) assert.equal(repository.listPracticeOrder(workbook.id)[0], saved.id);
+          if (!preserveTestData) assert.equal(repository.listPracticeOrder(workbook.id)[0].id, saved.id);
         } finally { repository.close(); temp.cleanup(); }
       });
     }
@@ -633,7 +633,7 @@ test("never-tested entries rank before tested entries", () => {
     const repository = new VocabularyRepository(temp.path); const workbook = repository.createConfiguredWorkbook(basicWorkbook());
     const tested = repository.addEntry(workbook.id, "犬", "dog"); repository.completePracticeSession(workbook.id, [{ entryId: tested.id, answers: [true] }], "2026-10-25");
     const fresh = repository.addEntry(workbook.id, "猫", "cat");
-    assert.equal(repository.listPracticeOrder(workbook.id)[0], fresh.id);
+    assert.equal(repository.listPracticeOrder(workbook.id)[0].id, fresh.id);
     repository.close();
   } finally { temp.cleanup(); }
 });

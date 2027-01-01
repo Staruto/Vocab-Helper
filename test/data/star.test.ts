@@ -122,7 +122,7 @@ test("starred entries that are not due are picked last, and due ones compete nor
     for (let index = 0; index < 5; index++) add(`starred-${index}`, "2026-10-01", true);
     add("plain-future", "2026-10-20", false);
     add("starred-due", "2026-08-01", true);
-    const names = repository.listPracticeOrder(workbookId).map((id) => repository.getEntry(id)!.vocabulary);
+    const names = repository.listPracticeOrder(workbookId).map(({ id }) => repository.getEntry(id)!.vocabulary);
     assert.deepEqual(names.slice(0, 2), ["starred-due", "plain-future"]);
     assert.equal(names.length, 7);
   });

@@ -141,7 +141,7 @@ function sessionState(practice: PracticeState): PracticeSessionState {
 function applyPracticeSession(state: OrchestrationState, intent: PracticeSessionIntent): Transition {
   const practice = state.practice;
   const currentSession = sessionState(practice);
-  const transition = updatePracticeSession(currentSession, intent, { completedDay: localCalendarDay(), workbook: state.workbook, savedWords: state.savedWords });
+  const transition = updatePracticeSession(currentSession, intent, { completedDay: localCalendarDay(), workbook: state.workbook });
   const session = transition.state;
   let requestId = practice.requestId;
   let commandBuffer = state.commandBuffer;

@@ -62,7 +62,7 @@ test("startup repairs only missing deadlines across workbooks and runs once", (t
     assertDatabaseIntegrity(fixture.db);
     const entry = repository.getEntry([...expected.keys()][0])!;
     assert.equal(calendarDay(entry.nextTestDeadline!), "2026-10-16");
-    const [first, ...due] = repository.listPracticeOrder(1).slice(0, 3);
+    const [first, ...due] = repository.listPracticeOrder(1).slice(0, 3).map(({ id }) => id);
     assert.equal(first, freshId);
     assert.ok(due.every((id) => expected.has(id) && id !== scheduledId));
     repository.close();

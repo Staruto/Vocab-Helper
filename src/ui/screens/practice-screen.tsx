@@ -3,8 +3,7 @@ import { Box, Text, useInput } from "ink";
 import type { EntryRow, WorkbookRow } from "../../data/db.js";
 import { correctReviewDays, REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
 import { meaningChoices } from "../../domain/listening.js";
-import { TEST_TYPE_NAMES, type Question, type TestSettings, type TestType } from "../../domain/questions.js";
-import { groupSavedWords } from "../../domain/saved-words.js";
+import type { Question, TestSettings } from "../../domain/questions.js";
 import { starAdvice, type StarAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
 import { createInitialState, type Intent, type PracticeState } from "../../state/orchestration.js";
@@ -15,7 +14,7 @@ import { PageTitle } from "../components/page-title.js";
 import { PracticeDetails } from "../components/practice-details.js";
 import { BlankRows, PracticeQuestion } from "../components/practice-question.js";
 import { PracticeResults } from "../components/practice-results.js";
-import { questionLayout, QUESTION_WIDTH } from "../display/practice-display.js";
+import { ONLY_NEW_WORDS, questionLayout, QUESTION_WIDTH } from "../display/practice-display.js";
 import { markHints, playHints } from "../entry-hints.js";
 import { backend, orchestrationCapabilities } from "../services.js";
 import { ERROR_COLOR, SUCCESS_COLOR } from "../theme.js";
@@ -25,14 +24,13 @@ import { useTtsPlayback } from "../use-tts-playback.js";
 const STAR_ADVICE = { consider: "If it felt easy, star it with Ctrl+T.", recommend: "You know this word well. Star it with Ctrl+T." };
 
 /** What a streak means for the word, or an empty text while it is too short. */
-function streakMessage(streak: number, advice: StarAdvice | null, longerWaits: boolean, openTypes: TestType[]): string {
+function streakMessage(streak: number, advice: StarAdvice | null, longerWaits: boolean): string {
   if (!advice) return "";
   if (!longerWaits) return `${streak} in a row. ${STAR_ADVICE[advice]}`;
-  const nextTest = `Next test in ${correctReviewDays({ starred: false, correctStreak: streak, longerWaits, everyTypeRight: !openTypes.length })} days`;
-  if (advice === "consider") return `${streak} in a row. ${nextTest}. If it felt easy, star it for ${STARRED_REVIEW_DAYS}.`;
-  if (!openTypes.length) return `${streak} in a row. You know this word well. ${nextTest}.`; // It already waits as long as a starred one.
-  const names = openTypes.map((type) => TEST_TYPE_NAMES[type]).join(" and ");
-  return `${streak} in a row. ${nextTest}, and in ${STARRED_REVIEW_DAYS} once ${names} ${openTypes.length === 1 ? "is" : "are"} right too.`;
+  const nextTest = `Next test in ${correctReviewDays({ starred: false, correctStreak: streak, longerWaits })} days`;
+  // A well-known word already waits as long as a starred one.
+  return advice === "recommend" ? `${streak} in a row. You know this word well. ${nextTest}.`
+    : `${streak} in a row. ${nextTest}. If it felt easy, star it for ${STARRED_REVIEW_DAYS}.`;
 }
 
 /** What the last answer or mark means for the word. */
@@ -42,9 +40,7 @@ function wordMessage(practice: PracticeState, longerWaits: boolean): string {
   if (starred) return `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.`;
   if (starred === false && practice.current?.entry.starred) return "Star removed.";
   const streak = practiceStreak(practice);
-  // The type that was just right is not open anymore.
-  const openTypes = practice.current?.openTypes.filter((type) => type !== practice.current!.type) ?? [];
-  return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits, openTypes);
+  return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits);
 }
 
 /** What Tab does before the answer. A sentence that has a translation starts without a meaning, so Tab can also hide it again. */
@@ -79,7 +75,7 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
 }): JSX.Element {
   const { width, height } = useTerminalSize();
   const [savedWords] = useState(() => backend.listSavedWords(workbook.id));
-  const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id), undefined, groupSavedWords(savedWords)));
+  const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id)));
   const [orchestration, setOrchestration] = useState(initialState);
   const controller = useRef<ReturnType<typeof createOrchestrationController> | null>(null);
   const { practice, tagTypes } = orchestration;
@@ -184,7 +180,7 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
     <PageTitle text={`Test - ${workbook.name}`} width={width} />
     {orchestration === initialState ? null : <Box width={width} justifyContent="center"><Box width={boxWidth} flexDirection="column">
       <Text> </Text>
-      <Text color={practice.error ? ERROR_COLOR : undefined}>{practice.error ?? `No entries available in ${workbook.name}.`}</Text>
+      <Text color={practice.error ? ERROR_COLOR : undefined}>{practice.error ?? (workbook.wordCount ? ONLY_NEW_WORDS : `No entries available in ${workbook.name}.`)}</Text>
       <Text> </Text>
       <HintBar hints={hints} width={boxWidth} />
     </Box></Box>}

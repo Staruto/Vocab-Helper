@@ -3,7 +3,7 @@ import { exampleValues, presetValue } from "./attributes.js";
 import { parseCollocations } from "./related-words.js";
 import { exampleSentence, highlightWord, type ExampleSentence } from "./styled-text.js";
 
-/** The ways to ask for a word, in the order in which a new word gets them. */
+/** The ways to ask for a word, in the order in which pages list them. */
 export const TEST_TYPES = ["meaning", "sentence", "listening"] as const;
 export type TestType = typeof TEST_TYPES[number];
 export const TEST_TYPE_NAMES: Record<TestType, string> = { meaning: "Meaning", sentence: "Sentence", listening: "Listening" };
@@ -14,7 +14,7 @@ export const TEST_TYPE_TASKS: Record<TestType, string> = {
   listening: "hear the word, choose its meaning",
 };
 export const TEST_TYPE_DETAILS: Record<TestType, string> = {
-  meaning: "See the meaning, write the word.",
+  meaning: "See the meaning, write the word. When this is off, tests leave new words out.",
   sentence: "Fill the blank in an example sentence. Words without one use a collocation.",
   listening: "Hear the word, choose its meaning out of four. This needs a voice from Text-to-speech.",
 };
@@ -37,8 +37,6 @@ export type Question = {
   type: TestType;
   /** What a Sentence question can show, beginning with the sentence for the first round. Each retry round shows the next one. */
   sentences: ExampleSentence[];
-  /** Types that are on in Settings and that the word was not right in yet, which can include this one. They keep it from the longest wait. */
-  openTypes: TestType[];
 };
 
 type TestedWorkbook = Pick<WorkbookRow, "metadataAttributes" | "testSettings" | "vocabularyLanguageCode" | "wordCount">;
@@ -66,53 +64,41 @@ function possibleTypes(workbook: TestedWorkbook, types: TestType[], sentences: E
   return possible.length ? possible : ["meaning"];
 }
 
-function lastResults(workbook: TestedWorkbook, sentences: ExampleSentence[], history: TypeHistory[]): TypeResult[] {
-  return possibleTypes(workbook, workbook.testSettings.types, sentences).map((type) => ({ type, right: history.find((past) => past.type === type)?.right ?? null }));
-}
-
 /** The last result of each type that is on in Settings and can ask for the word. */
 export function typeResults(workbook: TestedWorkbook, entry: EntryRow, history: TypeHistory[]): TypeResult[] {
-  return lastResults(workbook, questionSentences(workbook.metadataAttributes, entry), history);
+  return possibleTypes(workbook, workbook.testSettings.types, questionSentences(workbook.metadataAttributes, entry))
+    .map((type) => ({ type, right: history.find((past) => past.type === type)?.right ?? null }));
 }
 
-/** Whether the word was right in every type that is on in Settings and can ask for it. */
-export function isEveryTypeRight(workbook: TestedWorkbook, entry: EntryRow, history: TypeHistory[]): boolean {
-  return typeResults(workbook, entry, history).every(({ right }) => right);
+/** A word that a test can take. Its `draw`, a random number from 0 up to 1, chooses between several types that it has not had yet. */
+export type PracticeWord = { id: number; isNew: boolean; draw: number };
+
+/** The words that a test with these types can take. A new word starts with its meaning, so a test without Meaning leaves it out. */
+export function wordsForTypes(words: PracticeWord[], types: TestType[]): PracticeWord[] {
+  return types.includes("meaning") ? words : words.filter(({ isNew }) => !isNew);
 }
 
-/** A word of a test, with its earlier tests, beginning with the type that was asked longest ago. */
-export type TestedWord = { entry: EntryRow; history: TypeHistory[] };
+/** A word of a test, with its draw and its earlier tests, beginning with the type that was asked longest ago. */
+export type TestedWord = { entry: EntryRow; draw: number; history: TypeHistory[] };
 
 /**
- * The types that the next test of a word can use. A type that was missed comes back until it is right. After that come the types that the
- * word has not had yet, which can be several, and then the one it has gone longest without. A new word starts with its meaning.
+ * How the next test asks for a word. A new word starts with its meaning. After that come the types that it has not had yet, then a type that
+ * was missed, until it is right, and then the one that the word has gone longest without.
  */
-function nextTypes(possible: TestType[], history: TypeHistory[]): TestType[] {
-  const asked = history.filter((past) => possible.includes(past.type));
-  const missed = asked.find(({ right }) => !right);
-  if (missed) return [missed.type];
-  const open = possible.filter((type) => !asked.some((past) => past.type === type));
-  if (!open.length) return [asked[0].type];
-  return !asked.length && open.includes("meaning") ? ["meaning"] : open;
+function nextType(possible: TestType[], { entry, draw, history }: TestedWord): TestType {
+  if (entry.lastTested === null) return "meaning";
+  const open = possible.filter((type) => !history.some((past) => past.type === type));
+  if (open.length) return open[Math.floor(draw * open.length)];
+  const asked = history.filter(({ type }) => possible.includes(type));
+  return (asked.find(({ right }) => !right) ?? asked[0]).type;
 }
 
-/**
- * One question for each word of a test. A word that could get several types gets the one with the fewest questions in this test, so that the
- * types stay mixed. `types` are the ones that this test uses, which can be others than those in Settings.
- */
+/** One question for each word of a test. `types` are the ones that this test uses, which can be others than those in Settings. */
 export function planQuestions(workbook: TestedWorkbook, words: TestedWord[], types: TestType[] = workbook.testSettings.types): Question[] {
-  const plans = words.map(({ entry, history }) => {
-    const sentences = questionSentences(workbook.metadataAttributes, entry);
-    return { entry, history, sentences, next: nextTypes(possibleTypes(workbook, types, sentences), history) };
-  });
-  const counts = new Map(TEST_TYPES.map((type) => [type, plans.filter(({ next }) => next.length === 1 && next[0] === type).length]));
-  return plans.map(({ entry, history, sentences, next }) => {
-    const type = next.reduce((fewest, other) => counts.get(other)! < counts.get(fewest)! ? other : fewest);
-    if (next.length > 1) counts.set(type, counts.get(type)! + 1);
+  return words.map((word) => {
+    const { entry, history } = word, sentences = questionSentences(workbook.metadataAttributes, entry);
+    const type = nextType(possibleTypes(workbook, types, sentences), word);
     const first = (history.find((past) => past.type === type)?.tests ?? 0) % sentences.length;
-    return {
-      entry, type, sentences: type === "sentence" ? [...sentences.slice(first), ...sentences.slice(0, first)] : [],
-      openTypes: lastResults(workbook, sentences, history).filter(({ right }) => !right).map((result) => result.type),
-    };
+    return { entry, type, sentences: type === "sentence" ? [...sentences.slice(first), ...sentences.slice(0, first)] : [] };
   });
 }

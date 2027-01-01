@@ -18,8 +18,8 @@ type Fixture = {
   add(name: string): number;
   /** Saves one test of a word. */
   practice(id: number, type: TestType, ...answers: boolean[]): void;
-  /** How the next test asks for a word. */
-  nextType(id: number): TestType;
+  /** The types that the next tests of a word can have. */
+  nextTypes(id: number, ...types: TestType[]): TestType[];
   history(id: number): Array<[type: string, day: string, wrongAnswers: number]>;
 };
 
@@ -34,7 +34,10 @@ function withRepository(run: (fixture: Fixture) => void): void {
       repository, workbook,
       add: (name) => repository.addEntry(workbook.id, name, "meaning", undefined, presetAttributes(workbook, { example_sentence_1: `これは${name}です。` })).id,
       practice: (id, type, ...answers) => { repository.completePracticeSession(workbook.id, [{ entryId: id, type, answers }], DAY); },
-      nextType: (id) => repository.listPracticeQuestions(workbook.id, [id], ["meaning", "sentence"])[0].type,
+      nextTypes: (id, ...types) => {
+        const { isNew } = repository.listPracticeOrder(workbook.id).find((word) => word.id === id)!;
+        return [...new Set([0, 0.3, 0.6, 0.9].map((draw) => repository.listPracticeQuestions(workbook.id, [{ id, isNew, draw }], types)[0].type))];
+      },
       history: (id) => db.prepare("SELECT test_type, practice_day, wrong_answers FROM entry_test_history WHERE entry_id = ? ORDER BY id").all(id).map((row) => [String(row.test_type), String(row.practice_day), Number(row.wrong_answers)]),
     });
   } finally { db.close(); repository.close(); rmSync(directory, { recursive: true, force: true }); }
@@ -65,20 +68,21 @@ test("earlier tests become Meaning tests with the last result that is known, and
   } finally { db.close(); rmSync(directory, { recursive: true, force: true }); }
 });
 
-test("each test is saved with its type and decides how the next one asks", () => {
-  withRepository(({ repository, workbook, add, practice, nextType, history }) => {
+test("each test is saved with its type, and the saved ones decide the type of the next one", () => {
+  withRepository(({ repository, workbook, add, practice, nextTypes, history }) => {
     const id = add("机");
-    assert.equal(nextType(id), "meaning");
-    practice(id, "meaning", true);
-    assert.equal(nextType(id), "sentence");
+    assert.deepEqual(nextTypes(id, "meaning", "sentence"), ["meaning"]);
+    practice(id, "meaning", false, true);
+    assert.deepEqual(nextTypes(id, "meaning", "sentence"), ["sentence"]); // It was not asked yet, so it comes before the missed one.
     practice(id, "sentence", false, false, true);
-    assert.equal(nextType(id), "sentence"); // Missed the first time, so it comes back.
+    practice(id, "meaning", true);
+    assert.deepEqual(nextTypes(id, "meaning", "sentence"), ["sentence"]); // Still missed, although the word was right since.
     practice(id, "sentence", true);
-    assert.equal(nextType(id), "meaning");
-    assert.deepEqual(history(id), [["meaning", DAY, 0], ["sentence", DAY, 2], ["sentence", DAY, 0]]);
+    assert.deepEqual(nextTypes(id, "meaning", "sentence"), ["meaning"]); // Both are right, and this one was longer ago.
+    assert.deepEqual(history(id), [["meaning", DAY, 1], ["sentence", DAY, 2], ["meaning", DAY, 0], ["sentence", DAY, 0]]);
     // A word that starts again is asked like a new one, and a deleted word leaves nothing behind.
     repository.importEntries(workbook.id, [{ vocabulary: "机", meanings: ["desk"], attributes: repository.getEntry(id)!.attributes, tagIds: [] }], { preserveTestData: false });
-    assert.deepEqual([repository.getEntry(id)!.testCount, history(id), nextType(id)], [0, [], "meaning"]);
+    assert.deepEqual([repository.getEntry(id)!.testCount, history(id), nextTypes(id, "meaning", "sentence")], [0, [], ["meaning"]]);
     practice(id, "meaning", true);
     repository.deleteEntry(id);
     assert.deepEqual(history(id), []);
@@ -95,43 +99,29 @@ test("a test asks its words in random order, once each", () => {
   });
 });
 
-test("the types of one test can be others than the saved ones", () => {
+test("the types of one test can be others than the saved ones, and new words wait for one with Meaning", () => {
   withRepository(({ repository, workbook, add, practice }) => {
-    const [tested, fresh, left] = ["机", "椅子", "本"].map(add);
-    practice(tested, "meaning", true);
-    const asked = (...types: TestType[]) => Object.fromEntries(repository.listPracticeQuestions(workbook.id, [tested, fresh], types).map(({ entry, type }) => [entry.id, type]));
-    assert.deepEqual(asked("meaning", "sentence"), { [tested]: "sentence", [fresh]: "meaning" });
-    assert.deepEqual(asked("meaning"), { [tested]: "meaning", [fresh]: "meaning" });
-    assert.deepEqual(asked("sentence"), { [tested]: "sentence", [fresh]: "sentence" });
-    assert.deepEqual(repository.listPracticeOrder(workbook.id).slice(0, 2).sort(), [fresh, left].sort());
+    const [tested, other, fresh] = ["机", "椅子", "本"].map(add);
+    for (const id of [tested, other]) practice(id, "meaning", true);
+    const asked = (words: number, ...types: TestType[]) => Object.fromEntries(repository.selectPracticeQuestions(workbook.id, { types, words }).map(({ entry, type }) => [entry.id, type]));
+    assert.deepEqual(asked(3, "meaning"), { [tested]: "meaning", [other]: "meaning", [fresh]: "meaning" });
+    assert.deepEqual(asked(1, "meaning", "sentence"), { [fresh]: "meaning" }); // New words come first.
+    assert.deepEqual(asked(3, "sentence"), { [tested]: "sentence", [other]: "sentence" });
+    assert.equal(Object.keys(asked(1, "sentence")).length, 1);
+    assert.deepEqual(repository.listPracticeOrder(workbook.id).map(({ id, isNew }) => [id, isNew]).sort(([a], [b]) => Number(a) - Number(b)), [[tested, false], [other, false], [fresh, true]]);
     assert.deepEqual(repository.getWorkbook(workbook.id)!.testSettings.types, ["meaning", "sentence"]);
   });
 });
 
-test("a word right 5 times in a row waits 60 days only when it was right in every type that is on", () => {
-  withRepository(({ repository, workbook, add, practice }) => {
-    const waits = (id: number) => [15, 30, 60].find((days) => repository.getEntry(id)!.nextTestDeadline === addCalendarDays(DAY, days));
-    const setTypes = (...types: TestType[]) => repository.updateWorkbookSettingsSections(workbook.id, { test: { types, words: 15 } });
-    /** The wait that a word gets when it loses its star, which is counted from its last test. */
-    const unstarred = (id: number) => { repository.setStarred(id, true); repository.setStarred(id, false); return waits(id); };
-    const [meaningOnly, both] = ["机", "椅子"].map(add);
-    for (let session = 0; session < 5; session++) practice(meaningOnly, "meaning", true);
-    assert.equal(waits(meaningOnly), 30); // Its sentence was never asked.
-    practice(meaningOnly, "sentence", true);
-    assert.equal(waits(meaningOnly), 60);
-
-    practice(both, "sentence", false, true);
-    for (let session = 0; session < 5; session++) practice(both, "meaning", true);
-    repository.decreasePriority(both);
-    assert.equal(unstarred(both), 30); // Missed in the sentence, and not right in it since.
-    setTypes("meaning");
-    assert.equal(waits(both), 30); // Turning a type off changes nothing for words until they are tested or marked again.
-    assert.equal(unstarred(both), 60);
-    setTypes("meaning", "sentence");
-    repository.updateWorkbookSettingsSections(workbook.id, { longerWaits: false });
-    assert.deepEqual([waits(meaningOnly), waits(both)], [15, 15]);
-    repository.updateWorkbookSettingsSections(workbook.id, { longerWaits: true });
-    assert.deepEqual([waits(meaningOnly), waits(both)], [60, 30]);
+test("only right answers in a row decide how long a word waits, whatever types they had", () => {
+  withRepository(({ repository, add, practice }) => {
+    const id = add("机");
+    practice(id, "sentence", false, true);
+    const waits = (["meaning", "meaning", "listening", "meaning", "meaning"] as const).map((type) => {
+      practice(id, type, true);
+      return [15, 30, 60].find((days) => repository.getEntry(id)!.nextTestDeadline === addCalendarDays(DAY, days));
+    });
+    assert.deepEqual(waits, [15, 15, 30, 30, 60]); // The sentence is still missed.
   });
 });
 

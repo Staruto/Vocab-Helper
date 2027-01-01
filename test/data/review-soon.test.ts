@@ -81,7 +81,7 @@ test("marked words wait behind everything else, then come first with the oldest 
     add("due-green", "2026-08-01");
     add("future", "2026-10-19");
     add("future-star", "2026-10-19", [true], true);
-    const names = () => repository.listPracticeOrder(workbookId).map((id) => repository.getEntry(id)!.vocabulary);
+    const names = () => repository.listPracticeOrder(workbookId).map(({ id }) => repository.getEntry(id)!.vocabulary);
     const others = ["new", "due-errors", "due-green", "future", "future-star"];
     repository.setReviewSoon(older, true);
     setToday(t, 21);

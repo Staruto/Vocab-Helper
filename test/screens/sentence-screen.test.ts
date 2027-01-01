@@ -4,20 +4,20 @@ import type { VocabularyRepository } from "../../src/data/db.js";
 import { presetAttributes } from "../support/questions.js";
 import { ENTER, withTui } from "../support/tui.js";
 
-/** 建つ was right in a Meaning test, so its next test asks for it in a sentence. 机 is new and starts with its meaning. */
+/** Both words were right in a Meaning test. With only Sentence on, 建つ is asked in a sentence, and 机, which has none, by its meaning. */
 function seed(repository: VocabularyRepository): void {
   const workbook = repository.createWorkbook("N4", "日本語", "JP", [{ position: 1, label: "English", languageCode: "EN" }]);
   const { id } = repository.addEntry(workbook.id, "建つ", "to be built", undefined, presetAttributes(workbook, {
     kana: "たつ", example_sentence_1: "駅前にビルが{建っ}た。 (A building went up by the station.)", example_sentence_2: "ここに家が{建ち}ます。 (A house will be built here.)",
   }));
-  repository.completePracticeSession(workbook.id, [{ entryId: id, answers: [true] }], "2020-01-01");
-  repository.addEntry(workbook.id, "机", "desk");
+  for (const entryId of [id, repository.addEntry(workbook.id, "机", "desk").id]) repository.completePracticeSession(workbook.id, [{ entryId, answers: [true] }], "2020-01-01");
+  repository.updateWorkbookSettingsSections(workbook.id, { test: { types: ["sentence"], words: 5 } });
 }
 
 test("a test mixes meanings and sentences, and scores each type", { timeout: 30_000 }, () => withTui(24, seed, async ({ key }) => {
   await key(ENTER, /Page 1\/1/);
   await key("/test", /\/test/);
-  assert.match(await key(ENTER, /Enter start/), /Meaning +‹ On › +1 word [^]*Sentence +‹ On › +1 word /);
+  assert.match(await key(ENTER, /Enter start/), /Meaning +‹ Off › +1 word [^]*Sentence +‹ On › +1 word /);
   let page = await key(ENTER, /Question 1 of 2/);
   for (const [answered, next] of [[/Correct!/, /Question 2 of 2/], [/Correct!/, /Retry round 1/]] as const) {
     if (!page.includes("______")) {

@@ -9,16 +9,17 @@ const WORDS: Record<string, [kana: string, meaning: string]> = {
   増える: ["ふえる", "to increase"], 消える: ["きえる", "to disappear"], 変える: ["かえる", "to change"], 終える: ["おえる", "to finish"], 数える: ["かぞえる", "to count"],
 };
 
-/** Words whose tests are all Listening. */
+/** Words that were right in a Meaning test long ago. Their next tests are all Listening. */
 function seed(repository: VocabularyRepository): void {
   const workbook = repository.createWorkbook("N4", "日本語", "JP", [{ position: 1, label: "English", languageCode: "EN" }]);
   for (const [vocabulary, [kana, meaning]] of Object.entries(WORDS)) {
-    repository.addEntry(workbook.id, vocabulary, meaning, undefined, presetAttributes(workbook, { kana, example_sentence_1: `これは{${vocabulary}}の例です。 (An example.)` }));
+    const { id } = repository.addEntry(workbook.id, vocabulary, meaning, undefined, presetAttributes(workbook, { kana, example_sentence_1: `これは{${vocabulary}}の例です。 (An example.)` }));
+    repository.completePracticeSession(workbook.id, [{ entryId: id, answers: [true] }], "2020-01-01");
   }
   repository.updateWorkbookSettingsSections(workbook.id, { test: { types: ["listening"], words: 5 } });
 }
 
-const scores = (repository: VocabularyRepository) => repository.listTypeScores(1, "2000-01-01", "9999-12-31");
+const scores = (repository: VocabularyRepository) => repository.listTypeScores(1, "2020-01-02", "9999-12-31");
 
 /** The meanings on the page, and the word that was played. */
 function question(page: string): { word: string; meanings: string[]; right: number } {

@@ -36,12 +36,9 @@ export const STARRED_REVIEW_DAYS = 60;
 /** Long enough that a marked word is no longer in short-term memory. */
 export const REVIEW_SOON_DAYS = 2;
 
-/**
- * Days until the next test of a word without errors. With longer waits, a word right 5 times in a row waits as long as a starred one,
- * once it was right in every test type.
- */
-export function correctReviewDays({ starred, correctStreak, longerWaits, everyTypeRight }: { starred: boolean; correctStreak: number; longerWaits: boolean; everyTypeRight: boolean }): number {
-  if (starred || (longerWaits && everyTypeRight && correctStreak >= WELL_KNOWN_STREAK)) return STARRED_REVIEW_DAYS;
+/** Days until the next test of a word without errors. With longer waits, a word right 5 times in a row waits as long as a starred one. */
+export function correctReviewDays({ starred, correctStreak, longerWaits }: { starred: boolean; correctStreak: number; longerWaits: boolean }): number {
+  if (starred || (longerWaits && correctStreak >= WELL_KNOWN_STREAK)) return STARRED_REVIEW_DAYS;
   return longerWaits && correctStreak >= LIKELY_KNOWN_STREAK ? LONGER_REVIEW_DAYS : CORRECT_REVIEW_DAYS;
 }
 
