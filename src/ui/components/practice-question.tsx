@@ -19,6 +19,14 @@ import { CaretInputLine } from "./text-input.js";
 /** Columns that the hints of an answered question need, in their short form. */
 const ONE_ROW_HINT_WIDTH = 92;
 
+/** Where the question page has its content, and how many rows its hints get. */
+export function questionBox(width: number): { boxWidth: number; left: number; hintRows: number } {
+  const boxWidth = Math.max(1, Math.min(QUESTION_WIDTH, width - 4));
+  const left = Math.floor((width - boxWidth) / 2);
+  // The hints may go past the page's content on the right. Narrow terminals always keep a second row for them, so nothing jumps.
+  return { boxWidth, left, hintRows: width - left < ONE_ROW_HINT_WIDTH ? 2 : 1 };
+}
+
 /** One segment for each word of the test, on the question page and on the results page. */
 export function PracticeStrip({ practice, width }: { practice: PracticeState; width: number }): JSX.Element {
   const asked = practice.answerShown ? -1 : practice.questions.findIndex(({ entry }) => entry.id === practice.current?.entry.id);
@@ -49,8 +57,7 @@ export function PracticeQuestion({ practice, question, choices, workbook, tagTyp
   message: { text: string; color: string }; hints: readonly KeyHint[];
 }): JSX.Element {
   const { width, height } = useTerminalSize();
-  const boxWidth = Math.max(1, Math.min(QUESTION_WIDTH, width - 4));
-  const left = Math.floor((width - boxWidth) / 2);
+  const { boxWidth, left, hintRows } = questionBox(width);
   const { entry, type } = question;
   const { feedback, answerShown, notCounted, heard, chosen } = practice;
   const isListening = type === "listening";
@@ -58,8 +65,6 @@ export function PracticeQuestion({ practice, question, choices, workbook, tagTyp
     workbook, entry, answerShown, width: boxWidth, sentence: shownSentence(practice), meaningIndex: shownMeaning(practice),
     tags: fitTagBadges(visibleAssignedTagGroups(entry, tagTypes).flatMap(({ tagNames }) => tagNames), boxWidth, displayWidth).join(" "),
   };
-  // The hints may go past the page's content on the right. Narrow terminals always keep a second row for them, so nothing jumps.
-  const hintRows = width - left < ONE_ROW_HINT_WIDTH ? 2 : 1;
   const layout = questionLayout(height, isListening ? LISTENING_ROWS : questionRows(view, height), hintRows, isListening ? CHOICE_ROWS : 1);
   const { compact, gaps } = layout;
   const prompt = isListening ? listeningLines(view, heard, layout.promptRows) : questionLines(view, layout.promptRows);
