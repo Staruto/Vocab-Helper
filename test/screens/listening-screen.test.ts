@@ -35,14 +35,16 @@ test("a Listening question plays a word, then asks which of four meanings it has
   assert.match(page, /Question 1 of 3\s+Listening · choose the meaning/);
   assert.match(page, /^ +P play again · Tab can't listen · Esc leave$/m);
   assert.deepEqual(question(page).meanings, []);
-  page = await key("1", /1-4 or ↑↓ Enter choose · 0 don't know · P play again · Tab can't listen · Esc leave/); // Too early to be an answer.
+  page = await key("1", /0-4 or ↑↓ Enter choose · P play again · Tab can't listen · Esc leave/); // Too early to be an answer.
   let { word, meanings, right } = question(page);
   assert.equal(meanings.length, 4);
   assert.ok(right);
   assert.doesNotMatch(page, new RegExp(`listen$|${WORDS[word][0]}|An example`, "m"));
 
   assert.deepEqual(question(await key("p", /Sound 2/)), { word, meanings, right }); // The meanings stay on the page.
+  assert.match(await key(UP, /> 0 /), /^ +4 {2}to \w+\s+> 0 {2}I don't know/m); // One step up from the first meaning, so that no other key is needed.
   assert.match(await key(UP, /> 4 /), new RegExp(`> 4 {2}${meanings[3]}`));
+  await key(DOWN, /> 0 /);
   for (let row = 1; row <= right; row++) page = await key(DOWN, new RegExp(`> ${row} {2}${meanings[row - 1]}`)); // Goes around the list.
   page = await key(ENTER, /Correct!/);
   assert.match(page, new RegExp(`^ +${word} {3}${WORDS[word][0]}$`, "m"));
@@ -51,24 +53,25 @@ test("a Listening question plays a word, then asks which of four meanings it has
     assert.match(page, new RegExp(`${index + 1} {2}${meaning} +${other} +${kana}${index + 1 === right ? " +Correct!" : " *"}$`, "m"));
   }
   assert.match(page, new RegExp(`これは${word}の例です。\\s+An example\\.`));
-  assert.match(page, /P\/1 play · S stop · Ctrl\+T star · Ctrl\+R review soon · Tab view details · Enter continue · Esc leave/);
+  assert.match(page, /P vocabulary · 1 example · S stop · Ctrl\+T star · Ctrl\+R review soon · Tab view details · Enter continue · Esc leave/);
 
   await key(ENTER, /Question 2 of 3/);
-  ({ word, right } = question(await key("", /0 don't know/)));
+  ({ word, right } = question(await key("", /0 {2}I don't know/)));
   const wrong = right % 4 + 1;
   page = await key("１２３４"[wrong - 1], /Incorrect!/); // From a Japanese input method.
   assert.match(page, new RegExp(`${wrong} {2}to .+ Incorrect!$`, "m"));
   assert.match(page, new RegExp(`${right} {2}to .+ ${word} .+ Right answer$`, "m"));
 
   await key(ENTER, /Question 3 of 3/);
-  const missed = question(await key("", /0 don't know/));
-  page = await key("0", /Missed/);
+  const missed = question(await key("", /0 {2}I don't know/));
+  await key(UP, /> 0 {2}I don't know/);
+  page = await key(ENTER, /Missed/);
   assert.match(page, new RegExp(`${missed.right} {2}to .+ ${missed.word} .+ Missed$`, "m"));
   assert.doesNotMatch(page, /orrect!|Right answer/);
 
   for (const expected of [word, missed.word]) {
     await key(ENTER, /Retry round 1 · question \d of 2/);
-    const again = question(await key("", /0 don't know/));
+    const again = question(await key("", /0 {2}I don't know/));
     assert.equal(again.word, expected);
     await key(String(again.right), /Correct!/);
   }
@@ -81,7 +84,7 @@ test("without a sound, or when Tab is pressed, a Listening question asks for the
   await key(ENTER, /Page 1\//);
   await key("/test 5", /\/test 5/);
   for (let number = 1; number <= 5; number++) {
-    let page = await key(ENTER, /Enter submit|0 don't know/);
+    let page = await key(ENTER, /Enter submit|0 {2}I don't know/);
     const isBroken = page.includes("No sound: Connection refused. This word is asked by its meaning instead.");
     if (!isBroken) {
       assert.equal(question(page).meanings.length, 4);

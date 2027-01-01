@@ -3,7 +3,7 @@ import test from "node:test";
 import { VocabularyRepository, type EntryRow } from "../../src/data/db.js";
 import { questionSentences } from "../../src/domain/questions.js";
 import { answerLines, choiceLines, comesBack, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, stepWords, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
-import type { MeaningChoice } from "../../src/domain/listening.js";
+import type { ListeningAnswer, MeaningChoice } from "../../src/domain/listening.js";
 import type { EntrySpan } from "../../src/ui/display/entry-rows.js";
 import { displayWidth } from "../../src/ui/text-layout.js";
 import { ACCENT_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, TABLE_LINE_COLOR } from "../../src/ui/theme.js";
@@ -173,24 +173,31 @@ test("the number of words goes from one multiple of 5 to the next, within the wo
 test("the meanings to choose from show their words and a verdict after the answer", () => {
   const choices = [[1, "増える", "ふえる", "to increase"], [2, "消える", "きえる", "to disappear; to go out; to fade away"], [3, "タイヤ", "たいや", "tire"]]
     .map(([entryId, vocabulary, kana, meaning]) => ({ entryId, vocabulary, kana, meaning }) as MeaningChoice);
-  const lines = (chosen: number | null, answerShown: boolean, width = 70) => choiceLines(choices, { right: 1, chosen, answerShown, width });
+  const lines = (chosen: ListeningAnswer | null, answerShown: boolean, width = 70) => choiceLines(choices, { right: 1, chosen, answerShown, width });
   const shown = (...args: Parameters<typeof lines>) => lines(...args).map((spans) => text(spans).trimEnd());
 
-  assert.deepEqual(shown(null, false), ["    1  to increase", "    2  to disappear; to go out; to fade away", "    3  tire"]);
+  assert.deepEqual(shown(null, false), ["    1  to increase", "    2  to disappear; to go out; to fade away", "    3  tire", "    0  I don't know"]);
   assert.deepEqual(shown(null, false, 30)[1], "    2  to disappear; to go ou…");
   const selected = lines(3, false)[2];
   assert.equal(text(selected), "  > 3  tire".padEnd(70));
   assert.equal(selected[0].background, SELECTED_ROW_COLOR);
+  assert.equal(shown("unknown", false)[3], "  > 0  I don't know");
 
-  assert.deepEqual(shown(1, true), [
-    "    1  to increase                        増える  ふえる      Correct!",
-    "    2  to disappear; to go out; to fade…  消える  きえる",
-    "    3  tire                               タイヤ", // Its reading says nothing new.
+  assert.deepEqual(shown(1, true, 120), [
+    "    1  to increase                            増える  ふえる  Correct!",
+    "    2  to disappear; to go out; to fade away  消える  きえる",
+    "    3  tire                                   タイヤ", // Its reading says nothing new.
+    "    0  I don't know",
   ]);
-  const verdicts = (chosen: number | null) => lines(chosen, true).map((spans) => [spans.at(-1)!.text.trim(), spans.at(-1)!.color, spans[1].color]);
+  const verdicts = (chosen: ListeningAnswer) => lines(chosen, true).slice(0, 3).map((spans) => [spans.at(-1)!.text.trim(), spans.at(-1)!.color, spans[1].color]);
   assert.deepEqual(verdicts(2), [["Right answer", RIGHT_COLOR, RIGHT_COLOR], ["Incorrect!", WRONG_COLOR, WRONG_COLOR], ["", WRONG_COLOR, "white"]]);
-  assert.deepEqual(verdicts(null)[0], ["Missed", WRONG_COLOR, RIGHT_COLOR]);
-  // A narrow page has no room for the readings.
-  assert.deepEqual(shown(1, true, 50), ["    1  to increase            増える      Correct!", "    2  to disappear; to go …  消える", "    3  tire                   タイヤ"]);
-  for (let width = 30; width <= 84; width++) for (const spans of lines(2, true, width)) assert.equal(displayWidth(text(spans)), width);
+  assert.deepEqual(verdicts("unknown")[0], ["Missed", WRONG_COLOR, RIGHT_COLOR]);
+  // The readings go before a meaning is cut.
+  assert.deepEqual([74, 73, 66, 65].map((width) => shown(1, true, width)[1]), [
+    "    2  to disappear; to go out; to fade away  消える  きえる",
+    "    2  to disappear; to go out; to fade away  消える",
+    "    2  to disappear; to go out; to fade away  消える",
+    "    2  to disappear; to go out; to fade aw…  消える",
+  ]);
+  for (let width = 30; width <= 124; width++) for (const spans of [...lines(2, true, width), ...lines("unknown", false, width)]) assert.ok(displayWidth(text(spans)) <= width);
 });

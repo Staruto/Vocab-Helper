@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { EntryRow, WorkbookRow } from "../../data/db.js";
 import { correctReviewDays, REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
-import { meaningChoices } from "../../domain/listening.js";
+import { meaningChoices, type ListeningAnswer } from "../../domain/listening.js";
 import type { Question, TestSettings } from "../../domain/questions.js";
 import { starAdvice, type StarAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
@@ -15,7 +15,7 @@ import { PracticeDetails } from "../components/practice-details.js";
 import { PracticeExit } from "../components/practice-exit.js";
 import { BlankRows, PracticeQuestion } from "../components/practice-question.js";
 import { PracticeResults } from "../components/practice-results.js";
-import { ONLY_NEW_WORDS, questionLayout, QUESTION_WIDTH } from "../display/practice-display.js";
+import { ONLY_NEW_WORDS, questionLayout, TEST_WIDTH } from "../display/practice-display.js";
 import { markHints, playHints } from "../entry-hints.js";
 import { backend, orchestrationCapabilities } from "../services.js";
 import { ERROR_COLOR, SUCCESS_COLOR } from "../theme.js";
@@ -58,7 +58,7 @@ function buildKeyHints(practice: PracticeState, choiceCount: number, workbook: W
   if (phase === "saveFailed") return ["Enter retry saving", "Esc discard results"];
   if (phase === "empty" || !current) return ["Enter/Esc back"];
   if (!feedback && current.type === "listening") return [
-    ...(practice.heard ? [[`1-${choiceCount} or ↑↓ Enter choose`, `1-${choiceCount} choose`] as const, "0 don't know"] : []), ["P play again", "P play"], ["Tab can't listen", "Tab skip"], "Esc leave",
+    ...(practice.heard ? [[`0-${choiceCount} or ↑↓ Enter choose`, `0-${choiceCount} choose`] as const] : []), ["P play again", "P play"], ["Tab can't listen", "Tab skip"], "Esc leave",
   ];
   if (!feedback) return [...meaningHints(practice, workbook.meaningAttributes.length), "Enter submit", "Esc leave"];
   if (!answerShown) return ["Tab/Backspace retry", "Enter show answer", "Esc leave"];
@@ -151,18 +151,18 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
     } else if (current.type === "listening") {
       const { heard, chosen } = latest.practice;
       const typed = input.normalize("NFKC").toLowerCase(); // A Japanese input method can type full-width numbers.
-      const selected = choices.findIndex(({ entryId }) => entryId === chosen);
+      const answers: ListeningAnswer[] = [...choices.map(({ entryId }) => entryId), "unknown"];
+      const selected = answers.findIndex((answer) => answer === chosen);
       if (key.tab && !key.shift) {
         playback.stop();
         dispatch({ type: "practiceListeningSkipped" });
       }
       else if (typed === "p") listen(current.entry);
       else if (!heard) return;
-      else if (key.downArrow) dispatch({ type: "practiceMeaningSelected", entryId: choices[(selected + 1) % choices.length].entryId });
-      else if (key.upArrow) dispatch({ type: "practiceMeaningSelected", entryId: choices.at(Math.max(selected, 0) - 1)!.entryId });
-      else if (key.return && selected >= 0) dispatch({ type: "practiceMeaningChosen", entryId: chosen });
-      else if (typed === "0") dispatch({ type: "practiceMeaningChosen", entryId: null });
-      else if (/^[1-9]$/.test(typed) && choices[Number(typed) - 1]) dispatch({ type: "practiceMeaningChosen", entryId: choices[Number(typed) - 1].entryId });
+      else if (key.downArrow) dispatch({ type: "practiceMeaningSelected", answer: answers[(selected + 1) % answers.length] });
+      else if (key.upArrow) dispatch({ type: "practiceMeaningSelected", answer: answers.at(Math.max(selected, 0) - 1)! });
+      else if (key.return && chosen) dispatch({ type: "practiceMeaningChosen", answer: chosen });
+      else if (/^\d$/.test(typed) && Number(typed) <= choices.length) dispatch({ type: "practiceMeaningChosen", answer: answers.at(Number(typed) - 1)! }); // 0 is the last one.
     } else if (key.return) {
       playback.stop(); // Clears the message about a word that could not be played.
       dispatch({ type: "practiceAnswerSubmitted", answer: latest.commandBuffer });
@@ -179,7 +179,7 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
   if (shownEntry) return <PracticeDetails workbook={workbook} entry={shownEntry} tagTypes={tagTypes} message={message} audioMessage={playback.message} hints={hints} />;
   if (current) return <PracticeQuestion practice={practice} question={current} choices={choices} workbook={workbook} tagTypes={tagTypes} answer={orchestration.commandBuffer} onAnswerChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })}
     message={soundMessage ? { text: soundMessage, color: ERROR_COLOR } : { text: message, color: SUCCESS_COLOR }} hints={hints} />;
-  const boxWidth = Math.max(1, Math.min(QUESTION_WIDTH, width - 4));
+  const boxWidth = Math.max(1, Math.min(TEST_WIDTH, width - 4));
   return <Box flexDirection="column">
     <BlankRows count={questionLayout(height, 1, 1).topRows} />
     <PageTitle text={`Test - ${workbook.name}`} width={width} />

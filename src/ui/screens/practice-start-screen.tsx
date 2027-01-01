@@ -8,13 +8,14 @@ import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
 import { BlankRows, CenteredRow } from "../components/practice-question.js";
 import { rowMarker, SettingRow } from "../components/setting-rows.js";
-import { ONLY_NEW_WORDS, questionLayout, stepWords, TEST_LIST_WIDTH } from "../display/practice-display.js";
+import { ONLY_NEW_WORDS, questionLayout, stepWords } from "../display/practice-display.js";
 import { countWords, workbookDetail } from "../display/workbook-display.js";
 import { backend } from "../services.js";
 import { displayWidth, wrapSpans } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, TABLE_LINE_COLOR } from "../theme.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 
+const BOX_WIDTH = 92;
 const MARKER_WIDTH = rowMarker(false).length;
 const TASK_WIDTH = Math.max(...TEST_TYPES.map((type) => TEST_TYPE_TASKS[type].length));
 
@@ -78,7 +79,7 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
     else if (key.rightArrow || input === " ") change(1);
   });
 
-  const boxWidth = Math.max(1, Math.min(TEST_LIST_WIDTH, width - 4));
+  const boxWidth = Math.max(1, Math.min(BOX_WIDTH, width - 4));
   const hasTasks = (columns: Columns): boolean => MARKER_WIDTH + columns.name + columns.value + columns.words + TASK_WIDTH <= boxWidth;
   const columns = hasTasks(WIDE_COLUMNS) ? WIDE_COLUMNS : NARROW_COLUMNS;
   const { topRows, compact } = questionLayout(height, 1, 1);

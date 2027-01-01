@@ -9,6 +9,9 @@ import { parseSimilarWords } from "./similar-words.js";
 /** A meaning that a Listening question offers, and the word that it belongs to. */
 export type MeaningChoice = Pick<SavedWord, "entryId" | "vocabulary" | "kana" | "meaning">;
 
+/** An answer to a Listening question: the entry whose meaning was chosen, or "I don't know". */
+export type ListeningAnswer = number | "unknown";
+
 const WRONG_CHOICES = 3;
 /** The wrong meanings are some of this many closest words, so that a word gets others in its next test. */
 const CLOSEST_WORDS = 6;

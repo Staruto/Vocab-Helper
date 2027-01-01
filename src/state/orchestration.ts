@@ -2,6 +2,7 @@ import { localCalendarDay } from "../domain/calendar.js";
 import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, TagType, WorkbookRow } from "../data/db.js";
 import { cleanImportPath, parseLabeledTextImport, type ImportPreview } from "../domain/import.js";
 import { createEmptyFilePreview, createImportPreview, includedImportRows, updateImportPreview, type ImportPreviewIntent, type ImportPreviewMode, type ImportTextMode } from "./import-preview.js";
+import type { ListeningAnswer } from "../domain/listening.js";
 import type { SavedWords } from "../domain/saved-words.js";
 import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, listOrderSummary, parseListOrder, type ListOrder } from "../domain/list-order.js";
 import type { Question, TestSettings } from "../domain/questions.js";
@@ -96,8 +97,8 @@ export type Intent =
   | { type: "practiceAnswerRetried" }
   | { type: "practiceAnswerRevealed" }
   | { type: "practiceWordHeard" }
-  | { type: "practiceMeaningSelected"; entryId: number }
-  | { type: "practiceMeaningChosen"; entryId: number | null }
+  | { type: "practiceMeaningSelected"; answer: ListeningAnswer }
+  | { type: "practiceMeaningChosen"; answer: ListeningAnswer }
   | { type: "practiceListeningSkipped" }
   | { type: "practiceStarToggled" }
   | { type: "practiceReviewSoonToggled" }
@@ -335,10 +336,10 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     return applyPracticeSession(state, { type: "wordHeard" });
   }
   if (intent.type === "practiceMeaningSelected") {
-    return applyPracticeSession(state, { type: "meaningSelected", entryId: intent.entryId });
+    return applyPracticeSession(state, { type: "meaningSelected", answer: intent.answer });
   }
   if (intent.type === "practiceMeaningChosen") {
-    return applyPracticeSession(state, { type: "meaningChosen", entryId: intent.entryId });
+    return applyPracticeSession(state, { type: "meaningChosen", answer: intent.answer });
   }
   if (intent.type === "practiceListeningSkipped") {
     return applyPracticeSession(state, { type: "listeningSkipped" });

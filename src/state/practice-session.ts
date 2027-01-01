@@ -1,5 +1,6 @@
 import type { EntryRow, PracticeSessionResult, WorkbookRow } from "../data/db.js";
 import { checkAnswer } from "../domain/answer-check.js";
+import type { ListeningAnswer } from "../domain/listening.js";
 import type { Question } from "../domain/questions.js";
 import { nextStreak } from "../domain/streak.js";
 import type { ExampleSentence } from "../domain/styled-text.js";
@@ -26,8 +27,8 @@ export type PracticeSessionState = {
   answerShown: boolean;
   /** The word of a Listening question was heard, so its meanings are on the page. */
   heard: boolean;
-  /** The selected meaning of a Listening question, and after the answer the chosen one, by the entry that it belongs to. */
-  chosen: number | null;
+  /** The selected answer of a Listening question, if there is one, and then the given one. */
+  chosen: ListeningAnswer | null;
   results: PracticeSessionResult[];
   completedDay: string | null;
   /** Once the results are saved, the questions that were wrong the first time. */
@@ -44,9 +45,8 @@ export type PracticeSessionIntent =
   | { type: "answerRetried" }
   | { type: "answerRevealed" }
   | { type: "wordHeard" }
-  | { type: "meaningSelected"; entryId: number }
-  /** Answers a Listening question, with null for "don't know". */
-  | { type: "meaningChosen"; entryId: number | null }
+  | { type: "meaningSelected"; answer: ListeningAnswer }
+  | { type: "meaningChosen"; answer: ListeningAnswer }
   | { type: "listeningSkipped" }
   | { type: "detailRequested" }
   | { type: "detailClosed" }
@@ -199,11 +199,11 @@ export function updatePracticeSession(
 
   if (intent.type === "wordHeard") return { state: isListening ? { ...state, heard: true } : state, effects: [] };
 
-  if (intent.type === "meaningSelected") return { state: isListening && state.heard ? { ...state, chosen: intent.entryId } : state, effects: [] };
+  if (intent.type === "meaningSelected") return { state: isListening && state.heard ? { ...state, chosen: intent.answer } : state, effects: [] };
 
   if (intent.type === "meaningChosen") {
     if (!isListening || !state.heard) return { state, effects: [] };
-    return { state: { ...answerQuestion(state, state.current!, intent.entryId === state.current!.entry.id), answerShown: true, chosen: intent.entryId }, effects: [] };
+    return { state: { ...answerQuestion(state, state.current!, intent.answer === state.current!.entry.id), answerShown: true, chosen: intent.answer }, effects: [] };
   }
 
   if (intent.type === "listeningSkipped") {
