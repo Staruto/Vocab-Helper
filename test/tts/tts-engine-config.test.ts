@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  DEFAULT_AZURE_VOICE, DEFAULT_VOICEVOX_ENDPOINT, effectiveAzure, effectiveVoicevox,
-  normalizeVoicevoxEndpoint, TtsEngineConfigStore,
+  DEFAULT_AZURE_VOICE, DEFAULT_VOICEVOX_ENDPOINT, effectiveAzure, effectivePhonon, effectiveVoicevox, NO_ENGINE_PREFERENCES,
+  normalizePhononProgram, normalizeVoicevoxEndpoint, TtsEngineConfigStore,
 } from "../../src/tts/tts-engine-config.js";
 
 test("engine preferences persist explicit values and reset to built-in defaults", async () => {
@@ -35,6 +35,26 @@ test("engine preferences persist explicit values and reset to built-in defaults"
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test("AivisSpeech and Phonon keep their own settings", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vocabhelper-engine-config-"));
+  try {
+    const store = new TtsEngineConfigStore(directory);
+    assert.deepEqual(effectiveVoicevox(store.preferences.aivis, "aivis"), { endpoint: "http://127.0.0.1:10101", voice: undefined, speaker: undefined, speed: 1 });
+    assert.deepEqual(effectivePhonon(store.preferences.phonon), { program: "ptts", voice: "Harper" });
+    const voice = { endpoint: "http://127.0.0.1:10101", character: "morioki", style: "ノーマル", styleId: 497929760 };
+    await store.save("aivis", { voice, speed: 0.9 });
+    await store.save("phonon", { program: ' "C:\\Tools\\ptts\\ptts.exe" ', voice: "Maeve" });
+    await assert.rejects(store.save("aivis", { speed: 3 }), /Choose the AivisSpeech speed/);
+    await assert.rejects(store.save("phonon", { program: " " }), /Enter the path of Phonon's program/);
+
+    const { preferences } = new TtsEngineConfigStore(directory);
+    assert.deepEqual(preferences, { ...NO_ENGINE_PREFERENCES, aivis: { voice, speed: 0.9 }, phonon: { program: "C:\\Tools\\ptts\\ptts.exe", voice: "Maeve" } });
+    assert.equal(effectiveVoicevox(preferences.aivis, "aivis").speaker, 497929760);
+    assert.deepEqual((await readdir(directory)).sort(), ["tts-aivisspeech.json", "tts-phonon.json"]);
+    assert.equal(normalizePhononProgram("ptts"), "ptts");
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test("engine preference failures keep saved state and clean up temporary writes", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vocabhelper-engine-config-"));
   try {
@@ -45,7 +65,7 @@ test("engine preference failures keep saved state and clean up temporary writes"
     await store.save("voicevox", { speed: 1.2 });
     await assert.rejects(store.save("azure", { region: "japaneast" }), /Could not save/);
     await assert.rejects(store.save("voicevox", { endpoint: "https://user:password@example.test" }), /without credentials/);
-    assert.deepEqual(store.preferences, { azure: {}, voicevox: { speed: 1.2 } });
+    assert.deepEqual(store.preferences, { ...NO_ENGINE_PREFERENCES, voicevox: { speed: 1.2 } });
     assert.deepEqual((await readdir(directory)).sort(), ["tts-azure.json", "tts-voicevox.json"]);
     assert.deepEqual(JSON.parse(await readFile(join(directory, "tts-voicevox.json"), "utf8")), { speed: 1.2 });
     await rm(invalidPath, { recursive: true });

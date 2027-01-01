@@ -5,7 +5,7 @@ import { listVoicevoxCharacters, VoicevoxJapaneseTtsProvider } from "../../src/t
 import { TtsRouter, TtsSessionToken } from "../../src/tts/tts.js";
 import { AZURE_SPEECH_JA_PROVIDER_ID, createTtsProviderCatalog, createTtsVoicePreview, VOICEVOX_JA_PROVIDER_ID } from "../../src/tts/tts-catalog.js";
 import { TtsCache } from "../../src/tts/tts-cache.js";
-import type { EnginePreferences } from "../../src/tts/tts-engine-config.js";
+import { NO_ENGINE_PREFERENCES, type EnginePreferences } from "../../src/tts/tts-engine-config.js";
 
 const wave = Buffer.from("524946462600000057415645666d74201000000001000100c05d000080bb00000200100064617461020000000000", "hex");
 
@@ -89,7 +89,7 @@ test("test playback uses draft settings, bypasses the cache, and cancels in-flig
     return new Response(wave);
   });
   const preview = createTtsVoicePreview("voicevox", {
-    voicevox: { endpoint, voice: { endpoint, character: "四国めたん", style: "あまあま", styleId: 0 }, speed: 1.4 }, azure: {},
+    ...NO_ENGINE_PREFERENCES, voicevox: { endpoint, voice: { endpoint, character: "四国めたん", style: "あまあま", styleId: 0 }, speed: 1.4 },
   }, {
     async play() { plays++; },
     stop() {},
@@ -104,9 +104,31 @@ test("test playback uses draft settings, bypasses the cache, and cancels in-flig
   assert.equal(requestSignal?.aborted, true);
 });
 
+test("AivisSpeech answers like VOICEVOX, with its own address, voice, name and saved sounds", async (t) => {
+  const voice = { endpoint: "http://127.0.0.1:10101", character: "morioki", style: "ノーマル", styleId: 497929760 };
+  const preferences = { ...NO_ENGINE_PREFERENCES, aivis: { voice } };
+  const urls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    urls.push(url);
+    return url.includes("/audio_query?") ? Response.json({ speedScale: 1 }) : new Response(wave);
+  });
+  let plays = 0;
+  const player = { async play() { plays++; }, stop() {} };
+  await createTtsVoicePreview("aivis", preferences, player).play();
+  assert.equal(plays, 1);
+  assert.match(urls[0], /^http:\/\/127\.0\.0\.1:10101\/audio_query\?.*speaker=497929760$/);
+  assert.equal(urls[1], "http://127.0.0.1:10101/synthesis?speaker=497929760");
+  assert.throws(() => createTtsVoicePreview("voicevox", preferences, player), /Choose a voice first/);
+
+  const provider = new VoicevoxJapaneseTtsProvider({ engine: "aivis", speaker: 1, fetch: async () => { throw Object.assign(new Error(), { code: "ECONNREFUSED" }); } });
+  assert.deepEqual(provider.cacheDescriptor(), { voice: "1", model: '["aivis","http://127.0.0.1:10101",1]', format: "wav" });
+  await assert.rejects(provider.synthesize({ languageCode: "EN", text: "cat" }, token()), /AivisSpeech does not support/);
+  await assert.rejects(listVoicevoxCharacters("http://127.0.0.1:10101", new AbortController().signal, async () => Response.json([]), "aivis"), /AivisSpeech returned no speech voices/);
+});
+
 test("test playback applies the same draft validation as Save", () => {
-  assert.throws(() => createTtsVoicePreview("azure", { azure: { region: "japaneast", voice: " " }, voicevox: {} }), /Enter an Azure voice name/);
-  assert.throws(() => createTtsVoicePreview("voicevox", { azure: {}, voicevox: { endpoint: "garbage" } }), /Enter an HTTP or HTTPS endpoint/);
+  assert.throws(() => createTtsVoicePreview("azure", { ...NO_ENGINE_PREFERENCES, azure: { region: "japaneast", voice: " " } }), /Enter an Azure voice name/);
+  assert.throws(() => createTtsVoicePreview("voicevox", { ...NO_ENGINE_PREFERENCES, voicevox: { endpoint: "garbage" } }), /Enter an HTTP or HTTPS endpoint/);
 });
 
 test("providers accurately report missing configuration", () => {
@@ -127,27 +149,29 @@ test("preview and playback reject incomplete settings before cache lookup or syn
   const cache = new TtsCache();
   const lookup = t.mock.method(cache, "get", async () => null);
   const audioPlayer = { async play() { assert.fail("Unexpected playback"); }, stop() {} };
-  const cases: { engine: keyof EnginePreferences; preferences: EnginePreferences; message: string }[] = [
-    { engine: "voicevox", preferences: { voicevox: {}, azure: {} }, message: "Choose a voice first." },
+  const cases: { engine: keyof EnginePreferences; preferences: Partial<EnginePreferences>; message: string }[] = [
+    { engine: "voicevox", preferences: {}, message: "Choose a voice first." },
     {
       engine: "voicevox",
-      preferences: { voicevox: { voice: { endpoint: "http://previous.example.test", styleId: 0, character: "Character", style: "Style" } }, azure: {} },
+      preferences: { voicevox: { voice: { endpoint: "http://previous.example.test", styleId: 0, character: "Character", style: "Style" } } },
       message: "Choose a voice first.",
     },
-    { engine: "azure", preferences: { voicevox: {}, azure: {} }, message: "Set an Azure region first. Azure Speech key missing." },
-    { engine: "azure", preferences: { voicevox: {}, azure: { region: "  " } }, message: "Set an Azure region first. Azure Speech key missing." },
-    { engine: "azure", preferences: { voicevox: {}, azure: { region: "japaneast" } }, message: "Azure Speech key missing." },
+    { engine: "azure", preferences: {}, message: "Set an Azure region first. Azure Speech key missing." },
+    { engine: "azure", preferences: { azure: { region: "  " } }, message: "Set an Azure region first. Azure Speech key missing." },
+    { engine: "azure", preferences: { azure: { region: "japaneast" } }, message: "Azure Speech key missing." },
   ];
-  for (const { engine, preferences, message } of cases) {
+  for (const { engine, preferences: changed, message } of cases) {
+    const preferences = { ...NO_ENGINE_PREFERENCES, ...changed };
     const id = engine === "azure" ? AZURE_SPEECH_JA_PROVIDER_ID : VOICEVOX_JA_PROVIDER_ID;
     const router = new TtsRouter(createTtsProviderCatalog(preferences), id, { cache, audioPlayer });
     assert.equal(router.selectedProviderId, "null");
     assert.equal(router.supports("JP"), true);
-    assert.equal(router.supports("EN"), false);
+    assert.equal(router.supports("EN"), true);
     assert.throws(() => createTtsVoicePreview(engine, preferences, audioPlayer), { message });
     await assert.rejects(router.speak({ languageCode: "JP", text: "猫" }), { message });
     router.setSelectedProviderId("null");
     assert.equal(router.supports("JP"), false);
+    assert.equal(router.supports("EN"), false);
   }
   assert.equal(fetch.mock.callCount(), 0);
   assert.equal(lookup.mock.callCount(), 0);

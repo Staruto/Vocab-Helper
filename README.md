@@ -19,9 +19,9 @@ A modern TypeScript TUI for vocabulary memorization.
 - Node 24 LTS or newer
 - npm
 
-Japanese audio uses Windows SAPI by default on Windows. VOICEVOX and Azure Speech can be configured and checked on Windows, macOS, and Linux. Playback requires Windows. Generated VOICEVOX and Azure WAV files are cached in the operating system cache directory.
+Japanese audio uses Windows SAPI by default on Windows. VOICEVOX, AivisSpeech, and Azure Speech can be configured and checked on Windows, macOS, and Linux. English audio uses Phonon. Playback requires Windows. Generated WAV files, except those of Windows SAPI, are cached in the operating system cache directory.
 
-VOICEVOX is a local engine: install and run the engine separately, and follow the license terms for the selected speaker/model. Azure Speech usage is subject to Microsoft's service terms and the selected voice's availability.
+VOICEVOX and [AivisSpeech](https://aivis-project.com/speech/) are local engines: install and run them separately, and follow the license terms for the selected speaker/model. [Phonon](https://github.com/gradium-ai/xn-ptts) is a local program that the app starts for each text; see [English speech](#english-speech). Azure Speech usage is subject to Microsoft's service terms and the selected voice's availability.
 
 ## Run
 
@@ -139,16 +139,26 @@ The same keys work in every section: **Enter** edits or renames, **Space** or Le
 
 Every change is staged, and a section with changes shows `*`. **Ctrl+S** saves all sections and stays on the page. Esc from the tabs leaves Settings, offering **Save changes**, **Discard changes**, or **Continue editing** when something is unsaved. Saving validates every changed section and commits them together; removals of populated attributes or assigned tags require typing `yes`. The TTS engine editor is the exception: it saves its own fields when you leave it.
 
-In **TTS**, press Down or Enter to focus **Text-to-speech**. Space, Left, Right, or Enter toggles it. When enabled, Down moves into the **Engine** table and Enter stages the focused engine. The current engine is labeled **in use**. A staged engine appears in the pending-save message until you save. **Unchecked** means setup is complete and the current settings have yet to be verified. Use **R** to recheck the focused engine. The detail area shows the result, check time, and any available hints. Windows SAPI is listed on Windows and requires an installed Japanese speech voice.
+In **TTS**, press Down or Enter to focus **Text-to-speech**. Space, Left, Right, or Enter toggles it. When enabled, Down moves into the engine table and Enter stages the focused Japanese engine. The current engine is labeled **in use**. English has one engine, which speaks every English workbook once it is installed. A staged engine appears in the pending-save message until you save. **Unchecked** means setup is complete and the current settings have yet to be verified. Use **R** to recheck the focused engine. The detail area shows the result, check time, and any available hints. Windows SAPI is listed on Windows and requires an installed Japanese speech voice.
 
 Turning TTS off grays out the engine table and skips it during navigation. Press **Ctrl+S**, or choose **Save changes** in the exit prompt, to apply either change. When TTS is enabled at startup or enabled through a Settings save, the app checks the local engines in the background. Azure is checked when you save its engine settings or press **R**. Fresh synthesis also updates engine status. The app remembers your choice across restarts and prompts you to choose another engine if the saved choice is unsupported on your platform. The Voice and Hosting columns show each engine's voice and whether it runs locally or in the cloud. Below 64 columns, that information appears in the focused engine's details when there is no status hint. The cache fields are placeholders.
 
-With TTS enabled in the panel, focus VOICEVOX or Azure Speech and press `C` to configure it. Use `Enter` to start and confirm a text edit, or `Esc` to cancel that field edit. `Ctrl+U` clears the text while editing, and `Ctrl+R` stages a field reset. From the main editor, `Esc` saves all changed fields together, returns to the table, and starts a check when the required fields are set. Use `Ctrl+D` and then Enter to discard the draft. **Test voice** plays a fixed Japanese sample using the draft settings and bypasses the cache.
+With TTS enabled in the panel, focus any engine but Windows SAPI and press `C` to configure it. Use `Enter` to start and confirm a text edit, or `Esc` to cancel that field edit. `Ctrl+U` clears the text while editing, and `Ctrl+R` stages a field reset. From the main editor, `Esc` saves all changed fields together, returns to the table, and starts a check when the required fields are set. Use `Ctrl+D` and then Enter to discard the draft. **Test voice** plays a fixed sample using the draft settings and bypasses the cache.
 
-- **VOICEVOX** defaults to `http://127.0.0.1:50021` and `1.0×` speed. With the engine running, use the voice picker to select a character and speech style for the current endpoint. Speed is adjustable from `0.5×` to `2.0×`. Its dictionary reads some words in another way, such as 角 as かく. When that differs from the word's Kana attribute, the app asks the engine again with kana, so `P` and the example sentences use your reading. Other engines do not tell how they read a text.
+- **VOICEVOX** defaults to `http://127.0.0.1:50021` and `1.0×` speed. With the engine running, use the voice picker to select a character and speech style for the current endpoint. Speed is adjustable from `0.5×` to `2.0×`. Its dictionary reads some words in another way, such as 角 as かく. When that differs from the word's Kana attribute, the app asks the engine again with kana, so `P` and the example sentences use your reading. AivisSpeech works the same way. Other engines do not tell how they read a text.
+- **AivisSpeech** sounds more like a person than VOICEVOX. It defaults to `http://127.0.0.1:10101`, and has the same fields as VOICEVOX with its own values. Add voices from [AivisHub](https://hub.aivis-project.com/) in AivisSpeech first; then they are in the voice picker.
 - **Azure Speech** requires a region such as `japaneast` and defaults to the Japanese voice `ja-JP-NanamiNeural`. Set `VOCAB_HELPER_AZURE_SPEECH_KEY` in the app's environment before launching it to enable synthesis. The editor shows whether the key is set. You can save the region and voice while the key is missing.
+- **Phonon** needs the path of its program, unless `ptts` is on your `PATH`, and defaults to the American voice Harper. The voice picker lists its English voices, each with what it sounds like.
 
-Engine preferences are stored in `tts-voicevox.json` and `tts-azure.json` under `%LOCALAPPDATA%\VocabHelper` on Windows, `~/Library/Application Support/VocabHelper` on macOS, and `$XDG_CONFIG_HOME/vocabhelper` or `~/.config/vocabhelper` on Linux. SQLite stores the TTS toggle and engine selection.
+Engine preferences are stored in `tts-voicevox.json`, `tts-aivisspeech.json`, `tts-azure.json`, and `tts-phonon.json` under `%LOCALAPPDATA%\VocabHelper` on Windows, `~/Library/Application Support/VocabHelper` on macOS, and `$XDG_CONFIG_HOME/vocabhelper` or `~/.config/vocabhelper` on Linux. SQLite stores the TTS toggle and the Japanese engine selection.
+
+### English speech
+
+Phonon is free, runs on the CPU without a server, and needs Windows 10 or newer and a CPU with AVX2.
+
+1. Download `ptts-<version>-x86_64-pc-windows-msvc.zip` from [Phonon's releases](https://github.com/gradium-ai/xn-ptts/releases) and unpack it into a folder that stays.
+2. In `/setting` → **TTS**, focus Phonon, press `C`, and paste the path of `ptts.exe` into **Program**. Quotes around it are fine.
+3. Press Esc to save. The check speaks a short text, and the first one downloads the model (about 65 MB). After that, Phonon works offline; only a voice that you have not used before is downloaded.
 
 ## Language preset attributes
 

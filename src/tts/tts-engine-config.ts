@@ -5,6 +5,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export const DEFAULT_VOICEVOX_ENDPOINT = "http://127.0.0.1:50021";
+export const DEFAULT_AIVIS_ENDPOINT = "http://127.0.0.1:10101";
+/** The command that Phonon installs. */
+export const DEFAULT_PHONON_PROGRAM = "ptts";
+export const DEFAULT_PHONON_VOICE = "Harper";
 export const DEFAULT_AZURE_VOICE = "ja-JP-NanamiNeural";
 export const AZURE_KEY_ENV = "VOCAB_HELPER_AZURE_SPEECH_KEY";
 export const DEFAULT_VOICEVOX_SPEED = 1;
@@ -12,11 +16,26 @@ export const MIN_VOICEVOX_SPEED = 0.5;
 export const MAX_VOICEVOX_SPEED = 2;
 
 export type VoicevoxVoice = { endpoint: string; styleId: number; character: string; style: string; speakerUuid?: string };
+export type VoicevoxPreferences = { endpoint?: string; voice?: VoicevoxVoice; speed?: number };
 export type EnginePreferences = {
-  voicevox: { endpoint?: string; voice?: VoicevoxVoice; speed?: number };
+  voicevox: VoicevoxPreferences;
+  aivis: VoicevoxPreferences;
   azure: { region?: string; voice?: string };
+  phonon: { program?: string; voice?: string };
 };
 export type ConfigurableEngine = keyof EnginePreferences;
+export const NO_ENGINE_PREFERENCES: EnginePreferences = { voicevox: {}, aivis: {}, azure: {}, phonon: {} };
+
+/** The engines that answer like VOICEVOX. */
+export const voicevoxEngines = {
+  voicevox: { name: "VOICEVOX", defaultEndpoint: DEFAULT_VOICEVOX_ENDPOINT },
+  aivis: { name: "AivisSpeech", defaultEndpoint: DEFAULT_AIVIS_ENDPOINT },
+} as const;
+export type VoicevoxEngine = keyof typeof voicevoxEngines;
+
+export function isVoicevoxEngine(engine: ConfigurableEngine): engine is VoicevoxEngine {
+  return engine in voicevoxEngines;
+}
 
 export function normalizeVoicevoxEndpoint(value: string): string {
   try {
@@ -51,8 +70,8 @@ function usableEndpoint(value: string): string {
   catch { return ""; }
 }
 
-export function effectiveVoicevox(preferences: EnginePreferences["voicevox"]) {
-  const endpoint = usableEndpoint(preferences.endpoint ?? DEFAULT_VOICEVOX_ENDPOINT);
+export function effectiveVoicevox(preferences: VoicevoxPreferences, engine: VoicevoxEngine = "voicevox") {
+  const endpoint = usableEndpoint(preferences.endpoint ?? voicevoxEngines[engine].defaultEndpoint);
   const voice = preferences.voice?.endpoint === endpoint ? preferences.voice : undefined;
   return { endpoint, speaker: voice?.styleId, voice, speed: preferences.speed ?? DEFAULT_VOICEVOX_SPEED };
 }
@@ -61,8 +80,19 @@ export function effectiveAzure(preferences: EnginePreferences["azure"]) {
   return { region: preferences.region?.trim() ?? "", voice: preferences.voice ?? DEFAULT_AZURE_VOICE };
 }
 
-export function voicevoxVoiceLabel(preferences: EnginePreferences["voicevox"]): string {
-  const { voice } = effectiveVoicevox(preferences);
+export function effectivePhonon(preferences: EnginePreferences["phonon"]) {
+  return { program: preferences.program ?? DEFAULT_PHONON_PROGRAM, voice: preferences.voice ?? DEFAULT_PHONON_VOICE };
+}
+
+/** A path as it was pasted. Windows copies paths with quotes around them. */
+export function normalizePhononProgram(value: string): string {
+  const program = value.trim().replace(/^"(.*)"$/, "$1").trim();
+  if (!isEngineLabel(program)) throw new Error("Enter the path of Phonon's program, such as C:\\Tools\\ptts.exe.");
+  return program;
+}
+
+export function voicevoxVoiceLabel(preferences: VoicevoxPreferences, engine: VoicevoxEngine = "voicevox"): string {
+  const { voice } = effectiveVoicevox(preferences, engine);
   return voice ? `${voice.character} › ${voice.style}` : "Choose voice…";
 }
 
@@ -71,25 +101,26 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function readVoicevoxPreferences(value: unknown): EnginePreferences["voicevox"] {
+function readVoicevoxPreferences(value: unknown, engine: VoicevoxEngine): VoicevoxPreferences {
+  const { name } = voicevoxEngines[engine];
   const { endpoint, voice, speed } = record(value);
-  const preferences: EnginePreferences["voicevox"] = {};
+  const preferences: VoicevoxPreferences = {};
   if (endpoint !== undefined) {
-    if (typeof endpoint !== "string") throw new Error("Enter a VOICEVOX endpoint.");
+    if (typeof endpoint !== "string") throw new Error(`Enter the ${name} endpoint.`);
     preferences.endpoint = normalizeVoicevoxEndpoint(endpoint);
   }
   if (voice !== undefined) {
     const { endpoint: voiceEndpoint, styleId, character, style, speakerUuid } = record(voice);
     if (typeof voiceEndpoint !== "string" || !isVoicevoxStyleId(styleId) || !isEngineLabel(character) || !isEngineLabel(style)
       || (speakerUuid !== undefined && !isEngineLabel(speakerUuid))) {
-      throw new Error("Choose a VOICEVOX voice from the picker.");
+      throw new Error(`Choose the ${name} voice from the picker.`);
     }
     preferences.voice = { endpoint: normalizeVoicevoxEndpoint(voiceEndpoint), styleId, character: character.trim(), style: style.trim() };
     if (typeof speakerUuid === "string") preferences.voice.speakerUuid = speakerUuid.trim();
   }
   if (speed !== undefined) {
     if (typeof speed !== "number" || speed < MIN_VOICEVOX_SPEED || speed > MAX_VOICEVOX_SPEED || !Number.isInteger(speed * 10)) {
-      throw new Error("Choose a VOICEVOX speed from 0.5× to 2.0×.");
+      throw new Error(`Choose the ${name} speed from 0.5× to 2.0×.`);
     }
     preferences.speed = speed;
   }
@@ -110,16 +141,32 @@ function readAzurePreferences(value: unknown): EnginePreferences["azure"] {
   return preferences;
 }
 
+function readPhononPreferences(value: unknown): EnginePreferences["phonon"] {
+  const { program, voice } = record(value);
+  const preferences: EnginePreferences["phonon"] = {};
+  if (program !== undefined) {
+    if (typeof program !== "string") throw new Error("Enter the path of Phonon's program.");
+    preferences.program = normalizePhononProgram(program);
+  }
+  if (voice !== undefined) {
+    if (!isEngineLabel(voice)) throw new Error("Choose a Phonon voice from the picker.");
+    preferences.voice = voice.trim();
+  }
+  return preferences;
+}
+
 export function defaultTtsConfigDirectory(platform = process.platform, env = process.env, home = homedir()): string {
   if (platform === "win32") return join(env.LOCALAPPDATA || join(home, "AppData", "Local"), "VocabHelper");
   if (platform === "darwin") return join(home, "Library", "Application Support", "VocabHelper");
   return join(env.XDG_CONFIG_HOME || join(home, ".config"), "vocabhelper");
 }
 
-const preferenceFiles = { voicevox: "tts-voicevox.json", azure: "tts-azure.json" } as const;
+const preferenceFiles = { voicevox: "tts-voicevox.json", aivis: "tts-aivisspeech.json", azure: "tts-azure.json", phonon: "tts-phonon.json" } as const;
 const preferenceReaders: { [Engine in ConfigurableEngine]: (value: unknown) => EnginePreferences[Engine] } = {
-  voicevox: readVoicevoxPreferences,
+  voicevox: (value) => readVoicevoxPreferences(value, "voicevox"),
+  aivis: (value) => readVoicevoxPreferences(value, "aivis"),
   azure: readAzurePreferences,
+  phonon: readPhononPreferences,
 };
 
 export function validateEnginePreferences<Engine extends ConfigurableEngine>(engine: Engine, value: unknown): EnginePreferences[Engine] {
@@ -127,12 +174,11 @@ export function validateEnginePreferences<Engine extends ConfigurableEngine>(eng
 }
 
 export class TtsEngineConfigStore {
-  private current: EnginePreferences = { voicevox: {}, azure: {} };
+  private current: EnginePreferences;
   private readonly loadErrors = new Set<ConfigurableEngine>();
 
   constructor(private readonly directory = defaultTtsConfigDirectory()) {
-    this.current.voicevox = this.read("voicevox");
-    this.current.azure = this.read("azure");
+    this.current = { voicevox: this.read("voicevox"), aivis: this.read("aivis"), azure: this.read("azure"), phonon: this.read("phonon") };
   }
 
   get preferences(): Readonly<EnginePreferences> { return this.current; }

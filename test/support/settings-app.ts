@@ -13,7 +13,7 @@ import { displayWidth } from "../../src/ui/text-layout.js";
 export const up = "\x1b[A", down = "\x1b[B", left = "\x1b[D", right = "\x1b[C", esc = "\x1b";
 
 type EngineOption = ReturnType<TtsEngineStatusStore["getOptions"]>[number];
-type TestEngine = Pick<EngineOption, "id" | "label" | "modelName" | "hosting"> & { state: EngineOption["status"]["state"] };
+type TestEngine = Pick<EngineOption, "id" | "label" | "modelName" | "hosting" | "language"> & { state: EngineOption["status"]["state"] };
 
 /** Opens Settings on a temporary database, in the real app or with test TTS engines. */
 export async function app(width: number, ttsOptions?: readonly TestEngine[], invalidOnSave = false, editEngineConfig = false, useLinuxTts = false) {
@@ -63,6 +63,19 @@ export async function app(width: number, ttsOptions?: readonly TestEngine[], inv
       const store = new TtsEngineConfigStore(${JSON.stringify(directory)});
       let speakerFetches = 0;
       const wav = Buffer.from("524946462600000057415645666d74201000000001000100c05d000080bb00000200100064617461020000000000", "hex");
+      if (${editEngineConfig}) {
+        // Stands in for Phonon's program, which is only found at the path that the test sets.
+        const { default: childProcess } = await import("node:child_process");
+        const { syncBuiltinESMExports } = await import("node:module");
+        const { writeFileSync } = await import("node:fs");
+        childProcess.execFile = (program, args, _options, done) => {
+          if (program !== "C:\\\\Tools\\\\ptts.exe") return void done(Object.assign(new Error("spawn"), { code: "ENOENT" }), "", "");
+          if (args.includes("--list-voices")) return void done(null, "Harper\\ten\\tid1\\tModern and friendly.\\nMaeve\\ten\\tid2\\tBritish.\\nNoa\\tes\\tid3\\tSpanish.\\n", "");
+          writeFileSync(args[args.indexOf("-o") + 1], wav);
+          done(null, "", "");
+        };
+        syncBuiltinESMExports();
+      }
       const fetchOriginal = globalThis.fetch;
       if (${editEngineConfig}) globalThis.fetch = async (url, init) => {
         if (new URL(url).protocol === "data:") return fetchOriginal(url, init);
@@ -222,9 +235,9 @@ export function selectedTab(rendered: string, label: string, focused: boolean): 
 }
 
 export const testTtsOptions: readonly TestEngine[] = [
-  { id: "windows-sapi-ja", label: "Windows Japanese SAPI", modelName: "Windows SAPI", hosting: "local", state: "ready" },
-  { id: "voicevox-ja", label: "VOICEVOX Japanese", modelName: "VOICEVOX", hosting: "local", state: "unreachable" },
-  { id: "azure-speech-ja", label: "Azure Speech Japanese", modelName: "Azure Speech", hosting: "cloud", state: "not-configured" },
+  { id: "windows-sapi-ja", label: "Windows Japanese SAPI", modelName: "Windows SAPI", hosting: "local", language: "JP", state: "ready" },
+  { id: "voicevox-ja", label: "VOICEVOX Japanese", modelName: "VOICEVOX", hosting: "local", language: "JP", state: "unreachable" },
+  { id: "azure-speech-ja", label: "Azure Speech Japanese", modelName: "Azure Speech", hosting: "cloud", language: "JP", state: "not-configured" },
 ];
 
 export async function openTts(a: Awaited<ReturnType<typeof app>>): Promise<string> {

@@ -1,10 +1,11 @@
 import type { TtsProvider, TtsRequest, TtsSessionToken } from "../tts.js";
 import type { TtsAudio, TtsCacheDescriptor, TtsSynthesisProvider } from "../tts-audio.js";
-import { DEFAULT_VOICEVOX_ENDPOINT, DEFAULT_VOICEVOX_SPEED, isEngineLabel, isVoicevoxStyleId, normalizeVoicevoxEndpoint } from "../tts-engine-config.js";
+import { DEFAULT_VOICEVOX_SPEED, isEngineLabel, isVoicevoxStyleId, normalizeVoicevoxEndpoint, voicevoxEngines, type VoicevoxEngine } from "../tts-engine-config.js";
 import { TtsFailure, ttsJson, ttsRequest, ttsWave } from "../tts-requests.js";
 import { askWithReadings, type VoicevoxQuery } from "./voicevox-readings.js";
 
 export type VoicevoxJapaneseTtsOptions = {
+  engine?: VoicevoxEngine;
   endpoint?: string;
   speaker?: string | number;
   speakerUuid?: string;
@@ -13,7 +14,10 @@ export type VoicevoxJapaneseTtsOptions = {
   fetch?: typeof globalThis.fetch;
 };
 
+/** Speaks with VOICEVOX, or with an engine that answers like it. */
 export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisProvider {
+  private readonly engine: VoicevoxEngine;
+  private readonly name: string;
   private readonly endpoint: string;
   private readonly speaker: string;
   private readonly speakerUuid?: string;
@@ -22,7 +26,10 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
   private readonly fetcher: typeof globalThis.fetch;
 
   constructor(options: VoicevoxJapaneseTtsOptions = {}) {
-    this.endpoint = (options.endpoint ?? DEFAULT_VOICEVOX_ENDPOINT).trim().replace(/\/+$/, "");
+    this.engine = options.engine ?? "voicevox";
+    const { name, defaultEndpoint } = voicevoxEngines[this.engine];
+    this.name = name;
+    this.endpoint = (options.endpoint ?? defaultEndpoint).trim().replace(/\/+$/, "");
     this.speaker = String(options.speaker ?? "").trim();
     this.speakerUuid = options.speakerUuid;
     this.speedScale = options.speedScale ?? DEFAULT_VOICEVOX_SPEED;
@@ -34,12 +41,12 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
   isAvailable(): boolean { return !this.getConfigurationError() && Boolean(this.fetcher); }
   getConfigurationError(): string | undefined {
     const issues = [];
-    try { normalizeVoicevoxEndpoint(this.endpoint); } catch { issues.push("Set a valid VOICEVOX endpoint."); }
+    try { normalizeVoicevoxEndpoint(this.endpoint); } catch { issues.push(`Set a valid ${this.name} endpoint.`); }
     if (!this.speaker || !/^(0|[1-9]\d*)$/.test(this.speaker) || !isVoicevoxStyleId(Number(this.speaker))) issues.push("Choose a voice first.");
     return issues.join(" ") || undefined;
   }
   cacheDescriptor(request?: TtsRequest): TtsCacheDescriptor {
-    const model: unknown[] = ["voicevox", this.endpoint, this.speedScale];
+    const model: unknown[] = [this.engine, this.endpoint, this.speedScale];
     if (this.speakerUuid) model.push(this.speakerUuid);
     // Another reading of a word makes another sound.
     if (request?.words?.length) model.push(request.words);
@@ -47,40 +54,40 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
   }
 
   async check(signal: AbortSignal, timeoutMs = 2_000): Promise<void> {
-    const versionError = "VOICEVOX returned an invalid version.";
-    const version = await ttsRequest(this.fetcher, `${this.endpoint}/version`, {}, signal, timeoutMs, "VOICEVOX version lookup",
+    const versionError = `${this.name} returned an invalid version.`;
+    const version = await ttsRequest(this.fetcher, `${this.endpoint}/version`, {}, signal, timeoutMs, `${this.name} version lookup`,
       (response) => ttsJson(response, versionError));
     if (typeof version !== "string" || !version.trim()) throw new TtsFailure("response", versionError);
-    const characters = await fetchVoicevoxCharacters(this.endpoint, signal, this.fetcher, timeoutMs, true);
+    const characters = await fetchVoicevoxCharacters(this.endpoint, signal, this.fetcher, timeoutMs, true, this.name);
     if (!characters.some(({ speakerUuid, styles }) => (!this.speakerUuid || this.speakerUuid === speakerUuid)
       && styles.some(({ id }) => String(id) === this.speaker))) {
-      throw new TtsFailure("voice", "The selected voice was not found on this VOICEVOX engine.");
+      throw new TtsFailure("voice", `The selected voice was not found in ${this.name}.`);
     }
   }
 
   async synthesize(request: TtsRequest, token: TtsSessionToken): Promise<TtsAudio> {
-    if (!this.supports(request.languageCode)) throw new Error(`VOICEVOX Japanese TTS does not support language ${request.languageCode}.`);
+    if (!this.supports(request.languageCode)) throw new Error(`${this.name} does not support language ${request.languageCode}.`);
     const configurationError = this.getConfigurationError();
     if (configurationError) throw new TtsFailure("config", configurationError);
-    if (!this.fetcher) throw new Error("VOICEVOX engine is unavailable because fetch is not supported.");
+    if (!this.fetcher) throw new Error(`${this.name} is unavailable because fetch is not supported.`);
     const query = await askWithReadings(request.text, request.words ?? [], (text) => this.audioQuery(text, token));
     const data = await ttsRequest(this.fetcher, `${this.endpoint}/synthesis?speaker=${encodeURIComponent(this.speaker)}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...query, speedScale: this.speedScale }),
-    }, token.signal, this.timeoutMs, "VOICEVOX synthesis", (response) => ttsWave(response, "VOICEVOX returned invalid WAV audio."),
+    }, token.signal, this.timeoutMs, `${this.name} synthesis`, (response) => ttsWave(response, `${this.name} returned invalid WAV audio.`),
     { classifyRefusal: true, followRedirects: true });
     return { data, format: "wav", mimeType: "audio/wav" };
   }
 
   private async audioQuery(text: string, token: TtsSessionToken): Promise<VoicevoxQuery> {
-    const error = "VOICEVOX returned an invalid audio query.";
+    const error = `${this.name} returned an invalid audio query.`;
     const query = await ttsRequest(this.fetcher, `${this.endpoint}/audio_query?${new URLSearchParams({ text, speaker: this.speaker })}`, { method: "POST" }, token.signal,
-      this.timeoutMs, "VOICEVOX audio query", (response) => ttsJson(response, error), { classifyRefusal: true, followRedirects: true });
+      this.timeoutMs, `${this.name} audio query`, (response) => ttsJson(response, error), { classifyRefusal: true, followRedirects: true });
     if (!query || typeof query !== "object" || Array.isArray(query)) throw new TtsFailure("response", error);
     return query;
   }
 
   async speak(request: TtsRequest, token?: TtsSessionToken): Promise<void> {
-    if (!token) throw new Error("VOICEVOX requires the shared TTS session.");
+    if (!token) throw new Error("The engine requires the shared TTS session.");
     await this.synthesize(request, token);
   }
 
@@ -89,22 +96,23 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
 
 export type VoicevoxCharacter = { name: string; speakerUuid?: string; styles: { id: number; name: string }[] };
 
-export async function listVoicevoxCharacters(endpoint: string, signal: AbortSignal, fetcher = globalThis.fetch): Promise<VoicevoxCharacter[]> {
+export async function listVoicevoxCharacters(endpoint: string, signal: AbortSignal, fetcher = globalThis.fetch, engine: VoicevoxEngine = "voicevox"): Promise<VoicevoxCharacter[]> {
+  const { name } = voicevoxEngines[engine];
   const address = normalizeVoicevoxEndpoint(endpoint);
   let characters: VoicevoxCharacter[];
   try {
-    characters = await fetchVoicevoxCharacters(address, signal, fetcher, 5_000, false);
+    characters = await fetchVoicevoxCharacters(address, signal, fetcher, 5_000, false, name);
   } catch {
     if (signal.aborted) throw signal.reason;
-    throw new Error("Could not load voices. Check the endpoint and that VOICEVOX is running.");
+    throw new Error(`Could not load voices. Check the endpoint and that ${name} is running.`);
   }
-  if (!characters.length) throw new Error("VOICEVOX returned no speech voices.");
+  if (!characters.length) throw new Error(`${name} returned no speech voices.`);
   return characters;
 }
 
-async function fetchVoicevoxCharacters(endpoint: string, signal: AbortSignal, fetcher: typeof fetch, timeoutMs: number, strict: boolean): Promise<VoicevoxCharacter[]> {
-  const invalid = () => new TtsFailure("response", "VOICEVOX returned an invalid speaker list.");
-  const data = await ttsRequest(fetcher, `${endpoint}/speakers`, {}, signal, timeoutMs, "VOICEVOX speaker lookup",
+async function fetchVoicevoxCharacters(endpoint: string, signal: AbortSignal, fetcher: typeof fetch, timeoutMs: number, strict: boolean, name: string): Promise<VoicevoxCharacter[]> {
+  const invalid = () => new TtsFailure("response", `${name} returned an invalid speaker list.`);
+  const data = await ttsRequest(fetcher, `${endpoint}/speakers`, {}, signal, timeoutMs, `${name} speaker lookup`,
     (response) => ttsJson(response, invalid().message), { classifyRefusal: true, followRedirects: !strict });
   if (!Array.isArray(data)) throw invalid();
   const characters: VoicevoxCharacter[] = [];

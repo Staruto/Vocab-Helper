@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
-import { AZURE_SPEECH_JA_PROVIDER_ID as azureId, VOICEVOX_JA_PROVIDER_ID as voicevoxId, WINDOWS_SAPI_JA_PROVIDER_ID as sapiId,
+import { AIVISSPEECH_JA_PROVIDER_ID as aivisId, AZURE_SPEECH_JA_PROVIDER_ID as azureId, PHONON_EN_PROVIDER_ID as phononId, VOICEVOX_JA_PROVIDER_ID as voicevoxId, WINDOWS_SAPI_JA_PROVIDER_ID as sapiId,
   createTtsProviderCatalog, createTtsVoicePreview } from "../../src/tts/tts-catalog.js";
-import { AZURE_KEY_ENV, DEFAULT_AZURE_VOICE, type EnginePreferences } from "../../src/tts/tts-engine-config.js";
+import { AZURE_KEY_ENV, DEFAULT_AZURE_VOICE, NO_ENGINE_PREFERENCES, type EnginePreferences } from "../../src/tts/tts-engine-config.js";
 import { TtsCache } from "../../src/tts/tts-cache.js";
 import { classifyTtsFailure, TtsFailure } from "../../src/tts/tts-requests.js";
 import { TtsEngineStatusStore } from "../../src/tts/tts-status.js";
@@ -24,6 +24,7 @@ function deferred<T>() {
 function configuration(endpoint = "http://localhost:50021") {
   return {
     preferences: {
+      ...NO_ENGINE_PREFERENCES,
       azure: { region: "japaneast" },
       voicevox: { endpoint, voice: { endpoint, styleId: 0, character: "Character", style: "Normal" } },
     } as EnginePreferences,
@@ -37,6 +38,7 @@ test("local checks start concurrently, leave Azure configured, and skip unsuppor
   const version = deferred<Response>();
   const sapi = deferred<void>();
   let sapiChecks = 0;
+  let phononChecks = 0;
   const config = configuration();
   const store = new TtsEngineStatusStore(config, {
     platform: "win32",
@@ -46,15 +48,17 @@ test("local checks start concurrently, leave Azure configured, and skip unsuppor
       return path === "/version" ? version.promise : Response.json(speakers);
     },
     checkSapi: () => { sapiChecks++; return sapi.promise; },
+    checkPhonon: async () => { phononChecks++; },
   });
   const settled = deferred<void>();
   const unsubscribe = store.subscribe(() => {
-    if ([voicevoxId, sapiId].every((id) => store.read(id)?.status.state === "ready")) settled.resolve();
+    if ([voicevoxId, sapiId, phononId].every((id) => store.read(id)?.status.state === "ready")) settled.resolve();
   });
-  assert.ok(store.getOptions().every(({ status }) => status.state === "configured"));
+  // AivisSpeech has no voice yet, so it is not asked.
+  assert.deepEqual(store.getOptions().filter(({ status }) => status.state !== "configured").map(({ id, status }) => [id, status.state]), [[aivisId, "not-configured"]]);
   store.checkLocalEngines();
   assert.deepEqual(requests, ["/version"]);
-  assert.equal(sapiChecks, 1);
+  assert.deepEqual([sapiChecks, phononChecks], [1, 1]);
   assert.equal(store.read(voicevoxId)?.status.state, "checking");
   assert.equal(store.read(sapiId)?.status.state, "checking");
   assert.equal(store.read(azureId)?.status.state, "configured");
@@ -66,7 +70,7 @@ test("local checks start concurrently, leave Azure configured, and skip unsuppor
 
   const linux = new TtsEngineStatusStore(config, { platform: "linux", checkSapi: () => { assert.fail("Unsupported SAPI check"); } });
   assert.equal(linux.read(sapiId), undefined);
-  assert.deepEqual(linux.getOptions().map(({ id }) => id), [voicevoxId, azureId]);
+  assert.deepEqual(linux.getOptions().map(({ id }) => id), [voicevoxId, aivisId, azureId, phononId]);
   assert.match(linux.selectionNotice(sapiId)!, /Choose another engine/);
   assert.equal(linux.playbackNotice, "Audio playback requires Windows.");
   await linux.recheck(sapiId);

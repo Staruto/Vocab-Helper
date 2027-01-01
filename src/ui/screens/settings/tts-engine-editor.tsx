@@ -6,10 +6,12 @@ import { ChoiceRow } from "../../components/choice-row.js";
 import { CaretInputLine } from "../../components/text-input.js";
 import { createTtsVoicePreview } from "../../../tts/tts-catalog.js";
 import {
-  AZURE_KEY_ENV, effectiveAzure, effectiveVoicevox, MAX_VOICEVOX_SPEED, MIN_VOICEVOX_SPEED,
-  normalizeAzureRegion, normalizeVoicevoxEndpoint, voicevoxVoiceLabel, type ConfigurableEngine, type TtsEngineConfigStore,
+  AZURE_KEY_ENV, effectiveAzure, effectivePhonon, effectiveVoicevox, isVoicevoxEngine, MAX_VOICEVOX_SPEED, MIN_VOICEVOX_SPEED,
+  normalizeAzureRegion, normalizePhononProgram, normalizeVoicevoxEndpoint, voicevoxEngines, voicevoxVoiceLabel, type ConfigurableEngine,
+  type TtsEngineConfigStore, type VoicevoxPreferences,
 } from "../../../tts/tts-engine-config.js";
 import { checkedAge, ttsStatusDisplay, type TtsStatus } from "../../../tts/tts-status.js";
+import { listPhononVoices, type PhononVoice } from "../../../tts/providers/phonon-en-tts.js";
 import { listVoicevoxCharacters, type VoicevoxCharacter } from "../../../tts/providers/voicevox-ja-tts.js";
 import { displayWidth, truncate } from "../../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, ERROR_COLOR, SUCCESS_COLOR, TTS_STATUS_COLORS } from "../../theme.js";
@@ -36,16 +38,22 @@ type Picker =
   | { kind: "loading" }
   | { kind: "error"; message: string }
   | { kind: "character"; index: number; endpoint: string; characters: VoicevoxCharacter[] }
-  | { kind: "style"; index: number; endpoint: string; characters: VoicevoxCharacter[]; characterIndex: number };
+  | { kind: "style"; index: number; endpoint: string; characters: VoicevoxCharacter[]; characterIndex: number }
+  | { kind: "phonon"; index: number; voices: PhononVoice[] };
 
-type TextRow = "endpoint" | "region" | "azure-voice";
-type EditorRow = TextRow | "voicevox-voice" | "speed" | "test";
+type TextRow = "endpoint" | "region" | "azure-voice" | "program";
+type EditorRow = TextRow | "voicevox-voice" | "speed" | "phonon-voice" | "test";
 const voicevoxRows: EditorRow[] = ["endpoint", "voicevox-voice", "speed", "test"];
 const azureRows: EditorRow[] = ["region", "azure-voice", "test"];
+const phononRows: EditorRow[] = ["program", "phonon-voice", "test"];
+const rowLabels: Record<EditorRow, string> = {
+  endpoint: "Endpoint", region: "Region", program: "Program", speed: "Speed", test: "Test voice",
+  "voicevox-voice": "Voice", "azure-voice": "Voice", "phonon-voice": "Voice",
+};
 const MIN_FULL_HEIGHT = 20;
 
 function isTextRow(row: EditorRow): row is TextRow {
-  return row === "endpoint" || row === "region" || row === "azure-voice";
+  return row === "endpoint" || row === "region" || row === "azure-voice" || row === "program";
 }
 
 export function TtsEngineEditor({ engine, width, height, editing, status, inUse, playbackNotice, onClose, onQuit }: Props): JSX.Element {
@@ -62,20 +70,26 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
   const speakersRequest = useRef<AbortController>();
   const preview = useRef<ReturnType<typeof createTtsVoicePreview>>();
 
-  const rows = engine === "voicevox" ? voicevoxRows : azureRows;
+  // VOICEVOX and AivisSpeech have the same fields, each with its own values.
+  const voicevoxEngine = isVoicevoxEngine(engine) ? engine : "voicevox";
+  const rows = engine === "azure" ? azureRows : engine === "phonon" ? phononRows : voicevoxRows;
   const focused = rows[index];
-  const voicevox = effectiveVoicevox(draft.voicevox);
+  const voicevox = effectiveVoicevox(draft[voicevoxEngine], voicevoxEngine);
+  const savedVoicevox = effectiveVoicevox(saved[voicevoxEngine], voicevoxEngine);
   const azure = effectiveAzure(draft.azure);
-  const title = engine === "voicevox" ? "VOICEVOX settings" : "Azure Speech settings";
+  const phonon = effectivePhonon(draft.phonon);
+  const title = `${engine === "azure" ? "Azure Speech" : engine === "phonon" ? "Phonon" : voicevoxEngines[engine].name} settings`;
   const hasAzureKey = Boolean(process.env[AZURE_KEY_ENV]?.trim());
   const testBlock = engine === "azure" && !hasAzureKey ? "set the key to test" : playbackNotice ? "requires Windows" : undefined;
   const changed: Record<EditorRow, boolean> = {
-    endpoint: draft.voicevox.endpoint !== saved.voicevox.endpoint,
-    "voicevox-voice": JSON.stringify(draft.voicevox.voice) !== JSON.stringify(saved.voicevox.voice)
-      || Boolean(voicevox.voice) !== Boolean(effectiveVoicevox(saved.voicevox).voice),
-    speed: draft.voicevox.speed !== saved.voicevox.speed,
+    endpoint: draft[voicevoxEngine].endpoint !== saved[voicevoxEngine].endpoint,
+    "voicevox-voice": JSON.stringify(draft[voicevoxEngine].voice) !== JSON.stringify(saved[voicevoxEngine].voice)
+      || Boolean(voicevox.voice) !== Boolean(savedVoicevox.voice),
+    speed: draft[voicevoxEngine].speed !== saved[voicevoxEngine].speed,
     region: draft.azure.region !== saved.azure.region,
     "azure-voice": draft.azure.voice !== saved.azure.voice,
+    program: draft.phonon.program !== saved.phonon.program,
+    "phonon-voice": draft.phonon.voice !== saved.phonon.voice,
     test: false,
   };
   const dirty = replaceUnreadable || rows.some((row) => changed[row]);
@@ -97,7 +111,11 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
     setMessage("");
   }
 
-  async function loadSpeakers(): Promise<void> {
+  function changeVoicevox(values: VoicevoxPreferences): void {
+    changeDraft((current) => ({ ...current, [voicevoxEngine]: { ...current[voicevoxEngine], ...values } }));
+  }
+
+  async function loadVoices(): Promise<void> {
     stopPreview();
     setMessage("");
     speakersRequest.current?.abort();
@@ -105,8 +123,13 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
     speakersRequest.current = request;
     setPicker({ kind: "loading" });
     try {
-      const endpoint = normalizeVoicevoxEndpoint(draft.voicevox.endpoint ?? voicevox.endpoint);
-      const characters = await listVoicevoxCharacters(endpoint, request.signal);
+      if (engine === "phonon") {
+        const voices = await listPhononVoices(phonon.program, request.signal);
+        if (!request.signal.aborted) setPicker({ kind: "phonon", index: Math.max(0, voices.findIndex(({ name }) => name === phonon.voice)), voices });
+        return;
+      }
+      const endpoint = normalizeVoicevoxEndpoint(draft[voicevoxEngine].endpoint ?? voicevox.endpoint);
+      const characters = await listVoicevoxCharacters(endpoint, request.signal, undefined, voicevoxEngine);
       if (request.signal.aborted) return;
       const currentCharacter = characters.findIndex(({ speakerUuid, styles }) =>
         (!voicevox.voice?.speakerUuid || speakerUuid === voicevox.voice.speakerUuid) && styles.some(({ id }) => id === voicevox.speaker));
@@ -153,16 +176,19 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
     if (focused === "test") return;
     setBuffer(undefined);
     if (store.hasLoadError(engine)) setReplaceUnreadable(true);
-    if (focused === "endpoint") changeDraft((current) => ({ ...current, voicevox: { ...current.voicevox, endpoint: undefined } }));
-    if (focused === "voicevox-voice") changeDraft((current) => ({ ...current, voicevox: { ...current.voicevox, voice: undefined } }));
-    if (focused === "speed") changeDraft((current) => ({ ...current, voicevox: { ...current.voicevox, speed: undefined } }));
+    if (focused === "endpoint") changeVoicevox({ endpoint: undefined });
+    if (focused === "voicevox-voice") changeVoicevox({ voice: undefined });
+    if (focused === "speed") changeVoicevox({ speed: undefined });
     if (focused === "region") changeDraft((current) => ({ ...current, azure: { ...current.azure, region: undefined } }));
     if (focused === "azure-voice") changeDraft((current) => ({ ...current, azure: { ...current.azure, voice: undefined } }));
+    if (focused === "program") changeDraft((current) => ({ ...current, phonon: { ...current.phonon, program: undefined } }));
+    if (focused === "phonon-voice") changeDraft((current) => ({ ...current, phonon: { ...current.phonon, voice: undefined } }));
   }
 
   function textValue(row: TextRow): string {
-    if (row === "endpoint") return draft.voicevox.endpoint ?? voicevox.endpoint;
+    if (row === "endpoint") return draft[voicevoxEngine].endpoint ?? voicevox.endpoint;
     if (row === "region") return draft.azure.region ?? azure.region;
+    if (row === "program") return phonon.program;
     return draft.azure.voice ?? azure.voice;
   }
 
@@ -173,12 +199,16 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
     try {
       if (row === "endpoint") text = normalizeVoicevoxEndpoint(text);
       if (row === "region" && text) text = normalizeAzureRegion(text);
+      if (row === "program" && text) text = normalizePhononProgram(text);
     } catch { /* Keep invalid input in the draft for correction on save. */ }
     if (row === "endpoint") {
-      const endpoint = text === effectiveVoicevox(saved.voicevox).endpoint ? saved.voicevox.endpoint : text;
-      changeDraft((current) => ({ ...current, voicevox: { ...current.voicevox, endpoint } }));
+      changeVoicevox({ endpoint: text === savedVoicevox.endpoint ? saved[voicevoxEngine].endpoint : text });
     } else if (row === "region") {
       changeDraft((current) => ({ ...current, azure: { ...current.azure, region: text || undefined } }));
+    } else if (row === "program") {
+      // An empty program goes back to the command that Phonon installs.
+      const program = text === effectivePhonon(saved.phonon).program ? saved.phonon.program : text || undefined;
+      changeDraft((current) => ({ ...current, phonon: { ...current.phonon, program } }));
     } else {
       const voice = text === effectiveAzure(saved.azure).voice ? saved.azure.voice : text;
       changeDraft((current) => ({ ...current, azure: { ...current.azure, voice } }));
@@ -197,8 +227,17 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
       if (key.escape) {
         speakersRequest.current?.abort();
         setPicker(picker.kind === "style" ? { ...picker, kind: "character", index: picker.characterIndex } : undefined);
-      } else if (picker.kind === "error" && key.return) void loadSpeakers();
-      else if (picker.kind === "character" || picker.kind === "style") {
+      } else if (picker.kind === "error" && key.return) void loadVoices();
+      else if (picker.kind === "phonon") {
+        if (key.upArrow || key.downArrow) {
+          setPicker({ ...picker, index: Math.min(picker.voices.length - 1, Math.max(0, picker.index + (key.upArrow ? -1 : 1))) });
+        } else if (key.return) {
+          const { name } = picker.voices[picker.index];
+          const voice = name === effectivePhonon(saved.phonon).voice ? saved.phonon.voice : name;
+          changeDraft((current) => ({ ...current, phonon: { ...current.phonon, voice } }));
+          setPicker(undefined);
+        }
+      } else if (picker.kind === "character" || picker.kind === "style") {
         const character = picker.characters[picker.kind === "character" ? picker.index : picker.characterIndex];
         const length = picker.kind === "character" ? picker.characters.length : character.styles.length;
         if (key.upArrow || key.downArrow) {
@@ -208,12 +247,9 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
           setPicker({ ...picker, kind: "style", characterIndex: picker.index, index: Math.max(0, styleIndex) });
         } else if (key.return && picker.kind === "style") {
           const style = character.styles[picker.index];
-          changeDraft((current) => ({
-            ...current,
-            voicevox: { ...current.voicevox, voice: {
-              endpoint: picker.endpoint, styleId: style.id, character: character.name, style: style.name, speakerUuid: character.speakerUuid,
-            } },
-          }));
+          changeVoicevox({ voice: {
+            endpoint: picker.endpoint, styleId: style.id, character: character.name, style: style.name, speakerUuid: character.speakerUuid,
+          } });
           setPicker(undefined);
         }
       }
@@ -237,25 +273,24 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
     else if (focused === "speed" && (key.leftArrow || key.rightArrow)) {
       const speed = Math.min(MAX_VOICEVOX_SPEED, Math.max(MIN_VOICEVOX_SPEED, (Math.round(voicevox.speed * 10) + (key.leftArrow ? -1 : 1)) / 10));
       if (speed !== voicevox.speed) {
-        const stagedSpeed = speed === effectiveVoicevox(saved.voicevox).speed ? saved.voicevox.speed : speed;
-        changeDraft((current) => ({ ...current, voicevox: { ...current.voicevox, speed: stagedSpeed } }));
+        changeVoicevox({ speed: speed === savedVoicevox.speed ? saved[voicevoxEngine].speed : speed });
       }
     } else if (key.return) {
       if (isTextRow(focused)) { stopPreview(); setMessage(""); setBuffer(textValue(focused)); }
-      else if (focused === "voicevox-voice") void loadSpeakers();
+      else if (focused === "voicevox-voice" || focused === "phonon-voice") void loadVoices();
       else if (focused === "test") void testVoice();
     }
   });
 
   function renderRow(row: EditorRow): JSX.Element {
     const active = focused === row;
-    const label = row === "endpoint" ? "Endpoint" : row === "region" ? "Region" : row === "speed" ? "Speed" : row === "test" ? "Test voice" : "Voice";
-    const name = `${(label + (changed[row] ? " *" : "")).padEnd(12)} `;
+    const name = `${(rowLabels[row] + (changed[row] ? " *" : "")).padEnd(12)} `;
     if (active && buffer !== undefined) {
       return <CaretInputLine key={row} prefix={`> ${name}`} width={width} value={buffer} selectedRow onChange={setBuffer} />;
     }
     const value = isTextRow(row) ? textValue(row)
-      : row === "voicevox-voice" ? voicevoxVoiceLabel(draft.voicevox)
+      : row === "voicevox-voice" ? voicevoxVoiceLabel(draft[voicevoxEngine], voicevoxEngine)
+      : row === "phonon-voice" ? phonon.voice
       : row === "speed" ? `‹ ${voicevox.speed.toFixed(1)}× ›`
       : testBlock ? `▷ ${testBlock}` : "▶ play sample";
     return <ChoiceRow key={row} text={name + value} selected={active} width={width} color={row === "test" && testBlock ? AUXILIARY_TEXT_COLOR : undefined} />;
@@ -264,10 +299,10 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
   if (picker) {
     const pageSize = Math.max(1, height - 3);
     return <Box width={width} flexDirection="column">
-      {picker.kind === "loading" || picker.kind === "error" ? <TitleText>VOICE · choose character</TitleText> : null}
+      {picker.kind === "loading" || picker.kind === "error" ? <TitleText>{engine === "phonon" ? "VOICE" : "VOICE · choose character"}</TitleText> : null}
       {picker.kind === "loading" ? <Text>Loading voices…</Text> : null}
       {picker.kind === "error" ? <Text color={ERROR_COLOR} wrap="truncate-end">{picker.message}</Text> : null}
-      {picker.kind === "character" || picker.kind === "style" ? <VoiceChoices picker={picker} pageSize={pageSize} width={width} /> : null}
+      {picker.kind === "character" || picker.kind === "style" || picker.kind === "phonon" ? <VoiceChoices picker={picker} pageSize={pageSize} width={width} /> : null}
       <HintBar hints={[...(picker.kind === "loading" ? [] : picker.kind === "error" ? ["Enter retry"] : [["↑↓ choose", "↑↓"] as const, "Enter select"]), "Esc back"]} width={width} />
     </Box>;
   }
@@ -288,7 +323,7 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
   const statusLine = statusStyle
     ? `${statusStyle.icon} ${statusStyle.label}${status.detail && status.state !== "configured" ? ` · ${status.detail}` : ""}`
     : "—";
-  const editHint = focused === "speed" ? "←→ adjust" : focused === "voicevox-voice" ? "Enter voices"
+  const editHint = focused === "speed" ? "←→ adjust" : focused === "voicevox-voice" || focused === "phonon-voice" ? "Enter voices"
     : focused === "test" ? testBlock ? undefined : "Enter play" : "Enter edit";
   const hints: KeyHint[] = buffer !== undefined ? ["Enter keep", ["Ctrl+U clear", "Ctrl+U"], "Esc cancel"] : [
     ["↑↓ choose", "↑↓"], ...(editHint ? [editHint] : []), ...(focused === "test" ? [] : [["Ctrl+R reset", "Ctrl+R"] as const]),
@@ -319,21 +354,22 @@ export function TtsEngineEditor({ engine, width, height, editing, status, inUse,
       {!hasAzureKey && width < 64 ? <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{"  "}{AZURE_KEY_ENV}</Text> : null}
       {renderRow("region")}
     </> : <>
-      {compactRows ? null : <Text bold>Connection</Text>}
-      {renderRow("endpoint")}
+      {compactRows ? null : <Text bold>{engine === "phonon" ? "Engine" : "Connection"}</Text>}
+      {renderRow(engine === "phonon" ? "program" : "endpoint")}
     </>}
     {blank}
     {compactRows ? null : <Text bold>Voice</Text>}
-    {engine === "azure" ? renderRow("azure-voice") : <>{renderRow("voicevox-voice")}{renderRow("speed")}</>}
+    {engine === "azure" ? renderRow("azure-voice") : engine === "phonon" ? renderRow("phonon-voice") : <>{renderRow("voicevox-voice")}{renderRow("speed")}</>}
     {renderRow("test")}
     <Text wrap="truncate-end">{message || " "}</Text>
     <HintBar hints={hints} width={width} />
   </Box>;
 }
 
-function VoiceChoices({ picker, pageSize, width }: { picker: Extract<Picker, { kind: "character" | "style" }>; pageSize: number; width: number }): JSX.Element {
-  const title = picker.kind === "character" ? "VOICE · choose character" : "VOICE · choose style";
-  const choices = picker.kind === "character" ? picker.characters : picker.characters[picker.characterIndex].styles;
+function VoiceChoices({ picker, pageSize, width }: { picker: Extract<Picker, { kind: "character" | "style" | "phonon" }>; pageSize: number; width: number }): JSX.Element {
+  const title = picker.kind === "phonon" ? "VOICE" : picker.kind === "character" ? "VOICE · choose character" : "VOICE · choose style";
+  const choices = picker.kind === "phonon" ? picker.voices.map(({ name, description }) => ({ name: `${name.padEnd(12)} ${description}`.trimEnd() }))
+    : picker.kind === "character" ? picker.characters : picker.characters[picker.characterIndex].styles;
   const start = Math.max(0, Math.min(picker.index - Math.floor(pageSize / 2), choices.length - pageSize));
   return <>
     <TitleText>{title}{"  "}({picker.index + 1}/{choices.length})</TitleText>

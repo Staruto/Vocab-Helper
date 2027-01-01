@@ -88,6 +88,7 @@ test("VOICEVOX and Azure can be configured, tested, saved and rechecked", { time
     await a.press("\r", /Text-to-speech/);
     assert.equal(requests().filter((path) => path === "/version").length, 2);
     assert.deepEqual(JSON.parse(readFileSync(join(a.directory, "tts-voicevox.json"), "utf8")), saved);
+    await a.press(down, /> +AivisSpeech\s+○ not configured/);
     await a.press(down, /> {3}Windows SAPI in use/);
     await a.press(down, /> +Azure Speech/);
     const azure = await a.press("c", /Key\s+● set in environment/);
@@ -136,6 +137,7 @@ test("Azure preferences can be saved without a key at 40 columns", { timeout: 30
     await a.press(down);
     await a.press(down);
     await a.press(down);
+    await a.press(down);
     await a.press(down, /> +Azure Speech\s+○ not configured/);
     const opened = await a.press("c", /VOCAB_HELPER_AZURE_SPEECH_KEY/);
     assert.match(plain(opened), /> Region *$/m);
@@ -172,6 +174,55 @@ test("Azure preferences can be saved without a key at 40 columns", { timeout: 30
     await a.press(esc, /Saved\./);
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {});
     assert.equal(existsSync(join(a.directory, "requests.log")), false);
+    await a.leave(/Settings closed/);
+  } finally { await a.close(); }
+});
+
+test("AivisSpeech has its own voice, and Phonon speaks English once its program is set", { timeout: 30_000 }, async () => {
+  const a = await app(80, testTtsOptions, false, true);
+  const read = (file: string) => JSON.parse(readFileSync(join(a.directory, file), "utf8"));
+  try {
+    const opened = await openTts(a);
+    assert.match(plain(opened), /JAPANESE ENGINE\s+Model[\s\S]*VOICEVOX[\s\S]*AivisSpeech[\s\S]*Azure Speech[^\n]*\n *\n {2}ENGLISH ENGINE *\n {4}Phonon in use +◐ Unchecked +Harper +local/);
+    await a.press(down, /> Text-to-speech/);
+    await a.press(down, /> +VOICEVOX/);
+    await a.press(down, /> +AivisSpeech\s+○ not configured/);
+    await a.press("c", /AivisSpeech settings[\s\S]*Endpoint\s+http:\/\/127\.0\.0\.1:10101/);
+    await a.press(down, /> Voice +Choose voice…/);
+    await a.press("\r", /Check the endpoint and that AivisSpeech is running/);
+    await a.press("\r", /VOICE · choose character/);
+    await a.press("\r", /VOICE · choose style/);
+    await a.press("\r", /四国めたん › ノーマル/);
+    await a.press(esc, /> +AivisSpeech\s+● ready/);
+    assert.equal(read("tts-aivisspeech.json").voice.endpoint, "http://127.0.0.1:10101");
+    assert.equal(existsSync(join(a.directory, "tts-voicevox.json")), false);
+
+    await a.press(down); await a.press(down);
+    await a.press(down, /> {3}Phonon in use +◐ Unchecked/);
+    await a.press("r", /Phonon was not found\.[\s\S]*Install it, then set its program in Settings › TTS\./);
+    const missing = await a.press("\r", /C configure/);
+    assert.doesNotMatch(plain(missing), /Enter use|Phonon in use/);
+    await a.press("c", /Phonon settings +○ not in use[\s\S]*> Program +ptts/);
+    await a.press(down, /> Voice +Harper/);
+    await a.press("\r", /Phonon was not found/);
+    await a.press(esc, /> Voice +Harper/);
+    await a.press(up, /> Program/);
+    await a.press("\r", /Enter keep/);
+    await a.press("\x15");
+    await a.press('"C:\\Tools\\ptts.exe"', /"C:\\Tools\\ptts\.exe"/);
+    await a.press("\r", /Program \* +C:\\Tools\\ptts\.exe/);
+    await a.press(down, /> Voice/);
+    const voices = await a.press("\r", /VOICE +\(1\/2\)/);
+    assert.match(plain(voices), /> Harper +Modern and friendly\.\s+Maeve +British\./);
+    await a.press(down, /> Maeve/);
+    await a.press("\r", /> Voice \* +Maeve/);
+    await a.press(down, /> Test voice/);
+    await a.press("\r", /Test finished/);
+    const ready = await a.press(esc, /> {3}Phonon in use +● ready +Maeve/);
+    assert.match(plain(ready), /Windows SAPI in use/);
+    assert.doesNotMatch(plain(ready), /Enter use/);
+    await a.press("\r", /Phonon always speaks English/);
+    assert.deepEqual(read("tts-phonon.json"), { program: "C:\\Tools\\ptts.exe", voice: "Maeve" });
     await a.leave(/Settings closed/);
   } finally { await a.close(); }
 });
