@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { EntryRow } from "../../src/data/db.js";
+import type { EntryRow, MetadataAttribute } from "../../src/data/db.js";
 import type { Question } from "../../src/domain/questions.js";
-import { groupSavedWords } from "../../src/domain/saved-words.js";
 import { createPracticeSessionState, firstAnswers, practiceReviewSoon, practiceStar, practiceStreak, shownMeaning, shownSentence, updatePracticeSession } from "../../src/state/practice-session.js";
 import { meaningQuestion } from "../support/questions.js";
 
-const context = { completedDay: "2026-11-07", workbook: { metadataAttributes: [], meaningAttributes: [], vocabularyLanguageCode: null }, savedWords: new Map() };
+const context = { completedDay: "2026-11-07", workbook: { metadataAttributes: [] } };
 const entry = (id: number): EntryRow => ({
   id, workbookId: 1, vocabulary: `word${id}`, meaning: `meaning${id}`, meanings: [`meaning${id}`],
   attributes: {}, tags: [], kanaText: null, createdAt: "", updatedAt: "", testCount: 0,
@@ -213,15 +212,15 @@ test("Tab goes through the meanings below a translated sentence and then hides t
 });
 
 test("an answer that is not counted leaves the question open and changes no result", () => {
-  const savedWords = groupSavedWords([{ entryId: 9, workbookId: 1, workbookName: "", vocabulary: "other", kana: "", meaning: "meaning1" }]);
-  const submit = (state: ReturnType<typeof createPracticeSessionState>, value: string) => updatePracticeSession(state, { type: "answerSubmitted", answer: value }, { ...context, savedWords }).state;
+  const kana: MetadataAttribute = { key: "kana", presetKey: "kana", role: "optional", label: "Kana", languageCode: null, required: false, visible: false, active: true, displayOrder: 1 };
+  const submit = (state: ReturnType<typeof createPracticeSessionState>, value: string) => updatePracticeSession(state, { type: "answerSubmitted", answer: value }, { ...context, workbook: { metadataAttributes: [kana] } }).state;
   for (const question of [meaningQuestion(entry(1)), sentenceQuestion(1, ["one "])]) {
-    const started = apply(createPracticeSessionState(), { type: "started", questions: [question] }).state;
-    const close = submit(started, "other");
-    assert.match(close.notCounted ?? "", /^other is close/);
-    assert.deepEqual({ ...close, notCounted: null }, started);
-    assert.deepEqual(apply(close, { type: "answerChanged", answer: "w" }).state, started); // Typing again takes the note away.
-    const right = submit(close, "word1");
+    const started = apply(createPracticeSessionState(), { type: "started", questions: [{ ...question, entry: { ...question.entry, attributes: { kana: "ことば" } } }] }).state;
+    const read = submit(started, "ことば");
+    assert.match(read.notCounted ?? "", /how it is read/);
+    assert.deepEqual({ ...read, notCounted: null }, started);
+    assert.deepEqual(apply(read, { type: "answerChanged", answer: "w" }).state, started); // Typing again takes the note away.
+    const right = submit(read, "word1");
     assert.deepEqual([right.feedback, right.score, right.notCounted, right.results[0].answers], ["Correct!", 1, null, [true]]);
   }
 });

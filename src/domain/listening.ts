@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import type { EntryRow, MetadataAttribute } from "../data/db.js";
-import { sharesMeaning } from "./answer-check.js";
 import { presetValue } from "./attributes.js";
 import { vocabularyKey } from "./import-plan.js";
 import { kanaKey } from "./related-words.js";
@@ -59,6 +58,17 @@ const COMMON_WORDS = new Set("about along away back come from give have into kee
 /** Words that say what a meaning is about, such as angry for `to get angry at`. Two meanings that share one are too close to choose between. */
 function keyWords(meaning: string): string[] {
   return meaning.toLowerCase().replace(/\([^)]*\)|（[^）]*）/g, "").split(/[^\p{L}']+/u).filter((word) => word.length > 3 && !COMMON_WORDS.has(word));
+}
+
+/** The single meanings of a text such as `to choose; to pick (a person)`. */
+function singleMeanings(text: string): string[] {
+  return text.toLowerCase().replace(/\([^)]*\)|（[^）]*）/g, "").split(/[;,/、，；／]/).map((meaning) => meaning.trim().replace(/^(?:to|an?|the) /, "")).filter(Boolean);
+}
+
+/** Whether two texts have a single meaning in common. */
+function sharesMeaning(left: string, right: string): boolean {
+  const meanings = singleMeanings(right);
+  return singleMeanings(left).some((meaning) => meanings.includes(meaning));
 }
 
 /** Without notes that show the word itself, such as 平日 in `weekdays (平日)`. */

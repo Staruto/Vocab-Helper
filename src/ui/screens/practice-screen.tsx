@@ -4,7 +4,6 @@ import type { EntryRow, WorkbookRow } from "../../data/db.js";
 import { correctReviewDays, REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
 import { meaningChoices } from "../../domain/listening.js";
 import type { Question, TestSettings } from "../../domain/questions.js";
-import { groupSavedWords } from "../../domain/saved-words.js";
 import { starAdvice, type StarAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
 import { createInitialState, type Intent, type PracticeState } from "../../state/orchestration.js";
@@ -76,7 +75,7 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
 }): JSX.Element {
   const { width, height } = useTerminalSize();
   const [savedWords] = useState(() => backend.listSavedWords(workbook.id));
-  const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id), undefined, groupSavedWords(savedWords)));
+  const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id)));
   const [orchestration, setOrchestration] = useState(initialState);
   const controller = useRef<ReturnType<typeof createOrchestrationController> | null>(null);
   const { practice, tagTypes } = orchestration;

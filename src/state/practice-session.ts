@@ -1,7 +1,6 @@
 import type { EntryRow, PracticeSessionResult, WorkbookRow } from "../data/db.js";
 import { checkAnswer } from "../domain/answer-check.js";
 import type { Question } from "../domain/questions.js";
-import type { SavedWords } from "../domain/saved-words.js";
 import { nextStreak } from "../domain/streak.js";
 import type { ExampleSentence } from "../domain/styled-text.js";
 
@@ -71,8 +70,7 @@ export type PracticeSessionTransition = {
 
 export type PracticeSessionContext = {
   completedDay: string;
-  workbook: Pick<WorkbookRow, "metadataAttributes" | "meaningAttributes" | "vocabularyLanguageCode">;
-  savedWords: SavedWords;
+  workbook: Pick<WorkbookRow, "metadataAttributes">;
 };
 
 /** What every question starts with. */

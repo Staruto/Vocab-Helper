@@ -239,7 +239,7 @@ In a sentence, the blank takes the word itself, its form in the sentence, or a l
 
 A Listening question plays the word, and then shows the meanings. Press 1–4, or choose with Up/Down and Enter; 0 is for a word that you don't know, and P plays it again. The wrong meanings belong to words of the workbook that sound like it, and they change from test to test. Words that sound the same, or that share a meaning with it, are left out. After the answer, each meaning shows its word. When you can't listen, Tab asks for the word by its meaning instead, and so does the app when the sound fails. That counts as a Meaning question, so the word keeps its turn for Listening.
 
-An answer that is close to the word is **Not counted**: the page says why, and you can type again without a mistake. That happens when you write the word only in kana, or write another word that you have saved in a workbook of the same language and that sounds the same or shares a meaning. The word's own Similar Words are not counted either, whether you have them saved or not. Meanings in the word's own language are explanations, which are not compared.
+Writing the word only in kana is **Not counted**: the page says so, and you can type again without a mistake. Any other word is a mistake, even one that sounds the same or means almost the same. When you know the word that was asked, Tab or Backspace takes the mistake back.
 
 ### Starred words
 
