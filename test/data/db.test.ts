@@ -268,7 +268,7 @@ test("import file paths are persisted per workbook and can be cleared", () => {
     const second = repository.createConfiguredWorkbook(basicWorkbook("Second"));
     assert.equal(first.importFilePath, null);
     const savedPath = resolve("imports", "first.txt");
-    assert.equal(repository.setWorkbookImportFilePath(first.id, " imports\\first.txt ").importFilePath, savedPath);
+    assert.equal(repository.setWorkbookImportFilePath(first.id, ` ${join("imports", "first.txt")} `).importFilePath, savedPath);
     assert.equal(repository.getWorkbook(second.id)?.importFilePath, null);
     repository.close();
     repository = new VocabularyRepository(temp.path);
