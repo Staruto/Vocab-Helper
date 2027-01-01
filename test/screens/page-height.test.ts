@@ -101,7 +101,7 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
     }, async ({ key }) => {
       await key(ENTER, /Page 1\//);
       await key("/profile", /profile/);
-      assert.match(await key(ENTER, /Current streak/), /Profile - Height[\s\S]*Sun[\s\S]*Goal met[\s\S]*Esc back/);
+      assert.match(await key(ENTER, /No practice yet/), rows < 20 ? /Profile - Height[\s\S]*Esc back/ : /Profile - Height[\s\S]*Sun[\s\S]*goal met[\s\S]*Esc back/);
       await key(ESC, /Page 1\//);
       await key("/setting", /setting/);
       await key(ENTER, /Daily goal/);

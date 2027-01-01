@@ -294,19 +294,26 @@ Completing a session with the word removes the mark, whether you were right or w
 
 ## Workbook preview
 
-In the workbook menu, press **Space** to preview the selected workbook: words to review, new words, current and longest streak, how well you know the words, and the practice calendar. Up/Down moves to another workbook while the preview stays open, and Space or Esc closes it. The bar shows words by Error Count: green for 0, yellow for 1-2, red for 3, and grey for words never tested. The calendar uses the same colors as the [practice profile](#practice-profile).
+In the workbook menu, press **Space** to preview the selected workbook: words to review, new words, current and longest streak, how well you know the words, and the practice calendar. Up/Down moves to another workbook while the preview stays open, and Space or Esc closes it. The bar shows words by Error Count: green for 0, yellow for 1-2, red for 3, and grey for words never tested. The [practice profile](#practice-profile) explains the calendar. It also counts starred words apart and marks days well above the goal, which the preview does not.
 
 The preview sits beside a shorter list, which shows each workbook's name, total words, and today's progress. Terminals below 101 columns show only the preview, with those two facts in it. Terminals too short for everything leave out the calendar first, then the bar.
 
 ## Practice profile
 
-Run `/profile` inside a workbook to see its practice calendar and streaks. The Monday–Sunday grid covers up to 53 weeks ending this week; narrower terminals show only the newest weeks that fit, without scrolling. Month labels appear above the grid, with the visible date range and color legend underneath. Esc returns to the workbook.
+Run `/profile` inside a workbook to see how it is going. Under the title are the workbook's words and today's progress, and then four parts:
 
-A grey `·` means no recorded practice, yellow `█` means positive practice below that day's saved goal, and green `█` means the goal was reached or exceeded. Without a goal, any positive practice is green. Past days retain their saved goals. Changing or clearing the goal updates today's color only; future practice days record the goal in effect when first saved. On upgrade to v3.6.0, existing recorded days use the workbook's current goal as their saved goal, preserving their appearance at upgrade time. Future days are blank. History exists only since daily tracking began; missing dates show no recorded practice.
+- **How well you know them**: the words by tier, each with its color: light green for starred words, green for no mistakes, yellow for 1-2, red for 3, and grey for words never tested. A starred word is counted only as starred.
+- **Right the first time**: how often each [type of question](#test-types) was right the first time in the last 30 days. A word counts once per session. Of the tests before version 3.16.0, only the last one of each word is known, and it counts as Meaning.
+- **Coming up for review**: how many words are waiting now, and a chart of how many come due on each of the next 14 days. A word that you miss comes back sooner, so later days can still grow.
+- **Days you practiced**: the current and longest streak, and the practice calendar.
 
-Current and longest streaks count consecutive local calendar days with any practice, regardless of goal completion. If today has no practice yet, the current streak may end yesterday. Longest streak uses all recorded history, including dates outside the visible grid.
+**Tab** shows the next workbook's profile, and Shift+Tab the previous one. Esc returns to the word list of the open workbook.
 
-Below them, the page shows how often each [type of question](#test-types) was right the first time in the last 30 days. A word counts once per session. Of the tests before version 3.16.0, only the last one of each word is known, and it counts as Meaning. Terminals that are too short leave these scores out.
+From 104 columns on, the parts stand in two columns. Narrower terminals show one below the other. Terminals too short for everything leave out the chart first, then the calendar, and the two lines about reviews and streaks last.
+
+The Monday–Sunday calendar ends this week and shows as many weeks as fit, up to 53. A grey `·` means no recorded practice, a yellow square means practice below that day's saved goal, and a green square means the goal was reached. Light green means at least 1.5 times the goal. Without a goal, any practice is green. Past days retain their saved goals. Changing or clearing the goal updates today's color only; future practice days record the goal in effect when first saved. On upgrade to v3.6.0, existing recorded days use the workbook's current goal as their saved goal, preserving their appearance at upgrade time. Future days are blank. History exists only since daily tracking began; missing dates show no recorded practice.
+
+Current and longest streaks count consecutive local calendar days with any practice, regardless of goal completion. If today has no practice yet, the current streak may end yesterday. Longest streak uses all recorded history, including dates outside the visible calendar.
 
 ## Database
 

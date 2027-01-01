@@ -18,7 +18,7 @@ const COMMANDS: CommandSpec[] = [
   { name: "setting", hint: "Configure workbook fields" },
   { name: "tag", hint: "Manage workbook tags" },
   { name: "view", hint: "View the selected word, or one by ID" },
-  { name: "profile", hint: "Show practice calendar and streaks" },
+  { name: "profile", hint: "Show progress, reviews, and streaks" },
   { name: "test", hint: "Practice vocabulary" },
   { name: "exit", hint: "Exit the app" },
 ];

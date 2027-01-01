@@ -1,5 +1,5 @@
 import type { WorkbookRow, WorkbookSummary } from "../../data/db.js";
-import { GRAY_TIER_COLOR, GREEN_TIER_COLOR, RED_TIER_COLOR, YELLOW_TIER_COLOR, practiceColor } from "../theme.js";
+import { GRAY_TIER_COLOR, GREEN_TIER_COLOR, RED_TIER_COLOR, STARRED_COLOR, YELLOW_TIER_COLOR, practiceColor } from "../theme.js";
 import { usableRows } from "../viewport.js";
 
 type WorkbookProgress = { bar: string; label: string; color: string };
@@ -76,10 +76,11 @@ export function workbookMenuLayout(terminalRows: number, workbookCount: number):
 
 export type KnowledgePart = { count: number; label: string; color: string; cells: number };
 
-/** The workbook's words by tier, each with its share of a bar. A tier with any words gets at least one cell. */
-export function buildKnowledge({ wordCount, newCount, yellowCount, redCount }: Pick<WorkbookSummary, "wordCount" | "newCount" | "yellowCount" | "redCount">, width: number): KnowledgePart[] {
+/** The workbook's words by tier, each with its share of a bar. A tier with any words gets at least one cell. Starred words are a part of their own only where `starredCount` is given. */
+export function buildKnowledge({ wordCount, newCount, yellowCount, redCount }: Pick<WorkbookSummary, "wordCount" | "newCount" | "yellowCount" | "redCount">, width: number, starredCount = 0): KnowledgePart[] {
   const parts = [
-    { count: wordCount - newCount - yellowCount - redCount, label: "no mistakes", color: GREEN_TIER_COLOR },
+    { count: starredCount, label: "starred", color: STARRED_COLOR },
+    { count: wordCount - newCount - yellowCount - redCount - starredCount, label: "no mistakes", color: GREEN_TIER_COLOR },
     { count: yellowCount, label: "1-2 mistakes", color: YELLOW_TIER_COLOR },
     { count: redCount, label: "3+ mistakes", color: RED_TIER_COLOR },
     { count: newCount, label: "not tested yet", color: GRAY_TIER_COLOR },

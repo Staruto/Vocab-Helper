@@ -1,5 +1,5 @@
-import { addCalendarDays, localCalendarDay } from "../../domain/calendar.js";
 import type { DailyPracticeRow } from "../../data/db.js";
+import { addCalendarDays, localCalendarDay } from "../../domain/calendar.js";
 import { practiceColor } from "../theme.js";
 
 export type PracticeDayCell = {
@@ -7,10 +7,14 @@ export type PracticeDayCell = {
   practiceCount: number;
   symbol: "·" | "█" | " ";
   color: string;
+  /** Practice of at least 1.5 times that day's goal. */
+  wellAboveGoal: boolean;
 };
 
+export type PracticeProfile = ReturnType<typeof buildPracticeProfile>;
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function practiceStreaks(history: DailyPracticeRow[], today = localCalendarDay()): { current: number; longest: number } {
   const days = [...new Set(history.filter((row) => row.practiceCount > 0 && row.day <= today).map((row) => row.day))].sort();
@@ -49,6 +53,7 @@ export function buildPracticeProfile(history: DailyPracticeRow[], width: number,
         day, practiceCount,
         symbol: day > today ? " " : practiceCount === 0 ? "·" : "█",
         color: practiceColor(practiceCount, goal),
+        wellAboveGoal: goal !== null && practiceCount >= goal * 1.5,
       };
     }),
   }));
