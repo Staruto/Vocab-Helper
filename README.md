@@ -67,14 +67,15 @@ Run the tests that fit the change:
 
 ## Creating a workbook
 
-In the workbook menu, **+ New workbook** opens one page with everything a workbook needs. Type a name; the rest is filled in, and can stay as it is. Up/Down chooses a row, Enter goes on to the next one, and **Create** or Ctrl+S makes the workbook and opens it, ready for `/add` or `/import`. Two workbooks may have the same name, but a yellow line tells you.
+In the workbook menu, **+ New workbook** asks one question per page. Only the name has to be typed; the rest is filled in, and can stay as it is. The line under the title shows the pages and where you are. Enter goes on to the next page, and on the pages with a list of parts Right does. Left goes back, and **Ctrl+S** jumps to the last page from anywhere.
 
-- **Language** gives the workbook its fields and tags, with Left/Right: one of the seven [preset languages](#language-preset-attributes), another language, or not a language, such as a topic. It starts with the language of the workbook you opened last, and is the only row that can't be changed later.
-- **Copy setup** takes the fields, tags, daily goal, and the import, test, list order, and longer waits settings of a workbook of the same language, but not its words or progress. Choose **None** to start with the usual setup. The row has nothing to choose when no workbook has that language.
-- **Fields** and **Tags** open lists that work like those in [Settings](#settings), to rename, add, delete, show, or hide parts. Esc returns to the page.
-- **Daily goal** is a number of words, or empty for no goal.
+- **Name**: two workbooks may have the same name, but a yellow line tells you.
+- **Language**: one of the seven [preset languages](#language-preset-attributes), another language, or not a language, such as a topic. It gives the workbook its fields and tags, starts with the language of the workbook you opened last, and is the only answer that can't be changed later.
+- **Copy**: takes the fields, tags, daily goal, and the import, test, list order, and longer waits settings of a workbook of the same language, but not its words or progress. Choose **Don't copy** to start with the usual setup. This page is skipped when no workbook has that language.
+- **Meanings**, **Fields**, and **Tags**: lists that work like those in [Settings](#settings), to rename, add, delete, show, or hide parts.
+- **Create**: everything you chose, with the daily goal. Enter on a row changes it, and **Create** or Ctrl+S makes the workbook and opens it, ready for `/add` or `/import`.
 
-Terminals at least 110 columns wide show a preview beside the form: the columns of the word list, and what every word has. Changes are kept while you try other languages or workbooks. Esc leaves, and asks first if you have typed or changed something.
+Terminals at least 110 columns wide show a preview beside the question: the columns of the word list, and what every word has. Changes are kept while you try other languages or workbooks. Esc leaves, and asks first if you have typed or changed something.
 
 To change a workbook later, select it in the menu and press **Ctrl+E**. That opens its [Settings](#settings), where **General** has its name, and Esc returns to the menu.
 
@@ -150,7 +151,7 @@ Engine preferences are stored in `tts-voicevox.json` and `tts-azure.json` under 
 
 Japanese, English, German, Chinese, Korean, Spanish, and French workbooks automatically include Example Sentence 1–5, Common Collocations, and Similar Words. Japanese also includes 読み方 (kana) and the optional Verb Pair field. All preset fields start active. In a new workbook only the kana has a list column; the others are hidden from the list.
 
-Choose which preset fields are active under **Fields** when you [create a workbook](#creating-a-workbook). Later, open `/setting` → **Attributes** → **Language Preset**, between Meanings and Optional. Use Up/Down to select, **I** to toggle activation, **Space** to toggle list visibility, and **Enter** to rename. Inactive attributes are gray, with `-` in place of their list column setting, which is kept. While renaming, I types normally. Preset fields cannot be added or removed. Settings changes use the shared save/discard prompt.
+Choose which preset fields are active on the **Fields** page when you [create a workbook](#creating-a-workbook). Later, open `/setting` → **Attributes** → **Language Preset**, between Meanings and Optional. Use Up/Down to select, **I** to toggle activation, **Space** to toggle list visibility, and **Enter** to rename. Inactive attributes are gray, with `-` in place of their list column setting, which is kept. While renaming, I types normally. Preset fields cannot be added or removed. Settings changes use the shared save/discard prompt.
 
 Inactive fields are omitted from entry prompts, details, list columns, search, and import destinations. Their stored values and visibility preferences survive edits and imports and become available again when reactivated. Active fields still follow their separate visibility setting for list columns and search.
 

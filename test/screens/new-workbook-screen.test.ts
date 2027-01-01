@@ -21,23 +21,34 @@ function japaneseWorkbook(repository: VocabularyRepository, name: string) {
   return workbook;
 }
 
-test("a name is enough to create a workbook like the one that was open, and it opens", options, () => withTui(30, (repository) => {
+test("the pages start with the setup of the workbook that was open, and the new one opens", options, () => withTui(30, (repository) => {
   japaneseWorkbook(repository, "N4");
   repository.createWorkbook("English", "English", "EN");
 }, async ({ key, directory }) => {
   await key(UP, /> \+ New workbook/);
-  let text = await key(ENTER, /> Name /);
-  assert.match(text, /Language +‹ Japanese ›/);
-  assert.match(text, /Copy setup +‹ N4 ›/);
-  assert.match(text, /Copied from N4/);
+  let text = await key(ENTER, /What is the workbook called\?/);
+  assert.match(text, /│ +Your workbooks/);
+  assert.match(text, /N4 +1 word/);
+  await key(ENTER, /Type a name first/);
+  await key("N4", /You already have a workbook with this name/); // Only a note.
+  await key("\x7f", /> N /);
+  await key("3", /> N3/);
+  text = await key(ENTER, /Name ✓ ── Language ── Copy/);
+  assert.match(text, /> Japanese +1 workbook to copy/);
+  text = await key(ENTER, /> N4 +1 meaning, 1 tag, 30 a day/);
+  assert.match(text, /│ +Word list/); // The preview, beside the question.
+  assert.match(text, /Level +1 tag/);
+  text = await key(DOWN, /> Don't copy +the usual setup for Japanese/);
+  assert.match(text, /Part of Speech +\d+ tags/); // It follows the choice.
+  await key(UP, /> N4/);
+  text = await key(ENTER, /Which meanings does each word have\?/);
+  assert.match(text, /> 1 +English +● shown +primary/);
+  assert.match(text, /Copied from N4\./);
+  text = await key(SAVE, /> Create/);
+  assert.match(text, /Tags ✓ ── Create/);
+  assert.match(text, /Copy setup +N4/);
   assert.match(text, /Tags +Level, 1 tag/);
   assert.match(text, /Daily goal +30 words per day/);
-  assert.match(text, /│ +Every word has/); // The preview, beside the form.
-  assert.match(await key(SAVE, /Type a name first/), /> Name /);
-  await key("N4", /You already have a workbook with this name/); // Only a note.
-  await key("\x7f", /> Name +N /);
-  await key("3", /> Name +N3/);
-  for (const row of [/> Language/, /> Copy setup/, /> Create/]) await key(ENTER, row);
   text = await key(ENTER, /Esc menu/);
   assert.match(text, /N3/);
   assert.match(text, /0\/30/);
@@ -51,51 +62,72 @@ test("a name is enough to create a workbook like the one that was open, and it o
   });
 }, 120));
 
-test("another language starts with its own setup, and changes to each one are kept", options, () => withTui(24, (repository) => {
+test("another language skips the Copy page, and changes to each setup are kept", options, () => withTui(24, (repository) => {
   japaneseWorkbook(repository, "N4");
 }, async ({ key, directory }) => {
   await key(DOWN, /> \+ New workbook/);
-  await key(ENTER, /> Name /);
-  await key("Travel", /Travel/);
-  await key(DOWN, /> Language/);
-  let text = await key(RIGHT, /‹ English ›/);
-  assert.match(text, /Copy setup +Nothing to copy yet/);
-  assert.match(text, /Filled in for you/);
-  await key(DOWN, /> Fields/); // Skips the row that has nothing to choose.
-  await key(ENTER, /New workbook - Fields/);
-  await key(DOWN, /> +Meaning/);
+  await key(ENTER, /What is the workbook called\?/);
+  await key("Travel", /> Travel/);
+  await key(ENTER, /> Japanese/);
+  await key(DOWN, /> English/);
+  let text = await key(ENTER, /Which meanings does each word have\?/);
+  assert.match(text, /Copy – ── Meanings/);
+  assert.match(text, /Filled in for you\./);
   await key("a", /New meaning: type a name/);
-  await key("Chinese", /> +Chinese/);
-  await key(ENTER, /> Chinese/);
-  await key(ESC, /> Fields +2 meanings/);
-  await key(UP, /> Language/);
-  text = await key(LEFT, /‹ Japanese ›/);
-  assert.match(text, /Fields +1 meaning,/);
-  text = await key(RIGHT, /‹ English ›/);
-  assert.match(text, /Fields +2 meanings/);
-  for (const row of [/> Fields/, /> Tags/, /> Daily goal/]) await key(DOWN, row);
-  await key("0", /> Daily goal +0/);
-  await key(SAVE, /positive whole number/);
-  await key("\x15", /> Daily goal +No goal/);
+  await key("Chinese", /> 2 +Chinese +○ hidden +new/);
+  await key(ENTER, /> 2 +Chinese +○ hidden +\n/);
+  await key("p", /Chinese is the primary meaning now\./);
+  text = await key(DOWN, /> 2 +Meaning/);
+  assert.match(text, /1 +Chinese +○ hidden +primary/);
+  await key(LEFT, /> English/); // Past the Copy page.
+  await key(UP, /> Japanese/);
+  await key(ENTER, /> N4/);
+  text = await key(ENTER, /> 1 +English/);
+  assert.doesNotMatch(text, /Chinese/);
+  await key(LEFT, /> N4/);
+  await key(LEFT, /> Japanese/);
+  await key(DOWN, /> English/);
+  await key(ENTER, /> 1 +Chinese/);
+
+  text = await key(RIGHT, /> English +● shown +the word/);
+  assert.doesNotMatch(text, /Meaning {2}/); // Those have their own page.
+  await key("a", /New optional attribute: type a name/);
+  await key("Note", /> Note/);
+  await key(SAVE, /Press Enter to keep this edit/);
+  await key(ENTER, /> Note +○ hidden/);
+  await key("d", /Delete Note\?/);
+  await key("n", /A add/);
+  await key(SAVE, /Create Travel\?/);
+  for (const row of [/> Daily goal/, /> Tags/, /> Fields +Example Sentence 1-5, \+3/, /> Meanings +Chinese, Meaning/, /> Copy setup +Nothing to copy yet/]) await key(UP, row);
+  await key(ENTER, /You have no English workbook to copy yet\./);
+  await key(DOWN, /> Meanings/);
+  await key(ENTER, /> 1 +Chinese/); // Enter opens the page of a row.
+  await key(SAVE, /> Create/);
+  await key(UP, /> Daily goal +No goal/);
+  await key(ENTER, /Leave empty for no goal/);
   await key("12", /> Daily goal +12/);
+  await key(ENTER, /> Daily goal +12 words per day/);
   text = await key(SAVE, /Esc menu/);
   assert.match(text, /Travel/);
   read(directory, (repository) => {
     const workbook = repository.listWorkbooks().find(({ name }) => name === "Travel")!;
-    assert.deepEqual(workbook.meaningAttributes.map(({ label }) => label), ["Meaning", "Chinese"]);
+    assert.deepEqual(workbook.meaningAttributes.map(({ label }) => label), ["Chinese", "Meaning"]);
+    assert.equal(workbook.metadataAttributes.filter(({ label }) => label === "Note").length, 1);
     assert.deepEqual([workbook.vocabularyLanguageCode, workbook.dailyGoal], ["EN", 12]);
   });
 }));
 
 test("leaving asks first when something was typed", options, () => withTui(24, () => {}, async ({ key, directory }) => {
-  let text = await key(ENTER, /> Name /);
-  assert.doesNotMatch(text, /Copy setup/); // There is no workbook yet.
+  await key(ENTER, /What is the workbook called\?/);
   await key(ESC, /A workbook holds/);
-  await key(ENTER, /> Name /);
-  await key("Topic", /> Name +Topic/);
-  text = await key(ESC, /Leave without creating it\?/);
+  await key(ENTER, /What is the workbook called\?/);
+  await key("Topic", /> Topic/);
+  await key(SAVE, /Create Topic\?/);
+  await key(LEFT, /> Part of Speech/);
+  await key(DOWN, /> +その他|> +\S+/);
+  const text = await key(ESC, /Leave without creating it\?/);
   assert.match(text, /Topic and its setup won't be saved\.\s+> Continue/);
-  await key(ENTER, /> Name +Topic/);
+  await key(ENTER, /Which tags can a word have\?/);
   await key(ESC, /> Continue/);
   await key(DOWN, /> Leave/);
   await key(ENTER, /A workbook holds/);

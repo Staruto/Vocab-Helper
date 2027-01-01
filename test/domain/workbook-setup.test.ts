@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository } from "../../src/data/db.js";
 import { copiedSetup, defaultSetup, hasLanguage, setupConfiguration, WORKBOOK_LANGUAGES } from "../../src/domain/workbook-setup.js";
-import { fieldsText, tagsText } from "../../src/ui/display/new-workbook-display.js";
+import { activeLabels, setupSummary, tagsText } from "../../src/ui/display/new-workbook-display.js";
 
 const language = (name: string) => WORKBOOK_LANGUAGES.find((candidate) => candidate.name === name)!;
 
@@ -60,12 +60,13 @@ test("a copied setup has everything of the first workbook, but shares nothing wi
   } finally { repository.close(); }
 });
 
-test("the rows for fields and tags count what the setup has", () => {
+test("the summaries of a setup count what it has", () => {
   const setup = defaultSetup(language("Japanese"));
-  assert.equal(fieldsText(setup), "1 meaning, 9 other fields");
+  assert.deepEqual(activeLabels(setup, "optional"), ["読み方 (kana)", "Example Sentence 1-5", "Common Collocations", "Similar Words", "Verb Pair"]);
+  assert.match(setupSummary({ ...setup, goal: "30" }), /^1 meaning, \d+ tags, 30 a day$/);
   assert.match(tagsText(setup), /^Part of Speech, \d+ tags$/);
   const topic = defaultSetup(language("Not a language"));
-  assert.equal(fieldsText(topic), "1 meaning");
+  assert.equal(setupSummary(topic), "1 meaning, no tags");
   assert.equal(tagsText(topic), "None");
   assert.equal(tagsText({ ...topic, tagTypes: [{ name: "A", visible: true, tags: [] }, { name: "B", visible: true, tags: [{ name: "x" }] }] }), "2 types, 1 tag");
 });

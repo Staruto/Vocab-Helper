@@ -1,195 +1,222 @@
 import { useMemo, useState } from "react";
-import { Box, Text, useInput } from "ink";
+import { Text, useInput, type Key } from "ink";
 import type { NewWorkbookSettings, WorkbookConfigurationInput } from "../../data/db.js";
 import { copiedSetup, defaultSetup, hasLanguage, setupConfiguration, WORKBOOK_LANGUAGES, type WorkbookSetup } from "../../domain/workbook-setup.js";
-import { ChoiceRow } from "../components/choice-row.js";
-import { EntryPageRow } from "../components/entry-details.js";
-import { HintBar, type KeyHint } from "../components/hint-bar.js";
-import { PageTitle } from "../components/page-title.js";
-import { BlankRows, CenteredRow } from "../components/practice-question.js";
-import { rowMarker, SettingEditRow, SettingRow } from "../components/setting-rows.js";
+import type { KeyHint } from "../components/hint-bar.js";
+import { rowMarker, SettingEditRow, SettingRow, type SettingCell, type SettingLine } from "../components/setting-rows.js";
 import { SetupPreview } from "../components/setup-preview.js";
-import { fieldsText, newWorkbookLayout, tagsText } from "../display/new-workbook-display.js";
+import { SetupStepPage } from "../components/setup-step-page.js";
+import { activeLabels, namesText, newWorkbookLayout, SETUP_STEPS, setupSummary, tagsText, type SetupStep } from "../display/new-workbook-display.js";
 import { parseDailyGoalInput } from "../display/workbook-display.js";
 import { backend } from "../services.js";
-import { displayWidth, padLine, truncate, wrapSpans } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, SELECTED_TEXT_COLOR, TABLE_LINE_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
+import { padLine, truncate } from "../text-layout.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, TABLE_LINE_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { useTerminalSize } from "../use-terminal-size.js";
-import { usableRows } from "../viewport.js";
 import { AttributeSettings } from "./settings/attribute-settings-screen.js";
-import { errorText, type SettingsPanel } from "./settings/settings-panel.js";
+import { errorText, handleEditKey, panelHints, wordCount, type SettingsPanel, type SettingsStepList } from "./settings/settings-panel.js";
 import { TagSettings } from "./settings/tag-settings-screen.js";
 
-type FormRow = "name" | "language" | "copy" | "fields" | "tags" | "goal" | "create";
-const LABELS: Record<FormRow, string> = { name: "Name", language: "Language", copy: "Copy setup", fields: "Fields", tags: "Tags", goal: "Daily goal", create: "Create" };
-const LABEL_WIDTH = 15;
+const [NAME, LANGUAGE, COPY, MEANINGS, FIELDS, TAGS, CREATE] = SETUP_STEPS.keys();
+const QUESTIONS: Record<SetupStep, readonly [question: string, about: string]> = {
+  Name: ["What is the workbook called?", "Its name in the menu, such as a level or a topic."],
+  Language: ["Which language are the words in?", "It sets the fields and tags, and can't change later."],
+  Copy: ["Copy the setup of a workbook?", "You can still change everything on the next pages."],
+  Meanings: ["Which meanings does each word have?", "The first one is the main one in tests."],
+  Fields: ["Which fields does each word have?", "Turn off what you don't need, or add your own."],
+  Tags: ["Which tags can a word have?", "Tags sort your words, such as verbs and nouns."],
+  Create: ["", "Everything but the language can change later."],
+};
+/** The rows above "Create" on the last page: one for each page before it, which Enter opens again, and the daily goal. */
+const SUMMARY = [...SETUP_STEPS.slice(0, CREATE), "Daily goal"];
+const GOAL_ROW = SUMMARY.length - 1, CREATE_ROW = SUMMARY.length;
+const NAME_WIDTH = 24, LABEL_WIDTH = 15;
 const MARKER_WIDTH = rowMarker(false).length;
-const DETAIL_ROWS = 2;
-const EXTRA_FORM_ROWS = 4 + DETAIL_ROWS; // Two blank rows, the heading, the rule, and the line about the row.
 
-/** One page with everything a new workbook needs. Only the name is missing: the rest comes from the language, or from another workbook. */
+type Note = { text: string; color: string };
+
+/** One question per page. Only the name is missing at first: the rest comes from the language, or from another workbook. */
 export function NewWorkbookScreen({ onCreate, onCancel, onQuit }: {
   /** Throws when the workbook cannot be created. */
   onCreate: (input: WorkbookConfigurationInput, settings: NewWorkbookSettings) => void; onCancel: () => void; onQuit: () => void;
 }): JSX.Element {
   const { width, height } = useTerminalSize();
-  const [workbooks] = useState(() => {
-    // The workbook that was open last comes first, because the new one is most likely to resemble it.
+  const [workbooks] = useState(() => backend.listWorkbooks());
+  const [recentFirst] = useState(() => {
+    // The new workbook is most likely to resemble the one that was open last.
     const currentId = backend.getCurrentWorkbookId();
-    return backend.listWorkbooks().sort((left, right) => Number(right.id === currentId) - Number(left.id === currentId));
+    return [...workbooks].sort((left, right) => Number(right.id === currentId) - Number(left.id === currentId));
   });
+  const [step, setStep] = useState(NAME);
+  /** The pages before this one have been passed. */
+  const [reached, setReached] = useState(NAME);
   const [name, setName] = useState("");
-  const [languageIndex, setLanguageIndex] = useState(() => Math.max(0, WORKBOOK_LANGUAGES.findIndex((language) => workbooks[0] && hasLanguage(workbooks[0], language))));
-  const [copyIndex, setCopyIndex] = useState(0);
+  const [languageIndex, setLanguageIndex] = useState(() => Math.max(0, WORKBOOK_LANGUAGES.findIndex((candidate) => recentFirst[0] && hasLanguage(recentFirst[0], candidate))));
+  /** The choice on the Copy page, for each language. */
+  const [copyIndexes, setCopyIndexes] = useState<Record<number, number>>({});
   /** Changed setups, by the language and workbook they started from, so trying another one loses nothing. */
   const [changes, setChanges] = useState<Record<string, WorkbookSetup>>({});
-  const [row, setRow] = useState<FormRow>("name");
-  const [page, setPage] = useState<"form" | "fields" | "tags" | "leave">("form");
-  const [leaves, setLeaves] = useState(false);
-  const [error, setError] = useState("");
+  const [summaryRow, setSummaryRow] = useState(CREATE_ROW);
+  const [goalEdit, setGoalEdit] = useState<string>();
+  /** Whether "Leave" is selected, while the page asks. */
+  const [leaving, setLeaving] = useState<boolean>();
+  const [message, setMessage] = useState<Note>();
 
   const language = WORKBOOK_LANGUAGES[languageIndex];
-  const sources = workbooks.filter((workbook) => hasLanguage(workbook, language));
-  const source = sources.at(copyIndex) ?? null; // After the last workbook comes "None".
+  const sources = recentFirst.filter((workbook) => hasLanguage(workbook, language));
+  const copyIndex = copyIndexes[languageIndex] ?? 0;
+  const source = sources.at(copyIndex) ?? null; // After the last workbook comes "Don't copy".
   const setupKey = `${languageIndex}/${source?.id ?? "none"}`;
-  const initialSetup = useMemo(() => source ? copiedSetup(source, backend.listTagTypes(source.id)) : defaultSetup(language), [setupKey]);
+  /** What each choice on the Copy page starts with. */
+  const startingSetups = useMemo(() => [...sources.map((workbook) => copiedSetup(workbook, backend.listTagTypes(workbook.id))), defaultSetup(language)], [languageIndex]);
+  const initialSetup = startingSetups[copyIndex];
   const setup = changes[setupKey] ?? initialSetup;
-  const changeSetup = (change: Partial<WorkbookSetup>): void => { setError(""); setChanges({ ...changes, [setupKey]: { ...setup, ...change } }); };
-  const rows: FormRow[] = ["name", "language", ...(sources.length ? ["copy" as const] : []), "fields", "tags", "goal", "create"];
+  const changeSetup = (change: Partial<WorkbookSetup>): void => setChanges({ ...changes, [setupKey]: { ...setup, ...change } });
+  const fail = (text: string): void => setMessage({ text, color: DANGER_COLOR });
 
+  /** Opens a page. The Copy page is passed by while there is nothing to copy. */
+  function open(target: number): void {
+    const skips = target === COPY && !sources.length;
+    if (skips && step === CREATE) { setMessage({ text: `You have no ${language.name} workbook to copy yet.`, color: YELLOW_TIER_COLOR }); return; }
+    const next = skips ? (target > step ? MEANINGS : LANGUAGE) : target;
+    if (next > NAME && !name.trim()) { setStep(NAME); fail("Type a name first."); return; }
+    setStep(next); setReached(Math.max(reached, next)); setSummaryRow(CREATE_ROW); setMessage(undefined);
+  }
   function create(): void {
-    setPage("form");
-    if (!name.trim()) { setRow("name"); setError("Type a name first."); return; }
-    let dailyGoal: number | null;
-    try { dailyGoal = parseDailyGoalInput(setup.goal); }
-    catch (caught) { setRow("goal"); setError(errorText(caught, "Check the daily goal.")); return; }
-    try { onCreate(setupConfiguration(name.trim(), language, setup), { dailyGoal, copyFrom: source?.id }); }
-    catch (caught) { setError(errorText(caught, "Could not create the workbook.")); }
+    try { onCreate(setupConfiguration(name.trim(), language, setup), { dailyGoal: parseDailyGoalInput(setup.goal), copyFrom: source?.id }); }
+    catch (caught) { fail(errorText(caught, "Could not create the workbook.")); }
   }
-  function leave(): void {
-    if (!name.trim() && !Object.keys(changes).length) onCancel();
-    else { setLeaves(false); setPage("leave"); }
+  const finish = (): void => { if (step === CREATE) create(); else open(CREATE); };
+  const leave = (): void => { if (!name.trim() && !Object.keys(changes).length) onCancel(); else setLeaving(false); };
+
+  function commitGoal(goal: string): void {
+    try { parseDailyGoalInput(goal); }
+    catch (caught) { fail(errorText(caught, "Check the daily goal.")); return; }
+    changeSetup({ goal: goal.trim() }); setGoalEdit(undefined); setMessage(undefined);
   }
-  function move(step: 1 | -1): void { setRow(rows[(rows.indexOf(row) + step + rows.length) % rows.length]); setError(""); }
-  function confirmRow(): void {
-    if (row === "create") create();
-    else if (row === "fields" || row === "tags") setPage(row);
-    else { setRow(row === "name" ? "language" : row === "language" && sources.length ? "copy" : "create"); setError(""); }
+  /** Up and Down in the lists of this screen; the settings lists have their own. */
+  function move(direction: 1 | -1): void {
+    const within = (index: number, last: number): number => Math.max(0, Math.min(last, index + direction));
+    setMessage(undefined);
+    if (step === LANGUAGE) setLanguageIndex(within(languageIndex, WORKBOOK_LANGUAGES.length - 1));
+    else if (step === COPY) setCopyIndexes({ ...copyIndexes, [languageIndex]: within(copyIndex, sources.length) });
+    else if (step === CREATE) setSummaryRow(within(summaryRow, CREATE_ROW));
   }
-  function step(direction: 1 | -1): void {
-    if (row === "language") { setLanguageIndex((languageIndex + direction + WORKBOOK_LANGUAGES.length) % WORKBOOK_LANGUAGES.length); setCopyIndex(0); }
-    else if (row === "copy") setCopyIndex((copyIndex + direction + sources.length + 1) % (sources.length + 1));
+  function confirm(): void {
+    if (step !== CREATE) open(step + 1);
+    else if (summaryRow === CREATE_ROW) create();
+    else if (summaryRow === GOAL_ROW) { setGoalEdit(setup.goal); setMessage(undefined); }
+    else open(summaryRow);
+  }
+  function handleLeaveKey(key: Key): void {
+    if (key.escape || (key.return && !leaving)) setLeaving(undefined);
+    else if (key.return) onCancel();
+    else if (key.upArrow || key.downArrow) setLeaving(key.downArrow);
   }
 
+  const isSettingsList = step === MEANINGS || step === FIELDS || step === TAGS;
   useInput((input, key) => {
-    if (key.ctrl && input === "c") { onQuit(); return; }
-    if (page === "leave") {
-      if (key.escape || (key.return && !leaves)) setPage("form");
-      else if (key.return) onCancel();
-      else if (key.upArrow || key.downArrow) setLeaves(!leaves);
-      return;
-    }
-    if (page !== "form") return; // The open list handles its own keys.
-    if (key.escape) leave();
-    else if (key.ctrl && input === "s") create();
-    else if (key.return) confirmRow();
+    if (key.ctrl && input === "c") onQuit();
+    else if (leaving !== undefined) handleLeaveKey(key);
+    else if (isSettingsList) return; // Its panel handles the keys.
+    else if (goalEdit !== undefined) {
+      handleEditKey(input, key, {
+        commit: () => commitGoal(goalEdit), cancel: () => { setGoalEdit(undefined); setMessage(undefined); },
+        clear: () => { setGoalEdit(""); setMessage(undefined); }, say: ({ text }) => setMessage({ text, color: "white" }),
+      });
+    } else if (key.escape) leave();
+    else if (key.ctrl && input === "s") finish();
+    else if (key.return) confirm();
     else if (key.upArrow || key.downArrow) move(key.upArrow ? -1 : 1);
-    else if (key.ctrl && input === "u" && row === "name") setName("");
-    else if (key.ctrl && input === "u" && row === "goal") changeSetup({ goal: "" });
-    else if (key.leftArrow) step(-1);
-    else if (key.rightArrow || input === " ") step(1);
+    else if (key.ctrl && input === "u" && step === NAME) setName("");
+    else if (key.leftArrow && step > NAME) open(step - 1);
+    else if (key.rightArrow && step > NAME && step < CREATE) open(step + 1);
   });
 
-  if (page === "fields" || page === "tags") {
-    const panel: SettingsPanel = { width, height, maxRows: usableRows(height) - 2, focused: true, dirty: false, creating: true, onTop: () => {}, onBack: () => setPage("form"), save: create, setNotice: () => {} };
-    return <Box flexDirection="column">
-      <PageTitle text={`New workbook - ${LABELS[page]}`} width={width} />
-      <Text>{" "}</Text>
-      {page === "fields"
-        ? <AttributeSettings panel={panel} draft={setup.attributes} wordsWithField={() => 0} onChange={(attributes) => changeSetup({ attributes })} />
-        : <TagSettings panel={panel} types={setup.tagTypes} wordsWithTags={() => 0} onChange={(tagTypes) => changeSetup({ tagTypes })} />}
-    </Box>;
-  }
-
-  const hasCopyRow = workbooks.length > 0;
-  const formRows = rows.length + (hasCopyRow && !sources.length ? 1 : 0) + EXTRA_FORM_ROWS;
-  const layout = newWorkbookLayout(width, height, formRows);
-  const { compact, formWidth, previewWidth, dividerWidth } = layout;
-  const blank = compact ? null : <Text>{" "}</Text>;
-  const title = <><BlankRows count={layout.topRows} /><PageTitle text="New workbook" width={width} />{blank}</>;
-
-  if (page === "leave") return <Box flexDirection="column">
-    {title}
-    <CenteredRow spans={[{ text: "Leave without creating it?", color: SELECTED_TEXT_COLOR, bold: true }]} width={width} />
-    <CenteredRow spans={[{ text: truncate(name.trim() ? `${name.trim()} and its setup won't be saved.` : "Your changes won't be saved.", formWidth), color: "white" }]} width={width} />
-    <Text>{" "}</Text>
-    <Box width={width} justifyContent="center"><Box width={formWidth} flexDirection="column">
-      <ChoiceRow text="Continue" selected={!leaves} width={formWidth} color="white" />
-      <ChoiceRow text="Leave" selected={leaves} width={formWidth} color="white" />
-      <Text>{" "}</Text>
-      <HintBar hints={[["↑↓ choose", "↑↓"], "Enter confirm", "Esc continue"]} width={formWidth} />
-    </Box></Box>
-  </Box>;
-
-  const isTaken = workbooks.some((workbook) => workbook.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
-  const details: Record<FormRow, string> = {
-    name: isTaken ? "You already have a workbook with this name." : "Shown in the menu, such as a level or a topic.",
-    language: "Gives the workbook its fields and tags. It can't be changed later.",
-    copy: source ? "Copies its fields, tags and settings, but not its words or its progress." : `Starts with the usual fields and tags${language.code ? ` for ${language.name}` : ""}.`,
-    fields: "Rename, add, show or hide what every word has.",
-    tags: "Rename, add or delete tags and their types.",
-    goal: "Words to practice each day. Leave it empty for no goal.",
-    create: "Everything but the language can be changed later, in Settings.",
-  };
-  const detailColor = error ? DANGER_COLOR : row === "name" && isTaken ? YELLOW_TIER_COLOR : AUXILIARY_TEXT_COLOR;
-  const detailLines = wrapSpans([{ text: error || details[row], color: detailColor }], Math.max(1, formWidth - MARKER_WIDTH));
-
-  const valueWidth = Math.max(1, formWidth - MARKER_WIDTH - LABEL_WIDTH);
-  const label = (id: FormRow): string => padLine(LABELS[id], LABEL_WIDTH);
-  function valueRow(id: FormRow, value: string, note = ""): JSX.Element {
-    const focused = row === id;
-    return <SettingRow focused={focused} width={formWidth} cells={[{ text: rowMarker(focused) + label(id) }, { text: truncate(value, valueWidth), color: value ? undefined : AUXILIARY_TEXT_COLOR }, { text: note, color: AUXILIARY_TEXT_COLOR }]} />;
-  }
-  function choiceRow(id: FormRow, value: string, index: number, count: number): JSX.Element {
-    const position = `   ${index + 1} of ${count}`;
-    return valueRow(id, `‹ ${truncate(value, valueWidth - 4 - position.length)} ›`, row === id ? position : "");
-  }
-  const goalNote = (goal: string): string => goal ? ` word${goal === "1" ? "" : "s"} per day` : "";
-
-  const hints: KeyHint[] = [
-    ["↑↓ choose", "↑↓"], ...(row === "language" || row === "copy" ? [["←→ change", "←→"] as const] : []),
-    row === "create" ? "Enter create" : row === "fields" || row === "tags" ? "Enter open" : "Enter next",
-    ...(row === "create" ? [] : ["Ctrl+S create"]), "Esc cancel",
+  const layout = newWorkbookLayout(width, height);
+  const { listWidth, previewWidth } = layout;
+  const textWidth = Math.max(1, listWidth - MARKER_WIDTH);
+  const previewRows = layout.rows - layout.noteRows + 1;
+  const wayOut: KeyHint[] = [
+    ...(step > NAME ? [["← back", "←"] as const] : []), ...(step > COPY && step < CREATE ? [["→ next", "→"] as const] : []),
+    ...(step > NAME && step < CREATE ? [["Ctrl+S finish", "Ctrl+S"] as const] : []), ["Esc leave", "Esc"],
   ];
-  return <Box flexDirection="column">
-    {title}
-    <Box width={width} justifyContent="center"><Box width={formWidth + dividerWidth + previewWidth} flexDirection="column">
-      <Box height={layout.rows}>
-        <Box width={formWidth} flexDirection="column">
-          {row === "name" ? <SettingEditRow before={label("name")} value={name} onChange={(value) => { setName(value); setError(""); }} inputWidth={valueWidth} width={formWidth} inputKey="new-workbook-name" />
-            : valueRow("name", name)}
-          {choiceRow("language", language.name, languageIndex, WORKBOOK_LANGUAGES.length)}
-          {sources.length ? choiceRow("copy", source?.name ?? "None", copyIndex, sources.length + 1)
-            : hasCopyRow ? <SettingRow width={formWidth} cells={[{ text: rowMarker(false) + label("copy") + "Nothing to copy yet", color: AUXILIARY_TEXT_COLOR }]} /> : null}
-          {blank}
-          {compact ? null : <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{rowMarker(false)}{source ? `Copied from ${source.name}` : "Filled in for you"}</Text>}
-          {valueRow("fields", fieldsText(setup))}
-          {valueRow("tags", tagsText(setup))}
-          {row === "goal" ? <SettingEditRow before={label("goal")} value={setup.goal} onChange={(goal) => changeSetup({ goal })} placeholder="No goal" after={goalNote(setup.goal)}
-            inputWidth={Math.min(valueWidth, setup.goal ? displayWidth(setup.goal) + 1 : valueWidth)} width={formWidth} inputKey="new-workbook-goal" />
-            : valueRow("goal", setup.goal || "No goal", goalNote(setup.goal))}
-          <Text color={TABLE_LINE_COLOR}>{" ".repeat(MARKER_WIDTH)}{"─".repeat(Math.max(0, formWidth - MARKER_WIDTH))}</Text>
-          <SettingRow focused={row === "create"} width={formWidth} cells={[{ text: rowMarker(row === "create") + LABELS.create, color: ACCENT_COLOR }, { text: "   and open it, ready for /import or /add", color: AUXILIARY_TEXT_COLOR }]} />
-          {blank}
-          <Box marginLeft={MARKER_WIDTH} flexDirection="column">{Array.from({ length: DETAIL_ROWS }, (_, index) => <EntryPageRow key={index} spans={detailLines[index] ?? []} />)}</Box>
-        </Box>
-        {previewWidth ? <>
-          <Box width={dividerWidth} paddingLeft={2}><Text color={TABLE_LINE_COLOR}>{Array.from({ length: layout.rows }, () => "│").join("\n")}</Text></Box>
-          <Box width={previewWidth} flexDirection="column"><SetupPreview setup={setup} width={previewWidth} rows={layout.rows} /></Box>
-        </> : null}
-      </Box>
-      {blank}
-      <HintBar hints={hints} width={formWidth + dividerWidth + previewWidth} indent={MARKER_WIDTH} />
-    </Box></Box>
-  </Box>;
+  const choose: KeyHint = ["↑↓ choose", "↑↓"];
+  const stepName = SETUP_STEPS[step];
+  const page = {
+    layout, width, step: stepName, reached, skipped: sources.length ? null : "Copy" as const,
+    question: step === CREATE ? `Create ${truncate(name.trim(), textWidth - 8)}?` : QUESTIONS[stepName][0], about: QUESTIONS[stepName][1],
+    preview: <SetupPreview setup={setup} width={previewWidth} rows={previewRows} />,
+  };
+  function line(id: string, focused: boolean, [first, ...rest]: SettingCell[]): SettingLine {
+    return { id, focused, element: <SettingRow focused={focused} width={listWidth} cells={[{ ...first, text: rowMarker(focused) + first.text }, ...rest]} /> };
+  }
+  /** A name and a gray note, which is cut before the name is. */
+  function choice(id: string, focused: boolean, label: string, note: string): SettingLine {
+    return line(id, focused, [{ text: padLine(label, Math.min(NAME_WIDTH - 1, textWidth)) }, { text: truncate(` ${note}`, textWidth - NAME_WIDTH + 1), color: AUXILIARY_TEXT_COLOR }]);
+  }
+
+  const leavePage = <SetupStepPage {...page} question="Leave without creating it?" preview={null}
+    about={name.trim() ? `${truncate(name.trim(), textWidth - 31)} and its setup won't be saved.` : "Your changes won't be saved."}
+    lines={["Continue", "Leave"].map((text, index) => line(text, Boolean(leaving) === (index === 1), [{ text }]))} note="" hints={[choose, "Enter confirm", "Esc continue"]} />;
+  if (leaving !== undefined && !isSettingsList) return leavePage;
+
+  if (isSettingsList) {
+    const changed = setup !== initialSetup && JSON.stringify(partOf(setup, step)) !== JSON.stringify(partOf(initialSetup, step));
+    const origin = source ? changed ? `Changed. ${source.name} stays as it is.` : `Copied from ${source.name}.` : changed ? "" : "Filled in for you.";
+    const panel: SettingsPanel = {
+      width: listWidth, height, maxRows: layout.rows, focused: leaving === undefined, dirty: false, onTop: () => {}, onBack: leave, save: finish, setNotice: () => {},
+      step: {
+        onPrevious: () => open(step - 1), onNext: () => open(step + 1), hints: wayOut,
+        render: ({ lines, note, danger, hints }: SettingsStepList) => leaving !== undefined ? leavePage : <SetupStepPage {...page} lines={lines} hints={hints}
+          note={note || truncate(origin, textWidth)} noteColor={danger ? DANGER_COLOR : note ? "white" : undefined} />,
+      },
+    };
+    // No word has anything to lose yet.
+    if (step === TAGS) return <TagSettings panel={panel} types={setup.tagTypes} wordsWithTags={() => 0} onChange={(tagTypes) => changeSetup({ tagTypes })} />;
+    return <AttributeSettings key={stepName} panel={panel} part={step === MEANINGS ? "meanings" : "fields"} draft={setup.attributes} wordsWithField={() => 0} onChange={(attributes) => changeSetup({ attributes })} />;
+  }
+
+  if (step === NAME) {
+    const isTaken = workbooks.some((workbook) => workbook.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
+    const note = message ?? (isTaken ? { text: "You already have a workbook with this name.", color: YELLOW_TIER_COLOR } : undefined);
+    const input: SettingLine = { id: "name", focused: true, element: <SettingEditRow value={name} onChange={(value) => { setName(value); setMessage(undefined); }} inputWidth={textWidth} width={listWidth} inputKey="new-workbook-name" /> };
+    return <SetupStepPage {...page} lines={[input]} note={note?.text ?? ""} noteColor={note?.color} hints={["Enter next", ...wayOut]} preview={workbooks.length ? <>
+      <Text color={AUXILIARY_TEXT_COLOR}>Your workbooks</Text>
+      {workbooks.slice(0, previewRows - 1).map((workbook) => <Text key={workbook.id} wrap="truncate-end">{padLine(workbook.name, NAME_WIDTH)}  <Text color={AUXILIARY_TEXT_COLOR}>{wordCount(workbook.wordCount)}</Text></Text>)}
+    </> : null} />;
+  }
+  if (step === LANGUAGE) return <SetupStepPage {...page} note={message?.text ?? ""} noteColor={message?.color} hints={[choose, "Enter next", ...wayOut]}
+    lines={WORKBOOK_LANGUAGES.map((candidate, index) => {
+      const count = workbooks.filter((workbook) => hasLanguage(workbook, candidate)).length;
+      return choice(candidate.name, index === languageIndex, candidate.name, count ? `${count} workbook${count === 1 ? "" : "s"} to copy` : "");
+    })} />;
+  if (step === COPY) return <SetupStepPage {...page} hints={[choose, "Enter next", ...wayOut]}
+    note={source ? "Copies fields, tags and settings, but no words." : "Starts with the usual fields and tags."}
+    lines={[
+      ...sources.map((workbook, index) => choice(String(workbook.id), index === copyIndex, workbook.name, setupSummary(startingSetups[index]))),
+      choice("none", !source, "Don't copy", `the usual setup${language.code ? ` for ${language.name}` : ""}`),
+    ]} />;
+
+  const valueWidth = Math.max(1, textWidth - LABEL_WIDTH);
+  const values = [
+    name.trim(), language.name, source?.name ?? (sources.length ? "Don't copy" : "Nothing to copy yet"), namesText(activeLabels(setup, "meaning"), valueWidth),
+    namesText(activeLabels(setup, "optional"), valueWidth), tagsText(setup), setup.goal ? `${wordCount(Number(setup.goal))} per day` : "No goal",
+  ];
+  const summary = SUMMARY.map((label, index): SettingLine => index === GOAL_ROW && goalEdit !== undefined
+    ? { id: label, focused: true, element: <SettingEditRow before={padLine(label, LABEL_WIDTH)} value={goalEdit} onChange={(value) => { setGoalEdit(value); setMessage(undefined); }} inputWidth={valueWidth} width={listWidth} inputKey="new-workbook-goal" /> }
+    : line(label, index === summaryRow, [{ text: padLine(index === COPY ? "Copy setup" : label, LABEL_WIDTH) }, { text: truncate(values[index], valueWidth), color: index === COPY && !sources.length ? AUXILIARY_TEXT_COLOR : undefined }]));
+  return <SetupStepPage {...page} note={message?.text ?? (goalEdit === undefined ? "" : "Words to practice each day. Leave empty for no goal.")} noteColor={message?.color}
+    lines={[
+      ...summary,
+      { id: "rule", element: <Text color={TABLE_LINE_COLOR}>{" ".repeat(MARKER_WIDTH)}{"─".repeat(textWidth)}</Text> },
+      line("create", summaryRow === CREATE_ROW, [{ text: "Create", color: ACCENT_COLOR }, { text: "   and open it, ready for /import or /add", color: AUXILIARY_TEXT_COLOR }]),
+    ]}
+    hints={goalEdit !== undefined ? panelHints({ focused: true, dirty: false }, [], true) : [choose, summaryRow === CREATE_ROW ? "Enter create" : "Enter change", ...wayOut]} />;
+}
+
+/** What one of the list pages changes. */
+function partOf({ attributes, tagTypes }: WorkbookSetup, step: number): unknown {
+  if (step === TAGS) return tagTypes;
+  const meanings = attributes.fields.filter(({ role }) => role === "meaning");
+  return step === MEANINGS ? meanings : [attributes.vocabularyLabel, attributes.fields.filter(({ role }) => role === "optional")];
 }

@@ -73,24 +73,25 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       }
     }));
 
-    test(`the new workbook page keeps every row visible at ${rows} rows`, options, () => withTui(rows, (repository) => { japaneseWorkbook(repository, 20); }, async ({ key }) => {
+    test(`every page of a new workbook fits at ${rows} rows`, options, () => withTui(rows, (repository) => { japaneseWorkbook(repository, 20); }, async ({ key }) => {
       await key(UP, /> \+ New workbook/);
-      let text = await key(ENTER, /> Name /);
-      for (const row of [/Language +‹ Japanese ›/, /Copy setup +‹ Height ›/, /Fields +1 meaning/, /Tags +20 types/, /Daily goal +No goal/, /Create/, /Esc cancel/]) assert.match(text, row);
-      for (const row of [/> Language/, /> Copy setup/, /> Fields/]) await key(DOWN, row);
-      await key(ENTER, /New workbook - Fields/);
-      for (let index = 0; index < 30 && !/> \+ Add optional/.test(text); index++) text = await key(DOWN, /Esc back/);
+      await key(ENTER, /What is the workbook called\?/);
+      await key("New", /> New/);
+      assert.match(await key(ENTER, /> Japanese +1 workbook to copy/), /Esc leave/);
+      assert.match(await key(ENTER, /> Height +1 meaning, 20 tags/), /Don't copy/);
+      assert.match(await key(ENTER, /> 1 +Meaning/), /\+ Add meaning/);
+      let text = await key(RIGHT, /Which fields does each word have/);
+      for (let index = 0; index < 30 && !/> \+ Add optional/.test(text); index++) text = await key(DOWN, /Esc leave/);
       assert.match(text, /> \+ Add optional attribute/);
-      await key(ESC, /> Fields/);
-      await key(DOWN, /> Tags/);
-      await key(ENTER, /New workbook - Tags/);
-      for (let index = 0; index < 60 && !/> \+ Add tag type/.test(text); index++) text = await key(DOWN, /Esc back/);
+      text = await key(RIGHT, /Which tags can a word have/);
+      for (let index = 0; index < 60 && !/> \+ Add tag type/.test(text); index++) text = await key(DOWN, /Esc leave/);
       assert.match(text, /> \+ Add tag type/);
-      await key(ESC, /> Tags/);
-      await key(DOWN, /> Daily goal/);
-      assert.match(await key(DOWN, /> Create/), /Enter create · Esc cancel/);
+      assert.match(await key(RIGHT, /> Create/), /Create New\?[^]*Daily goal +No goal[^]*Enter create · ← back · Esc leave/);
       await key(UP, /> Daily goal/);
-      await key("5", /5 +words per day/);
+      await key(ENTER, /Enter keep edit/);
+      await key("0", /> Daily goal +0/);
+      await key(ENTER, /positive whole number/);
+      await key(ESC, /> Daily goal +No goal/);
       assert.match(await key(ESC, /Leave without creating it/), /> Continue\s+Leave\s+↑↓ choose/);
     }));
 

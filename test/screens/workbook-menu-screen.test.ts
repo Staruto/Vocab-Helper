@@ -24,7 +24,7 @@ test("the menu shows what to review, and its key hints follow the selection", op
   assert.doesNotMatch(text, /Del delete/);
   await key(DOWN, /> Japanese/);
   await key(UP, /> \+ New workbook/);
-  await key(ENTER, /> Name /);
+  await key(ENTER, /What is the workbook called/);
   await key(ESC, /> Japanese/);
 }));
 
@@ -77,7 +77,7 @@ test("the first start explains workbooks and offers to create one", options, () 
   assert.match(text, /A workbook holds the words you want to learn/);
   assert.match(text, /> \+ New workbook\s+Type a name\. Its fields and tags/);
   assert.doesNotMatch(text, /to review|Enter open/);
-  await key(ENTER, /> Name /);
+  await key(ENTER, /What is the workbook called/);
 }));
 
 test("a narrow menu keeps names and counts but drops the bar", options, () => withTui(24, (repository) => {

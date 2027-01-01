@@ -95,7 +95,7 @@ export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: 
     else if (input.toLowerCase() === "d") beginDelete();
   });
 
-  const roomy = width >= 60;
+  const roomy = width >= SETTING_TABLE_WIDTH;
   const gap = roomy ? "   " : "  ";
   const columnHeading = roomy ? "List column" : "List";
   const visibilityWidth = Math.max(displayWidth(columnHeading), displayWidth("○ hidden"));
@@ -141,7 +141,7 @@ export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: 
     if (deleting !== undefined) {
       const { name, id } = selectedTag ?? selectedType;
       const target = selectedTag || !selectedType.tags.length ? name : `${name} and its ${selectedType.tags.length} tag${selectedType.tags.length === 1 ? "" : "s"}`;
-      if (panel.creating) return `Delete ${target}?`;
+      if (panel.step) return `Delete ${target}?`;
       if (id === undefined) return `Delete ${target}? It has not been saved yet.`;
       return deleting ? `Delete ${target}? ${wordCount(deleting)} will lose ${selectedTag ? "this tag" : "these tags"} when you save.` : `Delete ${target}? No words use ${selectedTag || !selectedType.tags.length ? "it" : "them"}.`;
     }
@@ -151,6 +151,8 @@ export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: 
   const hints: KeyHint[] = [["↑↓ choose", "↑↓"], selectedType ? "Enter rename" : "Enter add"];
   if (selected.kind === "type") hints.push(["Space show/hide", "Space show"]);
   if (selectedType) hints.push("A add tag", "D delete");
+  const note = message?.text ?? (edit || deleting !== undefined ? describe() : "");
+  if (panel.step) return panel.step.render({ lines, note, danger: message?.error || deleting !== undefined, hints: deleting !== undefined ? DELETE_HINTS : panelHints(panel, hints, edit !== undefined) });
   return <SettingList header={`    ${padLine("Name", nameWidth)}${gap}${padLine(columnHeading, visibilityWidth)}${gap}Tags`} lines={lines}
     detail={message?.text ?? describe()} danger={message?.error || deleting !== undefined}
     hints={deleting !== undefined ? DELETE_HINTS : panelHints(panel, hints, edit !== undefined)} footerRows={width < 80 ? 2 : 1} width={width} height={panel.height} maxRows={panel.maxRows} />;
