@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { AZURE_SPEECH_JA_PROVIDER_ID, VOICEVOX_JA_PROVIDER_ID, WINDOWS_SAPI_JA_PROVIDER_ID, supportedTtsEngines, unsupportedTtsEngineNotice } from "./tts-catalog.js";
-import { AZURE_KEY_ENV, effectiveAzure, effectiveVoicevox, type EnginePreferences, type TtsEngineConfigStore } from "./tts-engine-config.js";
+import { AZURE_SPEECH_JA_PROVIDER_ID, PHONON_EN_PROVIDER_ID, WINDOWS_SAPI_JA_PROVIDER_ID, supportedTtsEngines, unsupportedTtsEngineNotice } from "./tts-catalog.js";
+import { AZURE_KEY_ENV, effectiveAzure, effectivePhonon, effectiveVoicevox, isVoicevoxEngine, type EnginePreferences, type TtsEngineConfigStore } from "./tts-engine-config.js";
 import { classifyTtsFailure, type TtsFailureState } from "./tts-requests.js";
 import type { TtsSynthesisOutcome } from "./tts.js";
 
@@ -47,6 +47,7 @@ type Options = {
   platform?: NodeJS.Platform;
   fetch?: typeof fetch;
   checkSapi?: (signal: AbortSignal) => Promise<void>;
+  checkPhonon?: (signal: AbortSignal) => Promise<void>;
   now?: () => number;
 };
 
@@ -83,9 +84,9 @@ export class TtsEngineStatusStore {
   }
 
   getOptions() {
-    return this.engines.map(({ id, label, modelName, hosting, editor }) => {
+    return this.engines.map(({ id, label, modelName, hosting, language, automatic, editor }) => {
       const { status, rechecking } = this.read(id)!;
-      return { id, label, modelName, hosting, editor, status, rechecking };
+      return { id, label, modelName, hosting, language, automatic, editor, status, rechecking };
     });
   }
 
@@ -120,8 +121,8 @@ export class TtsEngineStatusStore {
     const order = ++this.order;
     this.notify();
     try {
-      if (engine.id === WINDOWS_SAPI_JA_PROVIDER_ID && this.options.checkSapi) await this.options.checkSapi(controller.signal);
-      else await provider.check(controller.signal);
+      const check = engine.id === WINDOWS_SAPI_JA_PROVIDER_ID ? this.options.checkSapi : engine.id === PHONON_EN_PROVIDER_ID ? this.options.checkPhonon : undefined;
+      await (check ? check(controller.signal) : provider.check(controller.signal));
       if (!controller.signal.aborted) this.publish(engine, identity, order, statusRecord("ready", fingerprint));
     } catch (error) {
       if (!controller.signal.aborted) this.publish(engine, identity, order, failureRecord(error, fingerprint));
@@ -139,7 +140,7 @@ export class TtsEngineStatusStore {
     const engine = this.engines.find((item) => item.id === id);
     if (!engine) return;
     const { identity, fingerprint, configurationError } = this.resolve(engine);
-    if (configurationError || (preferences && fingerprintFor(id, preferences, Boolean(this.lastKey)) !== fingerprint)) return;
+    if (configurationError || (preferences && fingerprintFor(engine, preferences, Boolean(this.lastKey)) !== fingerprint)) return;
 
     const order = ++this.order;
     return (outcome) => {
@@ -161,7 +162,7 @@ export class TtsEngineStatusStore {
     const keyChanged = key !== undefined && this.lastKey !== key;
     if (keyChanged) this.lastKey = key;
     const provider = engine.create(preferences, this.platform, this.options.fetch);
-    const fingerprint = fingerprintFor(engine.id, preferences, Boolean(key));
+    const fingerprint = fingerprintFor(engine, preferences, Boolean(key));
     const configurationError = engine.editor && this.config.hasLoadError(engine.editor)
       ? "Could not read saved engine settings."
       : "getConfigurationError" in provider ? provider.getConfigurationError() : undefined;
@@ -190,11 +191,14 @@ export class TtsEngineStatusStore {
   }
 }
 
-function fingerprintFor(id: string, preferences: EnginePreferences, keyPresent: boolean): string {
+function fingerprintFor({ id, editor }: Engine, preferences: EnginePreferences, keyPresent: boolean): string {
   let fields: readonly unknown[] = [id];
-  if (id === VOICEVOX_JA_PROVIDER_ID) {
-    const { endpoint, voice, speaker, speed } = effectiveVoicevox(preferences.voicevox);
+  if (editor && isVoicevoxEngine(editor)) {
+    const { endpoint, voice, speaker, speed } = effectiveVoicevox(preferences[editor], editor);
     fields = [id, endpoint, voice?.speakerUuid, speaker, speed];
+  } else if (id === PHONON_EN_PROVIDER_ID) {
+    const { program, voice } = effectivePhonon(preferences.phonon);
+    fields = [id, program, voice];
   } else if (id === AZURE_SPEECH_JA_PROVIDER_ID) {
     const { region, voice } = effectiveAzure(preferences.azure);
     fields = [id, region.toLowerCase(), voice.trim(), keyPresent];

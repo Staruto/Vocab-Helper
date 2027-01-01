@@ -24,7 +24,7 @@ import { errorText, type SettingsNotice, type SettingsPanel } from "./settings-p
 import { TagSettings } from "./tag-settings-screen.js";
 import { TestSettings } from "./test-settings.js";
 import { TtsEngineEditor, type TtsEngineEditing } from "./tts-engine-editor.js";
-import { configurationMessage, TtsSettingsPanel, type SettingsTtsStatus } from "./tts-settings.js";
+import { configurationMessage, engineInUse, TtsSettingsPanel, type SettingsTtsStatus } from "./tts-settings.js";
 
 type Props = {
   workbook: WorkbookRow; backend: VocabularyBackend; onCancel: () => void; onQuit: () => void;
@@ -233,11 +233,12 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
     }
   }
   const editorId = editingEngine && providerIdForEditor(editingEngine);
+  const editedEngine = ttsStatus.getOptions().find(({ id }) => id === editorId);
 
   // Sections stay mounted behind prompts and the engine editor, so their selection survives.
   return <Box flexDirection="column" width={width}>
-    {editingEngine && editorId && ttsEngineEditing ? <TtsEngineEditor engine={editingEngine} width={width} height={height} editing={ttsEngineEditing}
-      status={ttsStatus.read(editorId)?.status} inUse={saved.tts.enabled && saved.tts.providerId === editorId}
+    {editingEngine && editedEngine && ttsEngineEditing ? <TtsEngineEditor engine={editingEngine} width={width} height={height} editing={ttsEngineEditing}
+      status={editedEngine.status} inUse={engineInUse(saved.tts, editedEngine)}
       playbackNotice={ttsStatus.playbackNotice} onQuit={onQuit} onClose={(engineSaved) => {
         setEditingEngine(undefined);
         setNotice(engineSaved ? { text: "Saved.", tone: "success" } : undefined);

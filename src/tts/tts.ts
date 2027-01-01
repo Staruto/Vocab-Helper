@@ -64,6 +64,8 @@ export type TtsProviderRegistration = {
   hosting?: "local" | "cloud";
   /** Short value displayed in Settings; defaults to the registered label. */
   settingsLabel?: string;
+  /** Always speaks its language while speech is on, whichever engine is selected for the others. */
+  automatic?: boolean;
   provider: TtsProvider;
   /** Explicit host availability overrides the provider capability when supplied. */
   available?: boolean;
@@ -124,9 +126,11 @@ export class TtsRouter implements TtsProvider {
     return this.registrations.find((item) => this.availabilityFor(item))?.id ?? this.nullId;
   }
 
-  private selectedRegistration(): TtsProviderRegistration | undefined {
-    const id = this.selectedProviderId;
-    return this.registrations.find((item) => item.id === id);
+  /** The engine that speaks a language: the one that always does, or the one with this ID. */
+  private registrationFor(languageCode: string, id: string | undefined): TtsProviderRegistration | undefined {
+    const automatic = this.requestedId === this.nullId ? undefined
+      : this.registrations.find((item) => item.automatic && item.provider.supports(languageCode));
+    return automatic ?? this.registrations.find((item) => item.id === id);
   }
 
   private availabilityFor(registration: TtsProviderRegistration): boolean {
@@ -167,7 +171,7 @@ export class TtsRouter implements TtsProvider {
   selectProvider(id: string): string { return this.setSelectedProviderId(id); }
 
   configurationErrorForLanguage(languageCode: string): string | undefined {
-    const registration = this.registrations.find((item) => item.id === this.requestedId);
+    const registration = this.registrationFor(languageCode, this.requestedId);
     if (!registration?.provider.supports(languageCode)) return;
     if (!this.getEngineStatus) return registration.provider.getConfigurationError?.();
     const status = this.getEngineStatus(registration.id);
@@ -177,7 +181,7 @@ export class TtsRouter implements TtsProvider {
   supports(languageCode: string): boolean {
     if (this.legacyRouting) return this.registrations.some((registration) => this.availabilityFor(registration) && registration.provider.supports(languageCode));
     if (this.configurationErrorForLanguage(languageCode)) return true;
-    const registration = this.selectedRegistration();
+    const registration = this.registrationFor(languageCode, this.selectedProviderId);
     return Boolean(registration && this.availabilityFor(registration) && registration.provider.supports(languageCode));
   }
 
@@ -192,7 +196,7 @@ export class TtsRouter implements TtsProvider {
     const session = this.beginSession();
     const registration = this.legacyRouting
       ? this.registrations.find((candidate) => this.availabilityFor(candidate) && candidate.provider.supports(request.languageCode))
-      : this.selectedRegistration();
+      : this.registrationFor(request.languageCode, this.selectedProviderId);
     if (!registration || !this.availabilityFor(registration)) { this.finishSession(session); throw new Error(`Selected TTS provider is unavailable.`); }
     const provider = registration.provider;
     if (!provider.supports(request.languageCode)) { this.finishSession(session); throw new Error(`No TTS provider supports language ${request.languageCode}.`); }

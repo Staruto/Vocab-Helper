@@ -43,7 +43,7 @@ test("TTS shows engine metadata, the engine in use separately from focus", { tim
   const a = await app(80, testTtsOptions);
   try {
     let rendered = await openTts(a);
-    assert.match(plain(rendered), /Text-to-speech\s+‹ Enabled ›\s+ENGINE\s+Model\s+Status\s+Voice\s+Hosting\s+VOICEVOX\s+✗ unreachable\s+—\s+local\s+Windows SAPI in use\s+● ready\s+automatic\s+local\s+Azure Speech\s+○ not configured\s+—\s+cloud/);
+    assert.match(plain(rendered), /Text-to-speech\s+‹ Enabled ›\s+JAPANESE ENGINE\s+Model\s+Status\s+Voice\s+Hosting\s+VOICEVOX\s+✗ unreachable\s+—\s+local\s+Windows SAPI in use\s+● ready\s+automatic\s+local\s+Azure Speech\s+○ not configured\s+—\s+cloud/);
     assert.doesNotMatch(plain(rendered), /✓/);
     assert.match(settingsRow(rendered, "Windows SAPI"), /\x1b\[1mWindows SAPI\x1b\[22m/);
     assert.match(settingsRow(rendered, "Windows SAPI"), /\x1b\[38;2;197;168;255m in use/);
