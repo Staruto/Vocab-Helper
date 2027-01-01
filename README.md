@@ -127,12 +127,12 @@ Open `/setting` to see **General  Attributes  Tags  Import  Test  Appearance  TT
 
 - **General** holds the workbook's name, its daily goal, and whether words you keep getting right [wait longer](#longer-waits) (on by default).
 - **Attributes** lists the vocabulary, meanings, language preset, and optional fields, with each one's list column and status.
-- **Tags** lists each tag type with its tags. `/tag` opens this section directly.
+- **Tags** lists each tag type with its tags. The last row of a type, such as **+ Add Part of Speech**, adds a tag to it and stays selected for the next one, and **+ Add tag type** adds a type. `/tag` opens this section directly.
 - **Import** holds how `/import` starts: the source (File or Paste), the default import file, and whether changed words keep or reset their test data.
 - **Test** holds which [types of questions](#test-types) the workbook's tests ask, and how many words `/test` takes (15 at first). `/test` shows both again before it starts, to change them for one session.
 - **Appearance** holds the app-wide display options: tier colors, tier-colored selection (off by default, and only in effect with tier colors on), stars and review marks in the list (both on by default), and homepage progress.
 
-The same keys work in every section: **Enter** edits or renames, **Space** or Left/Right switches a value or shows and hides a list column, **A** adds, and **D** or Del deletes after you confirm with **Y**. You can also add from the **+ Add** rows. In Attributes, **P** makes a meaning the primary one and **I** activates or deactivates a language preset attribute. While editing text, Enter keeps the edit, Ctrl+U clears it, and Esc cancels it.
+The same keys work in every section: **Enter** edits or renames, **Space** or Left/Right switches a value or shows and hides a list column, and **D** or Del deletes after you confirm with **Y**. Enter on a **+ Add** row adds an item. In Attributes, **A** adds too, **P** makes a meaning the primary one and **I** activates or deactivates a language preset attribute. While editing text, Enter keeps the edit, Ctrl+U clears it, and Esc cancels it.
 
 Every change is staged, and a section with changes shows `*`. **Ctrl+S** saves all sections and stays on the page. Esc from the tabs leaves Settings, offering **Save changes**, **Discard changes**, or **Continue editing** when something is unsaved. Saving validates every changed section and commits them together; removals of populated attributes or assigned tags require typing `yes`. The TTS engine editor is the exception: it saves its own fields when you leave it.
 

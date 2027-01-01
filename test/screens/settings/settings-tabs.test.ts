@@ -47,12 +47,13 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     await a.press(down, /> +Topic/);
     await a.press(" ", /Topic +○ hidden/);
     // Long tag lists scroll within the available screen.
-    for (let i = 0; i < 21; i++) {
-      rendered = await a.press(down, i < 20 ? new RegExp(`> +Tag ${String(i).padStart(2, "0")}`) : /> +\+ Add tag type/);
-    }
+    for (let i = 0; i < 20; i++) await a.press(down, new RegExp(`> +Tag ${String(i).padStart(2, "0")}`));
+    await a.press(down, /> +\+ Add Topic/);
+    rendered = await a.press(down, /> +\+ Add tag type/);
     assert.ok(plain(rendered).trimEnd().split("\n").length < 24);
     rendered = await a.press(down);
     assert.match(plain(rendered), /> +\+ Add tag type/);
+    await a.press(up, /> +\+ Add Topic/);
     for (let i = 19; i >= 0; i--) await a.press(up, new RegExp(`> +Tag ${String(i).padStart(2, "0")}`));
     await a.press(up, /> +Topic/);
     rendered = await a.press(up, /←→ tabs/);
