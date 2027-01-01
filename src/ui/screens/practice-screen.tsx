@@ -3,7 +3,7 @@ import { Box, Text, useInput } from "ink";
 import type { EntryRow, WorkbookRow } from "../../data/db.js";
 import { correctReviewDays, REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
 import { meaningChoices } from "../../domain/listening.js";
-import { TEST_TYPE_NAMES, type Question, type TestSettings, type TestType } from "../../domain/questions.js";
+import type { Question, TestSettings } from "../../domain/questions.js";
 import { groupSavedWords } from "../../domain/saved-words.js";
 import { starAdvice, type StarAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
@@ -25,14 +25,13 @@ import { useTtsPlayback } from "../use-tts-playback.js";
 const STAR_ADVICE = { consider: "If it felt easy, star it with Ctrl+T.", recommend: "You know this word well. Star it with Ctrl+T." };
 
 /** What a streak means for the word, or an empty text while it is too short. */
-function streakMessage(streak: number, advice: StarAdvice | null, longerWaits: boolean, openTypes: TestType[]): string {
+function streakMessage(streak: number, advice: StarAdvice | null, longerWaits: boolean): string {
   if (!advice) return "";
   if (!longerWaits) return `${streak} in a row. ${STAR_ADVICE[advice]}`;
-  const nextTest = `Next test in ${correctReviewDays({ starred: false, correctStreak: streak, longerWaits, everyTypeRight: !openTypes.length })} days`;
-  if (advice === "consider") return `${streak} in a row. ${nextTest}. If it felt easy, star it for ${STARRED_REVIEW_DAYS}.`;
-  if (!openTypes.length) return `${streak} in a row. You know this word well. ${nextTest}.`; // It already waits as long as a starred one.
-  const names = openTypes.map((type) => TEST_TYPE_NAMES[type]).join(" and ");
-  return `${streak} in a row. ${nextTest}, and in ${STARRED_REVIEW_DAYS} once ${names} ${openTypes.length === 1 ? "is" : "are"} right too.`;
+  const nextTest = `Next test in ${correctReviewDays({ starred: false, correctStreak: streak, longerWaits })} days`;
+  // A well-known word already waits as long as a starred one.
+  return advice === "recommend" ? `${streak} in a row. You know this word well. ${nextTest}.`
+    : `${streak} in a row. ${nextTest}. If it felt easy, star it for ${STARRED_REVIEW_DAYS}.`;
 }
 
 /** What the last answer or mark means for the word. */
@@ -42,9 +41,7 @@ function wordMessage(practice: PracticeState, longerWaits: boolean): string {
   if (starred) return `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.`;
   if (starred === false && practice.current?.entry.starred) return "Star removed.";
   const streak = practiceStreak(practice);
-  // The type that was just right is not open anymore.
-  const openTypes = practice.current?.openTypes.filter((type) => type !== practice.current!.type) ?? [];
-  return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits, openTypes);
+  return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits);
 }
 
 /** What Tab does before the answer. A sentence that has a translation starts without a meaning, so Tab can also hide it again. */

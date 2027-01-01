@@ -262,8 +262,6 @@ A word that you answer correctly on the first try in several sessions in a row w
 | 3 or 4 | 30 days |
 | 5 or more | 60 days, like a starred word |
 
-The 60 days also need the word to be right in every [type of question](#test-types) that is on in `/setting` → **Test**, counting its last test of each type. Until then it waits 30 days.
-
 A wrong answer starts the count again. So does marking the word to [review soon](#review-soon), because you were not sure of it. To keep every word without a star at 15 days, turn off `/setting` → **General** → **Longer waits**. Each workbook has its own setting. Changing it moves the next deadline of the words it applies to, counted from Last tested, so turning it off can make some of them due at once. Starred words and words marked to review soon keep their deadlines.
 
 ### Review soon

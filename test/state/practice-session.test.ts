@@ -23,7 +23,7 @@ function answer(state: ReturnType<typeof createPracticeSessionState>, value: str
 
 /** A question that asks for a word with these sentences. */
 function sentenceQuestion(id: number, sentences: string[], translation = "translated"): Question {
-  return { entry: entry(id), type: "sentence", openTypes: [], sentences: sentences.map((text) => ({ sentence: [{ text, highlight: false }, { text: `word${id}`, highlight: true }], translation })) };
+  return { entry: entry(id), type: "sentence", sentences: sentences.map((text) => ({ sentence: [{ text, highlight: false }, { text: `word${id}`, highlight: true }], translation })) };
 }
 
 /** Goes on to the next question. After a mistake, that takes a look at the answer first. */

@@ -113,30 +113,15 @@ test("the types of one test can be others than the saved ones, and new words wai
   });
 });
 
-test("a word right 5 times in a row waits 60 days only when it was right in every type that is on", () => {
-  withRepository(({ repository, workbook, add, practice }) => {
-    const waits = (id: number) => [15, 30, 60].find((days) => repository.getEntry(id)!.nextTestDeadline === addCalendarDays(DAY, days));
-    const setTypes = (...types: TestType[]) => repository.updateWorkbookSettingsSections(workbook.id, { test: { types, words: 15 } });
-    /** The wait that a word gets when it loses its star, which is counted from its last test. */
-    const unstarred = (id: number) => { repository.setStarred(id, true); repository.setStarred(id, false); return waits(id); };
-    const [meaningOnly, both] = ["机", "椅子"].map(add);
-    for (let session = 0; session < 5; session++) practice(meaningOnly, "meaning", true);
-    assert.equal(waits(meaningOnly), 30); // Its sentence was never asked.
-    practice(meaningOnly, "sentence", true);
-    assert.equal(waits(meaningOnly), 60);
-
-    practice(both, "sentence", false, true);
-    for (let session = 0; session < 5; session++) practice(both, "meaning", true);
-    repository.decreasePriority(both);
-    assert.equal(unstarred(both), 30); // Missed in the sentence, and not right in it since.
-    setTypes("meaning");
-    assert.equal(waits(both), 30); // Turning a type off changes nothing for words until they are tested or marked again.
-    assert.equal(unstarred(both), 60);
-    setTypes("meaning", "sentence");
-    repository.updateWorkbookSettingsSections(workbook.id, { longerWaits: false });
-    assert.deepEqual([waits(meaningOnly), waits(both)], [15, 15]);
-    repository.updateWorkbookSettingsSections(workbook.id, { longerWaits: true });
-    assert.deepEqual([waits(meaningOnly), waits(both)], [60, 30]);
+test("only right answers in a row decide how long a word waits, whatever types they had", () => {
+  withRepository(({ repository, add, practice }) => {
+    const id = add("机");
+    practice(id, "sentence", false, true);
+    const waits = (["meaning", "meaning", "listening", "meaning", "meaning"] as const).map((type) => {
+      practice(id, type, true);
+      return [15, 30, 60].find((days) => repository.getEntry(id)!.nextTestDeadline === addCalendarDays(DAY, days));
+    });
+    assert.deepEqual(waits, [15, 15, 30, 30, 60]); // The sentence is still missed.
   });
 });
 

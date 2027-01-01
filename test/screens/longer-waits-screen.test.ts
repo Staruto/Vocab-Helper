@@ -16,7 +16,7 @@ test("turning off longer waits in Settings brings a word back to 15 days", { tim
     await key("/setting", /\/setting/);
     await key(ENTER, /Daily goal/);
     await key(DOWN, /> Daily goal/);
-    assert.match(await key(DOWN, /> Longer waits +‹ On ›/), /Words right 3 times in a row wait 30 days, and 5 times 60 days if every type\s+of question was right\./);
+    assert.match(await key(DOWN, /> Longer waits +‹ On ›/), /Words right 3 times in a row wait 30 days, and 5 times 60 days\./);
     assert.match(await key(" ", /> Longer waits \* +‹ Off ›/), /Words without a star wait 15 days at most/);
     await key("\x13", /Saved\./);
     await key(ESC, /←→ tabs/);
@@ -31,7 +31,7 @@ test("turning off longer waits in Settings brings a word back to 15 days", { tim
   });
 });
 
-test("a word right 5 times in a row waits 30 days while a type is still open, because it was off for this test", { timeout: 30_000 }, async () => {
+test("a word right 5 times in a row waits 60 days, although this test had no sentences", { timeout: 30_000 }, async () => {
   await withTui(24, (repository) => {
     const workbook = repository.createWorkbook("Waits", "日本語", "JP");
     const { id } = repository.addEntry(workbook.id, "机", "desk", undefined, presetAttributes(workbook, { example_sentence_1: "これは机です。" }));
@@ -46,11 +46,11 @@ test("a word right 5 times in a row waits 30 days while a type is still open, be
     await key(LEFT, /Meaning +‹ On › +1 word [^]*Sentence +‹ Off ›/);
     await key(ENTER, /Question 1 of 1/);
     await key("机", /> 机/);
-    assert.match(await key(ENTER, /Correct!/), /^ +5 in a row\. Next test in 30 days, and in 60 once Sentence is right too\.\s*$/m);
+    assert.match(await key(ENTER, /Correct!/), /^ +5 in a row\. You know this word well\. Next test in 60 days\.\s*$/m);
     await key(ENTER, /Test finished/);
     assert.match(await key(ENTER, /Question 1 of 1/), /Primary Meaning\s+desk/); // Another test keeps the choices of the first one.
     await key(ESC, /Page 1\/1/);
     await key("/view 1", /\/view 1/);
-    await key(ENTER, /next test [^]*in 30 days/);
+    await key(ENTER, /next test [^]*in 60 days/);
   });
 });

@@ -37,8 +37,6 @@ export type Question = {
   type: TestType;
   /** What a Sentence question can show, beginning with the sentence for the first round. Each retry round shows the next one. */
   sentences: ExampleSentence[];
-  /** Types that are on in Settings and that the word was not right in yet, which can include this one. They keep it from the longest wait. */
-  openTypes: TestType[];
 };
 
 type TestedWorkbook = Pick<WorkbookRow, "metadataAttributes" | "testSettings" | "vocabularyLanguageCode" | "wordCount">;
@@ -66,18 +64,10 @@ function possibleTypes(workbook: TestedWorkbook, types: TestType[], sentences: E
   return possible.length ? possible : ["meaning"];
 }
 
-function lastResults(workbook: TestedWorkbook, sentences: ExampleSentence[], history: TypeHistory[]): TypeResult[] {
-  return possibleTypes(workbook, workbook.testSettings.types, sentences).map((type) => ({ type, right: history.find((past) => past.type === type)?.right ?? null }));
-}
-
 /** The last result of each type that is on in Settings and can ask for the word. */
 export function typeResults(workbook: TestedWorkbook, entry: EntryRow, history: TypeHistory[]): TypeResult[] {
-  return lastResults(workbook, questionSentences(workbook.metadataAttributes, entry), history);
-}
-
-/** Whether the word was right in every type that is on in Settings and can ask for it. */
-export function isEveryTypeRight(workbook: TestedWorkbook, entry: EntryRow, history: TypeHistory[]): boolean {
-  return typeResults(workbook, entry, history).every(({ right }) => right);
+  return possibleTypes(workbook, workbook.testSettings.types, questionSentences(workbook.metadataAttributes, entry))
+    .map((type) => ({ type, right: history.find((past) => past.type === type)?.right ?? null }));
 }
 
 /** A word that a test can take. Its `draw`, a random number from 0 up to 1, chooses between several types that it has not had yet. */
@@ -109,9 +99,6 @@ export function planQuestions(workbook: TestedWorkbook, words: TestedWord[], typ
     const { entry, history } = word, sentences = questionSentences(workbook.metadataAttributes, entry);
     const type = nextType(possibleTypes(workbook, types, sentences), word);
     const first = (history.find((past) => past.type === type)?.tests ?? 0) % sentences.length;
-    return {
-      entry, type, sentences: type === "sentence" ? [...sentences.slice(first), ...sentences.slice(0, first)] : [],
-      openTypes: lastResults(workbook, sentences, history).filter(({ right }) => !right).map((result) => result.type),
-    };
+    return { entry, type, sentences: type === "sentence" ? [...sentences.slice(first), ...sentences.slice(0, first)] : [] };
   });
 }

@@ -7,7 +7,7 @@ import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/languag
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
 import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
-import { isEveryTypeRight, planQuestions, TEST_TYPES, typeResults, wordsForTypes, type PracticeWord, type Question, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
+import { planQuestions, TEST_TYPES, typeResults, wordsForTypes, type PracticeWord, type Question, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
 import type { SavedWord } from "../domain/saved-words.js";
 import { knownStreak, LIKELY_KNOWN_STREAK, nextStreak } from "../domain/streak.js";
 export { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
@@ -711,7 +711,7 @@ export class VocabularyRepository {
   }
   /** Days until the next test of a word without errors. */
   private correctDays(workbook: WorkbookRow, entry: EntryRow): number {
-    return correctReviewDays({ ...entry, longerWaits: workbook.longerWaits, everyTypeRight: isEveryTypeRight(workbook, entry, this.typeHistory(entry.id)) });
+    return correctReviewDays({ ...entry, longerWaits: workbook.longerWaits });
   }
   /** Adds or removes the star of a tested, error-free entry and reschedules it from its last test. A new star replaces the review-soon mark. */
   setStarred(entryId: number, starred: boolean): EntryRow {
