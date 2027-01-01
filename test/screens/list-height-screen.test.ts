@@ -113,7 +113,7 @@ test("workbook page fits short terminals, shows full help, and Esc closes the pa
 
     await key("/help", /Show command help/);
     text = assertFits(await key("\r", /Help - Height test/), 24);
-    for (const name of ["list", "search", "add", "import", "edit", "delete", "menu", "help", "setting", "tag", "view", "profile", "test", "exit"]) {
+    for (const name of ["list", "search", "add", "import", "edit", "export", "delete", "menu", "help", "setting", "tag", "view", "profile", "test", "exit"]) {
       assert.match(text, new RegExp(`/${name} `));
     }
     assert.match(text, /Esc clears a command or search/);

@@ -13,13 +13,14 @@ A modern TypeScript TUI for vocabulary memorization.
 - Prioritized practice with learning statistics
 - Normalized SQLite storage
 - Previewed labeled-text imports into the open workbook, from a UTF-8 file or pasted text
+- Single words copied to the clipboard as the same text
 
 ## Requirements
 
 - Node 24 LTS or newer
 - npm
 
-Japanese audio uses Windows SAPI by default on Windows. VOICEVOX, AivisSpeech, and Azure Speech can be configured and checked on Windows, macOS, and Linux. English audio uses Phonon. Playback requires Windows. Generated WAV files, except those of Windows SAPI, are cached in the operating system cache directory.
+Japanese audio uses Windows SAPI by default on Windows. VOICEVOX, AivisSpeech, and Azure Speech can be configured and checked on Windows, macOS, and Linux. English audio uses Phonon. Playback requires Windows, and so does copying a word with `/export`. Generated WAV files, except those of Windows SAPI, are cached in the operating system cache directory.
 
 VOICEVOX and [AivisSpeech](https://aivis-project.com/speech/) are local engines: install and run them separately, and follow the license terms for the selected speaker/model. [Phonon](https://github.com/gradium-ai/xn-ptts) is a local program that the app starts for each text; see [English speech](#english-speech). Azure Speech usage is subject to Microsoft's service terms and the selected voice's availability.
 
@@ -229,6 +230,10 @@ English: vacation
 ```
 
 Saving through `/edit` lets you preserve test data or reset its test count, error count, last-tested time, and next-test deadline. Resetting returns the entry to the gray, untested tier. Updates through `/import` offer the same choice in the preview. When resetting is chosen, changes to vocabulary, meanings, optional fields, or assigned tags trigger the reset. Identical edits and imports preserve the test record.
+
+## Export
+
+`/export` copies the selected word to the clipboard, and `/export 12` the word with that ID. The text has the [import format](#import), with the labels and tags of the word's own workbook, so it can be pasted into `/add`, edit mode, `/import paste`, or another app. Empty fields are left out. The word's ID, its marks, and its test history stay in the app.
 
 ## Practice
 

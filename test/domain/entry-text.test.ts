@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TagType, WorkbookRow } from "../../src/data/db.js";
-import { addMissingFields, compareEntryText, fieldNameLength, formatEntryText, pasteEntryText, readEntryText, setEntryTextTags, tagTypeAt } from "../../src/domain/entry-text.js";
+import { addMissingFields, compareEntryText, exportEntryText, fieldNameLength, formatEntryText, pasteEntryText, readEntryText, setEntryTextTags, tagTypeAt } from "../../src/domain/entry-text.js";
 import { parseLabeledTextImport } from "../../src/domain/import.js";
 
 const field = (key: string, label: string) => ({ key, label, role: "optional" as const, languageCode: null, required: false, visible: false, displayOrder: 1 });
@@ -42,6 +42,19 @@ test("a word survives the way to text and back, also with commas in tags and fie
   assert.deepEqual(issues, []);
   assert.deepEqual(content, { vocabulary: "close", meanings: ["shut"], attributes: { kana: "", one: "a: b", two: "Type: x" }, tagIds: [2, 3] });
   assert.deepEqual(parseLabeledTextImport("日本語: x\nType: a、 a, b、c", workbook, tagTypes).entries[0].tagIds, [3, 2]);
+});
+
+test("an exported word leaves out empty fields, unless their order tells fields with one name apart", () => {
+  const entry = { vocabulary: "閉める", meanings: ["to close"], attributes: { kana: " ", one: "窓を\n閉める" }, tags: [] } as unknown as Parameters<typeof exportEntryText>[0];
+  const text = exportEntryText(entry, context);
+  assert.equal(text, "日本語: 閉める\nEnglish: to close\nExample 1: 窓を 閉める");
+  const imported = parseLabeledTextImport(text, workbook, tagTypes);
+  assert.deepEqual([imported.issues, imported.entries], [[], [{ vocabulary: "閉める", meanings: ["to close"], attributes: { one: "窓を 閉める" }, tagIds: [] }]]);
+
+  const shared = { workbook: { ...workbook, metadataAttributes: [field("one", "Example"), field("two", "Example")] } as WorkbookRow, tagTypes };
+  const second = exportEntryText({ ...entry, attributes: { two: "店を閉める" } }, shared);
+  assert.equal(second, "日本語: 閉める\nEnglish: to close\nExample: \nExample: 店を閉める");
+  assert.equal(readEntryText(second, shared).attributes.two, "店を閉める");
 });
 
 test("fields can be added, tags written, and names measured", () => {

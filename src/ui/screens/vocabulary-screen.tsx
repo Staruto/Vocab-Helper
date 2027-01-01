@@ -260,10 +260,10 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       return;
     }
 
-    if (lower === "view" || lower === "edit" || lower === "delete") {
+    if (lower === "view" || lower === "edit" || lower === "delete" || lower === "export") {
       const entry = commandEntry(lower, args[0]);
       if (!entry) return;
-      if (lower === "delete") dispatchIntent({ type: "commandSubmitted", raw: `/delete ${entry.id}` });
+      if (lower === "delete" || lower === "export") dispatchIntent({ type: "commandSubmitted", raw: `/${lower} ${entry.id}` });
       else openEntry(entry, lower === "edit", true);
       return;
     }
