@@ -2,27 +2,42 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { stripVTControlCharacters as plain } from "node:util";
 import { createPresetAttributes } from "../../../src/domain/attributes.js";
-import { app, selectedTab, down, esc, right } from "../../support/settings-app.js";
+import { app, selectedTab, down, esc, right, up } from "../../support/settings-app.js";
 
 test("/tag opens the Tags section, where tags can be added, renamed and removed", { timeout: 30_000 }, async () => {
   const a = await app(80);
   try {
     await a.frame(/> Settings keyboard test/); await a.press("\r", /Page 1\/1/);
     await a.press("/tag", /\/tag/);
-    selectedTab(await a.press("\r", /> +Topic/), "Tags", false);
-    await a.press("a", /New tag in Topic/); await a.press("tag 00", /> +tag 00/);
-    await a.press("\r", /Tag names in Topic must be unique/);
-    await a.press("\x15"); await a.press("Extra", /> +Extra/); await a.press("\r", /21 tags/);
+    let rendered = await a.press("\r", /> +Topic/);
+    selectedTab(rendered, "Tags", false);
+    assert.match(plain(rendered), /Enter rename · Space show\/hide · D delete/);
+    assert.match(plain(await a.press("a")), /> Topic[^]*Topic: shown as a column/); // Only the add rows add.
     await a.press("\r", /type a new name/); await a.press("s", /> Topics +● shown/); await a.press("\r", /Topics: shown as/);
     await a.press(down, /> +Tag 00/); await a.press(down, /> +Tag 01/);
     await a.press("d", /Delete Tag 01\? No words use it/);
     await a.press("y", /Tag 01 will be deleted when you save/);
+    for (let i = 2; i < 20; i++) await a.press(down, new RegExp(`> +Tag ${String(i).padStart(2, "0")}`));
+    rendered = await a.press(down, /> +\+ Add Topics[^]*Add a tag to Topics\./);
+    assert.match(plain(rendered), /↑↓ choose · Enter add · Ctrl\+S save · Esc/);
+    assert.match(plain(await a.press("d")), /Add a tag to Topics\./); // There is nothing to delete or hide.
+    assert.match(plain(await a.press(" ")), /Add a tag to Topics\./);
+    await a.press("\r", /New tag in Topics/); await a.press("tag 00", /> +tag 00/);
+    await a.press("\r", /Tag names in Topics must be unique/);
+    await a.press("\x15"); await a.press("Extra", /> +Extra/);
+    await a.press("\r", /Extra *\n +> +\+ Add Topics/); // Enter adds the next one.
+    await a.press("\r", /New tag in Topics/); await a.press("More", /> +More/); await a.press("\r", /More *\n +> +\+ Add Topics/);
+    await a.press(down, /> +\+ Add tag type/);
+    await a.press("\r", /New tag type/); await a.press("Level", /> Level +○ hidden +new/); await a.press("\r", /> Level +○ hidden +0 tags/);
+    await a.press(down, /> +\+ Add Level/); await a.press("\r", /New tag in Level/); await a.press("N5"); await a.press("\r", /N5 *\n +> +\+ Add Level/);
+    await a.press(up, /> +N5/); await a.press(up, /> Level +○ hidden +1 tag /);
+    await a.press("d", /Delete Level and its 1 tag\?/); await a.press("y", /> \+ Add tag type[^]*Level deleted\./);
     await a.leave(/Unsaved settings changes/); await a.press("\r", /Page 1\/1/);
     a.read((r) => {
-      const [type] = r.listTagTypes(a.workbook.id);
+      const [type, ...others] = r.listTagTypes(a.workbook.id);
       const names = type.tags.map(({ name }) => name);
-      assert.equal(type.name, "Topics"); assert.equal(names.length, 20);
-      assert.ok(names.includes("Extra") && !names.includes("Tag 01"));
+      assert.equal(type.name, "Topics"); assert.equal(names.length, 21); assert.equal(others.length, 0);
+      assert.ok(names.includes("Extra") && names.includes("More") && !names.includes("Tag 01"));
       assert.equal(r.getEntry(a.entry.id)?.tags.length, 1);
     });
   } finally { await a.close(); }
