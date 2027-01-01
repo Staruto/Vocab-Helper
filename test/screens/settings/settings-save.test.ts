@@ -14,7 +14,9 @@ test("Ctrl+S saves every changed section in place", { timeout: 30_000 }, async (
     await a.press(up, /> Name/); await a.press(up, /←→ tabs/); await a.press(right, /Fields that every word/);
     await a.press(down, /> +Word/); const meanings = await a.press(down, /> +Meaning/);
     assert.match(plain(meanings), /Meanings {2}1 of 5/);
-    const adding = plain(await a.press("a", /New meaning: type a name/));
+    assert.match(plain(await a.press("a")), /> +Meaning[^]*Meaning: primary meaning[^]*Enter rename · Space show\/hide · Ctrl\+S save · Esc/); // Only the add rows add.
+    await a.press(down, /> \+ Add meaning/);
+    const adding = plain(await a.press("\r", /New meaning: type a name/));
     assert.match(adding, /Meanings {2}2 of 5/);
     assert.match(adding, /^ {2}> +○ hidden +new *$/m);
     assert.doesNotMatch(adding, /\+ Add meaning/);
