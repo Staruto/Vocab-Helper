@@ -41,6 +41,7 @@ test("a word right 5 times in a row waits 30 days while a type is still open, be
     await key("/test", /\/test/);
     await key(ENTER, /Sentence +‹ On › +1 word /);
     await key(UP, /> Words/);
+    await key(UP, /> Listening/);
     await key(UP, /> Sentence/);
     await key(LEFT, /Meaning +‹ On › +1 word /);
     await key(ENTER, /Question 1 of 1/);

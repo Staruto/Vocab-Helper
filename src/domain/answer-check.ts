@@ -17,7 +17,8 @@ function singleMeanings(text: string): string[] {
   return text.toLowerCase().replace(/\([^)]*\)|（[^）]*）/g, "").split(/[;,/、，；／]/).map((meaning) => meaning.trim().replace(/^(?:to|an?|the) /, "")).filter(Boolean);
 }
 
-function sharesMeaning(left: string, right: string): boolean {
+/** Whether two texts have a single meaning in common. */
+export function sharesMeaning(left: string, right: string): boolean {
   const meanings = singleMeanings(right);
   return singleMeanings(left).some((meaning) => meanings.includes(meaning));
 }

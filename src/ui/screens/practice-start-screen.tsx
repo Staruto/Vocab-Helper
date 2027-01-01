@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { WorkbookRow } from "../../data/db.js";
-import { TEST_TYPES, TEST_TYPE_DETAILS, TEST_TYPE_NAMES, TEST_TYPE_TASKS, type Question, type TestSettings } from "../../domain/questions.js";
+import { TEST_TYPES, TEST_TYPE_DETAILS, TEST_TYPE_NAMES, TEST_TYPE_TASKS, workbookTestTypes, type Question, type TestSettings, type TestType } from "../../domain/questions.js";
+import type { TtsProvider } from "../../tts/tts.js";
 import { EntryPageRow } from "../components/entry-details.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
@@ -14,7 +15,6 @@ import { displayWidth, wrapSpans } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, TABLE_LINE_COLOR } from "../theme.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 
-const ROWS = [...TEST_TYPES, "words", "start"] as const;
 const MARKER_WIDTH = rowMarker(false).length;
 const TASK_WIDTH = Math.max(...TEST_TYPES.map((type) => TEST_TYPE_TASKS[type].length));
 
@@ -29,26 +29,41 @@ const DETAILS = {
 };
 const LONGEST_DETAIL = Math.max(...[TYPE_RULE, DETAILS.words, DETAILS.start].map(displayWidth));
 
+/** Why Listening cannot be used right now, or undefined when it can. */
+function listeningProblem(tts: TtsProvider): string | undefined {
+  const hasVoice = tts.supports("JP") && !tts.configurationErrorForLanguage?.("JP");
+  return hasVoice ? tts.playbackUnavailable : "Listening needs a voice. Set one up in Settings, Text-to-speech.";
+}
+
+/** The types from Settings that a test can use right now. Without a voice, Listening is left out. */
+export function askableTypes(workbook: WorkbookRow, tts: TtsProvider): TestType[] {
+  const askable = workbookTestTypes(workbook).filter((type) => workbook.testSettings.types.includes(type) && (type !== "listening" || !listeningProblem(tts)));
+  return askable.length ? askable : ["meaning"];
+}
+
 /** What `/test` opens: the choices from Settings, to change for one test, and how many of its words get each type. */
-export function PracticeStartScreen({ workbook, onStart, onCancel, onQuit }: {
-  workbook: WorkbookRow; onStart: (settings: TestSettings, questions: Question[]) => void; onCancel: () => void; onQuit: () => void;
+export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }: {
+  workbook: WorkbookRow; tts: TtsProvider; onStart: (settings: TestSettings, questions: Question[]) => void; onCancel: () => void; onQuit: () => void;
 }): JSX.Element {
   const { width, height } = useTerminalSize();
   // The words stay the same while the settings change, and the test asks exactly these questions.
   const [order] = useState(() => backend.listPracticeOrder(workbook.id));
   const [{ due, rest }] = useState(() => workbookDetail(backend.listWorkbooks().find(({ id }) => id === workbook.id)!));
-  const [settings, setSettings] = useState<TestSettings>({ ...workbook.testSettings, words: Math.min(workbook.testSettings.words, order.length) });
+  const [settings, setSettings] = useState<TestSettings>({ types: askableTypes(workbook, tts), words: Math.min(workbook.testSettings.words, order.length) });
   const questions = useMemo(() => backend.listPracticeQuestions(workbook.id, order.slice(0, settings.words), settings.types), [workbook.id, order, settings]);
-  const [selected, setSelected] = useState(ROWS.length - 1);
+  const types = workbookTestTypes(workbook);
+  const rows = [...types, "words", "start"] as const;
+  const [selected, setSelected] = useState(rows.length - 1);
   const [notice, setNotice] = useState("");
-  const row = ROWS[selected];
+  const row = rows[selected];
+  const problem = listeningProblem(tts);
 
   function change(step: 1 | -1): void {
     setNotice("");
-    if (row === "start") return;
+    if (row === "start" || (row === "listening" && problem)) return;
     if (row === "words") return setSettings({ ...settings, words: stepWords(settings.words, step, order.length) });
-    const types = TEST_TYPES.filter((type) => (type === row) !== settings.types.includes(type));
-    if (types.length) setSettings({ ...settings, types });
+    const next = types.filter((type) => (type === row) !== settings.types.includes(type));
+    if (next.length) setSettings({ ...settings, types: next });
     else setNotice("At least one type of question stays on.");
   }
 
@@ -56,7 +71,7 @@ export function PracticeStartScreen({ workbook, onStart, onCancel, onQuit }: {
     if (key.ctrl && input === "c") onQuit();
     else if (key.escape) onCancel();
     else if (key.return) onStart(settings, questions);
-    else if (key.upArrow || key.downArrow) { setNotice(""); setSelected((selected + (key.upArrow ? ROWS.length - 1 : 1)) % ROWS.length); }
+    else if (key.upArrow || key.downArrow) { setNotice(""); setSelected((selected + (key.upArrow ? rows.length - 1 : 1)) % rows.length); }
     else if (key.leftArrow) change(-1);
     else if (key.rightArrow || input === " ") change(1);
   });
@@ -67,7 +82,7 @@ export function PracticeStartScreen({ workbook, onStart, onCancel, onQuit }: {
   const { topRows, compact } = questionLayout(height, 1, 1);
   const blank = <BlankRows count={compact ? 0 : 1} />;
   const today = `today ${workbook.todayPracticeCount}${workbook.dailyGoal === null ? "" : `/${workbook.dailyGoal}`}`;
-  const detail = row === "words" || row === "start" ? DETAILS[row] : hasTasks(columns) ? TYPE_RULE : TEST_TYPE_DETAILS[row];
+  const detail = row === "words" || row === "start" ? DETAILS[row] : row === "listening" && problem ? problem : hasTasks(columns) ? TYPE_RULE : TEST_TYPE_DETAILS[row];
   const detailWidth = Math.max(1, boxWidth - MARKER_WIDTH);
   const detailLines = wrapSpans([{ text: notice || detail, color: notice ? undefined : AUXILIARY_TEXT_COLOR }], detailWidth);
   const hints: KeyHint[] = [["↑↓ choose", "↑↓"], ...(row === "start" ? [] : [["←→ change", "←→"] as const]), "Enter start", "Esc back"];
@@ -80,7 +95,7 @@ export function PracticeStartScreen({ workbook, onStart, onCancel, onQuit }: {
     {blank}{blank}
     <Box width={width} justifyContent="center"><Box width={boxWidth} flexDirection="column">
       <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{rowMarker(false)}{"Test type".padEnd(columns.name + columns.value)}In this test</Text>
-      {TEST_TYPES.map((type) => {
+      {types.map((type) => {
         const on = settings.types.includes(type), focused = row === type;
         const count = questions.filter((question) => question.type === type).length;
         return <SettingRow key={type} focused={focused} width={boxWidth} cells={[
@@ -88,7 +103,7 @@ export function PracticeStartScreen({ workbook, onStart, onCancel, onQuit }: {
           { text: `‹ ${on ? "On" : "Off"} ›`.padEnd(columns.value) },
           { text: (on || count ? countWords(count) : "").padEnd(columns.words), color: count ? undefined : AUXILIARY_TEXT_COLOR },
           // The meaning steps in for words that the other types cannot ask for.
-          { text: !hasTasks(columns) ? "" : !on && count ? "only for words without a sentence" : TEST_TYPE_TASKS[type], color: AUXILIARY_TEXT_COLOR },
+          { text: !hasTasks(columns) ? "" : !on && count ? "only for words without a sentence" : type === "listening" && problem ? "needs a voice" : TEST_TYPE_TASKS[type], color: AUXILIARY_TEXT_COLOR },
         ]} />;
       })}
       {blank}

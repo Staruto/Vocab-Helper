@@ -95,6 +95,10 @@ export type Intent =
   | { type: "practiceAnswerSubmitted"; answer: string }
   | { type: "practiceAnswerRetried" }
   | { type: "practiceAnswerRevealed" }
+  | { type: "practiceWordHeard" }
+  | { type: "practiceMeaningSelected"; entryId: number }
+  | { type: "practiceMeaningChosen"; entryId: number | null }
+  | { type: "practiceListeningSkipped" }
   | { type: "practiceStarToggled" }
   | { type: "practiceReviewSoonToggled" }
   | { type: "practiceDetailRequested" }
@@ -326,6 +330,18 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   }
   if (intent.type === "practiceAnswerRevealed") {
     return applyPracticeSession(state, { type: "answerRevealed" });
+  }
+  if (intent.type === "practiceWordHeard") {
+    return applyPracticeSession(state, { type: "wordHeard" });
+  }
+  if (intent.type === "practiceMeaningSelected") {
+    return applyPracticeSession(state, { type: "meaningSelected", entryId: intent.entryId });
+  }
+  if (intent.type === "practiceMeaningChosen") {
+    return applyPracticeSession(state, { type: "meaningChosen", entryId: intent.entryId });
+  }
+  if (intent.type === "practiceListeningSkipped") {
+    return applyPracticeSession(state, { type: "listeningSkipped" });
   }
   if (intent.type === "practiceStarToggled") {
     return applyPracticeSession(state, { type: "starToggled" });

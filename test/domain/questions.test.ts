@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow, type WorkbookRow } from "../../src/data/db.js";
-import { isEveryTypeRight, nextQuestion, questionSentences, typeResults, type TestType, type TypeHistory } from "../../src/domain/questions.js";
+import { isEveryTypeRight, planQuestions, questionSentences, typeResults, type Question, type TestedWord, type TestType, type TypeHistory } from "../../src/domain/questions.js";
 import { presetAttributes } from "../support/questions.js";
 
+const nextQuestion = (workbook: WorkbookRow, entry: EntryRow, history: TypeHistory[], types?: TestType[]): Question => planQuestions(workbook, [{ entry, history }], types)[0];
 const past = (type: TestType, tests: number, right: boolean): TypeHistory => ({ type, tests, right });
 
 function withWord(presets: Record<string, string>, run: (workbook: WorkbookRow, entry: EntryRow) => void): void {
@@ -71,9 +72,8 @@ test("a test can use fewer types than Settings, which decide what still keeps a 
     assert.deepEqual(ask(["meaning"], past("meaning", 4, true)), ["meaning", ["sentence"]]);
     assert.deepEqual(ask(["meaning"], past("sentence", 1, false), past("meaning", 4, true)), ["meaning", ["sentence"]]);
     assert.deepEqual(ask(["meaning"], past("sentence", 1, true), past("meaning", 4, true)), ["meaning", []]);
-    // The type that is asked can be right in a moment, so it is not one of them.
-    assert.deepEqual(ask(undefined, past("meaning", 4, true)), ["sentence", []]);
-    assert.deepEqual(ask(undefined), ["meaning", ["sentence"]]);
+    assert.deepEqual(ask(undefined, past("meaning", 4, true)), ["sentence", ["sentence"]]);
+    assert.deepEqual(ask(undefined), ["meaning", ["meaning", "sentence"]]);
   });
 });
 
@@ -84,4 +84,34 @@ test("every Sentence test of a word begins with another of its sentences", () =>
     assert.deepEqual(sentences(1), ["二つ", "三つ", "一つ"]);
     assert.deepEqual(sentences(5), ["三つ", "一つ", "二つ"]);
   });
+});
+
+test("a word that could get several types gets the one with the fewest questions in the test", () => {
+  const types: TestType[] = ["meaning", "sentence", "listening"];
+  const repository = new VocabularyRepository(":memory:");
+  try {
+    const { id } = repository.createWorkbook("N4", "日本語", "JP");
+    const add = (count: number, hasSentence: boolean, ...history: TypeHistory[]): TestedWord[] => Array.from({ length: count }, () => {
+      const workbook = repository.getWorkbook(id)!, vocabulary = `単語${workbook.wordCount}`;
+      return { entry: repository.addEntry(id, vocabulary, "word", undefined, presetAttributes(workbook, hasSentence ? { example_sentence_1: `これは${vocabulary}です。` } : {})), history };
+    });
+    const count = (words: TestedWord[]) => types.map((type) => planQuestions(repository.getWorkbook(id)!, words, types).filter((question) => question.type === type).length);
+    const open = add(9, true, past("meaning", 1, true));
+    assert.deepEqual(count(open), [0, 5, 4]);
+    assert.deepEqual(count([...open, ...add(3, true, past("meaning", 1, true), past("listening", 1, false))]), [0, 6, 6]); // These come back to Listening, which the others make up for.
+    assert.deepEqual(count([...open, ...add(3, false, past("meaning", 1, true))]), [0, 6, 6]); // Without a sentence, only Listening is left.
+    assert.deepEqual(count(add(4, true)), [4, 0, 0]); // New words always start with their meaning.
+  } finally { repository.close(); }
+});
+
+test("only Japanese words can be heard, and only when there are enough other meanings", () => {
+  const repository = new VocabularyRepository(":memory:");
+  try {
+    const type = (languageCode: string, words: number): TestType => {
+      const { id } = repository.createWorkbook(`${languageCode} ${words}`, "Words", languageCode);
+      const entries = Array.from({ length: words }, (_, index) => repository.addEntry(id, `word${index}`, `meaning${index}`));
+      return nextQuestion(repository.getWorkbook(id)!, entries[0], [past("meaning", 1, true)], ["meaning", "listening"]).type;
+    };
+    assert.deepEqual([type("JP", 4), type("JP", 3), type("EN", 4)], ["listening", "meaning", "meaning"]);
+  } finally { repository.close(); }
 });

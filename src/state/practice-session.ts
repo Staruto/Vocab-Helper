@@ -23,8 +23,12 @@ export type PracticeSessionState = {
   feedback: string | null;
   /** Why the last answer was not counted, until the next one is typed. */
   notCounted: string | null;
-  /** The word is on the page: at once after a right answer, and on request after a wrong one. */
+  /** The word is on the page: at once after a right answer, and on request after a wrong one. A Listening question always shows it at once. */
   answerShown: boolean;
+  /** The word of a Listening question was heard, so its meanings are on the page. */
+  heard: boolean;
+  /** The selected meaning of a Listening question, and after the answer the chosen one, by the entry that it belongs to. */
+  chosen: number | null;
   results: PracticeSessionResult[];
   completedDay: string | null;
   /** Once the results are saved, the questions that were wrong the first time. */
@@ -40,6 +44,11 @@ export type PracticeSessionIntent =
   | { type: "answerSubmitted"; answer: string }
   | { type: "answerRetried" }
   | { type: "answerRevealed" }
+  | { type: "wordHeard" }
+  | { type: "meaningSelected"; entryId: number }
+  /** Answers a Listening question, with null for "don't know". */
+  | { type: "meaningChosen"; entryId: number | null }
+  | { type: "listeningSkipped" }
   | { type: "detailRequested" }
   | { type: "detailClosed" }
   | { type: "continued" }
@@ -66,6 +75,9 @@ export type PracticeSessionContext = {
   savedWords: SavedWords;
 };
 
+/** What every question starts with. */
+const NEW_QUESTION = { meaningIndex: 0, feedback: null, notCounted: null, answerShown: false, heard: false, chosen: null };
+
 export function createPracticeSessionState(): PracticeSessionState {
   return {
     phase: "empty",
@@ -75,12 +87,9 @@ export function createPracticeSessionState(): PracticeSessionState {
     nextRetryRound: [],
     retryNumber: 0,
     current: null,
-    meaningIndex: 0,
+    ...NEW_QUESTION,
     detailSourcePhase: "initial",
     score: 0,
-    feedback: null,
-    notCounted: null,
-    answerShown: false,
     results: [],
     completedDay: null,
     missed: [],
@@ -135,8 +144,18 @@ export function firstAnswers(state: Pick<PracticeSessionState, "questions" | "re
 
 function requestSave(state: PracticeSessionState, completedDay: string): PracticeSessionTransition {
   return {
-    state: { ...state, phase: "saving", completedDay, current: null, meaningIndex: 0, feedback: null, answerShown: false, error: null },
+    state: { ...state, ...NEW_QUESTION, phase: "saving", completedDay, current: null, error: null },
     effects: [{ type: "saveRequested", results: state.results, completedDay }],
+  };
+}
+
+function answerQuestion(state: PracticeSessionState, { entry, type }: Question, right: boolean): PracticeSessionState {
+  const existing = state.results.find((result) => result.entryId === entry.id);
+  // The first answer is the one that counts for a type, and a retry round can ask in another one.
+  const result = { entryId: entry.id, type: existing?.type ?? type, answers: [...(existing?.answers ?? []), right] };
+  return {
+    ...state, results: existing ? state.results.map((item) => item === existing ? result : item) : [...state.results, result],
+    feedback: right ? "Correct!" : "Incorrect!", notCounted: null, answerShown: right, score: state.score + (state.phase === "initial" && right ? 1 : 0),
   };
 }
 
@@ -174,16 +193,27 @@ export function updatePracticeSession(
 
   if (intent.type === "answerSubmitted") {
     if (!onQuestion || state.feedback || !state.current) return { state, effects: [] };
-    const { entry, type } = state.current;
-    const { right, notCounted } = checkAnswer(intent.answer, { ...context, entry, sentence: shownSentence(state)?.sentence ?? null });
-    if (notCounted) return { state: { ...state, notCounted }, effects: [] };
-    const existing = state.results.find((result) => result.entryId === entry.id);
-    const result = { entryId: entry.id, type, answers: [...(existing?.answers ?? []), right] };
-    const results = existing ? state.results.map((item) => item.entryId === result.entryId ? result : item) : [...state.results, result];
-    return {
-      state: { ...state, results, notCounted: null, feedback: right ? "Correct!" : "Incorrect!", answerShown: right, score: state.score + (state.phase === "initial" && right ? 1 : 0) },
-      effects: [],
-    };
+    const { right, notCounted } = checkAnswer(intent.answer, { ...context, entry: state.current.entry, sentence: shownSentence(state)?.sentence ?? null });
+    return { state: notCounted ? { ...state, notCounted } : answerQuestion(state, state.current, right), effects: [] };
+  }
+
+  const isListening = onQuestion && !state.feedback && state.current?.type === "listening";
+
+  if (intent.type === "wordHeard") return { state: isListening ? { ...state, heard: true } : state, effects: [] };
+
+  if (intent.type === "meaningSelected") return { state: isListening && state.heard ? { ...state, chosen: intent.entryId } : state, effects: [] };
+
+  if (intent.type === "meaningChosen") {
+    if (!isListening || !state.heard) return { state, effects: [] };
+    return { state: { ...answerQuestion(state, state.current!, intent.entryId === state.current!.entry.id), answerShown: true, chosen: intent.entryId }, effects: [] };
+  }
+
+  if (intent.type === "listeningSkipped") {
+    if (!isListening) return { state, effects: [] };
+    // Only this round asks for the meaning instead, so the word keeps its turn for Listening.
+    const current: Question = { ...state.current!, type: "meaning" };
+    const replaced = (round: Question[]): Question[] => round.map((question) => question === state.current ? current : question);
+    return { state: { ...state, ...NEW_QUESTION, current, ...(state.phase === "retry" ? { retryRound: replaced(state.retryRound) } : { questions: replaced(state.questions) }) }, effects: [] };
   }
 
   if (intent.type === "answerRetried") {
@@ -246,11 +276,11 @@ export function updatePracticeSession(
     const round = source === "initial" ? state.questions : state.retryRound;
     const nextIndex = state.index + 1;
     if (nextIndex < round.length) {
-      return { state: { ...state, phase: source, index: nextIndex, nextRetryRound: queued, current: round[nextIndex], feedback: null, answerShown: false, meaningIndex: 0 }, effects: [] };
+      return { state: { ...state, ...NEW_QUESTION, phase: source, index: nextIndex, nextRetryRound: queued, current: round[nextIndex] }, effects: [] };
     }
     if (queued.length) {
       return {
-        state: { ...state, phase: "retry", retryRound: queued, nextRetryRound: [], index: 0, retryNumber: state.retryNumber + 1, current: queued[0], feedback: null, answerShown: false, meaningIndex: 0 },
+        state: { ...state, ...NEW_QUESTION, phase: "retry", retryRound: queued, nextRetryRound: [], index: 0, retryNumber: state.retryNumber + 1, current: queued[0] },
         effects: [],
       };
     }

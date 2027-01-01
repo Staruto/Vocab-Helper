@@ -1,4 +1,4 @@
-import { TEST_TYPES, TEST_TYPE_DETAILS, TEST_TYPE_NAMES, type TestSettings as TestSettingsValues, type TestType } from "../../../domain/questions.js";
+import { TEST_TYPE_DETAILS, TEST_TYPE_NAMES, type TestSettings as TestSettingsValues, type TestType } from "../../../domain/questions.js";
 import { SettingRowsPanel, type SettingRowDefinition, type SettingsPanel } from "./settings-panel.js";
 
 function parseWords(value: string): number {
@@ -7,14 +7,15 @@ function parseWords(value: string): number {
   return words;
 }
 
-export function TestSettings({ panel, draft, saved, onChange }: { panel: SettingsPanel; draft: TestSettingsValues; saved: TestSettingsValues; onChange: (draft: TestSettingsValues) => void }): JSX.Element {
+/** `types` are the ones that the workbook can use. */
+export function TestSettings({ panel, types, draft, saved, onChange }: { panel: SettingsPanel; types: TestType[]; draft: TestSettingsValues; saved: TestSettingsValues; onChange: (draft: TestSettingsValues) => void }): JSX.Element {
   function toggle(type: TestType, on: boolean): void {
-    const types = TEST_TYPES.filter((item) => item === type ? on : draft.types.includes(item));
-    if (types.length) onChange({ ...draft, types });
+    const chosen = types.filter((item) => item === type ? on : draft.types.includes(item));
+    if (chosen.length) onChange({ ...draft, types: chosen });
     else panel.setNotice({ text: "At least one type of question stays on.", tone: "hint" });
   }
   return <SettingRowsPanel panel={panel} rows={[
-    ...TEST_TYPES.map((type): SettingRowDefinition => ({
+    ...types.map((type): SettingRowDefinition => ({
       kind: "toggle", label: `${TEST_TYPE_NAMES[type]} questions`, value: draft.types.includes(type), changed: draft.types.includes(type) !== saved.types.includes(type),
       detail: TEST_TYPE_DETAILS[type],
       onChange: (on) => toggle(type, on),

@@ -12,7 +12,7 @@ import { leaveAlternateScreen } from "./terminal.js";
 import { VocabularyScreen } from "./screens/vocabulary-screen.js";
 import { PracticeProfileScreen } from "./screens/practice-profile-screen.js";
 import { PracticeScreen } from "./screens/practice-screen.js";
-import { PracticeStartScreen } from "./screens/practice-start-screen.js";
+import { askableTypes, PracticeStartScreen } from "./screens/practice-start-screen.js";
 import type { SettingsSection } from "./screens/settings/settings-navigation.js";
 import { EntryViewScreen } from "./screens/entry-view-screen.js";
 import { WorkbookWizard } from "./screens/workbook-wizard.js";
@@ -161,7 +161,7 @@ export function App(): JSX.Element {
   /** Without a number of words, the settings come first, unless there are no words to ask. */
   function startPractice(workbook: WorkbookRow, count?: number): void {
     if (count === undefined && workbook.wordCount) setScreen({ kind: "practice-start", workbook });
-    else setScreen({ kind: "practice", workbook, settings: { ...workbook.testSettings, words: count ?? workbook.testSettings.words } });
+    else setScreen({ kind: "practice", workbook, settings: { types: askableTypes(workbook, tts), words: count ?? workbook.testSettings.words } });
   }
 
   if (screen.kind === "vocab") {
@@ -170,7 +170,7 @@ export function App(): JSX.Element {
 
   if (screen.kind === "profile") return <PracticeProfileScreen workbook={screen.workbook} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
 
-  if (screen.kind === "practice-start") return <PracticeStartScreen workbook={screen.workbook} onStart={(settings, questions) => setScreen({ kind: "practice", workbook: screen.workbook, settings, questions })} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
+  if (screen.kind === "practice-start") return <PracticeStartScreen workbook={screen.workbook} tts={tts} onStart={(settings, questions) => setScreen({ kind: "practice", workbook: screen.workbook, settings, questions })} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
 
   if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} settings={screen.settings} questions={screen.questions} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
 

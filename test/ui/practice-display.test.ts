@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow } from "../../src/data/db.js";
 import { questionSentences } from "../../src/domain/questions.js";
-import { answerLines, comesBack, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, stepWords, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
+import { answerLines, choiceLines, comesBack, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, stepWords, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
+import type { MeaningChoice } from "../../src/domain/listening.js";
 import type { EntrySpan } from "../../src/ui/display/entry-rows.js";
 import { displayWidth } from "../../src/ui/text-layout.js";
-import { ACCENT_COLOR, HIGHLIGHT_COLOR, TABLE_LINE_COLOR } from "../../src/ui/theme.js";
+import { ACCENT_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, TABLE_LINE_COLOR } from "../../src/ui/theme.js";
 import { meaningQuestion } from "../support/questions.js";
 
 const text = (spans: EntrySpan[]): string => spans.map((span) => span.text).join("");
@@ -29,8 +30,8 @@ test("the progress line has a segment for every word, and shares cells only when
 });
 
 test("a question fits every terminal, and keeps the rows of its answer free", () => {
-  const usedRows = ({ topRows, compact, gaps, promptRows, answerRows, hintRows }: ReturnType<typeof questionLayout>) =>
-    topRows + (compact ? 7 : 8) + Object.values(gaps).reduce((sum, rows) => sum + rows, 0) + promptRows + answerRows + hintRows;
+  const usedRows = ({ topRows, compact, gaps, promptRows, answerRows, hintRows }: ReturnType<typeof questionLayout>, inputRows = 1) =>
+    topRows + (compact ? 6 : 7) + inputRows + Object.values(gaps).reduce((sum, rows) => sum + rows, 0) + promptRows + answerRows + hintRows;
   for (let rows = 14; rows <= 60; rows++) {
     for (let prompt = 1; prompt <= 9; prompt++) {
       for (const hintRows of [1, 2]) {
@@ -44,6 +45,12 @@ test("a question fits every terminal, and keeps the rows of its answer free", ()
   assert.deepEqual(questionLayout(14, 2, 2), { topRows: 0, compact: true, gaps: { title: 0, progress: 0, kind: 0, beforeAnswer: 0, afterAnswer: 0 }, promptRows: 2, answerRows: 3, hintRows: 1 });
   const tall = questionLayout(48, 2, 1);
   assert.deepEqual([tall.topRows, tall.compact, tall.promptRows, tall.answerRows], [4, false, 3, 6]);
+  // Four meanings to choose from take three rows more than a line to type in, which a short terminal takes from the answer.
+  for (let rows = 14; rows <= 60; rows++) {
+    const layout = questionLayout(rows, 2, 2, 4);
+    assert.ok(usedRows(layout, 4) <= rows - 1, `${rows} rows: ${JSON.stringify(layout)}`);
+    assert.ok(layout.promptRows >= 1 && layout.answerRows >= Math.min(3, rows - 13));
+  }
 });
 
 /** Runs a test with the page's view of a word that has these fields. It shows the first meaning until the test changes it. */
@@ -161,4 +168,29 @@ test("the number of words goes from one multiple of 5 to the next, within the wo
   assert.deepEqual(steps(100, 15, 12, 5, 2), [[10, 20], [10, 15], [5, 10], [2, 5]]);
   assert.deepEqual(steps(17, 15, 17), [[10, 17], [15, 17]]);
   assert.deepEqual(steps(3, 3, 1), [[3, 3], [1, 3]]);
+});
+
+test("the meanings to choose from show their words and a verdict after the answer", () => {
+  const choices = [[1, "増える", "ふえる", "to increase"], [2, "消える", "きえる", "to disappear; to go out; to fade away"], [3, "タイヤ", "たいや", "tire"]]
+    .map(([entryId, vocabulary, kana, meaning]) => ({ entryId, vocabulary, kana, meaning }) as MeaningChoice);
+  const lines = (chosen: number | null, answerShown: boolean, width = 70) => choiceLines(choices, { right: 1, chosen, answerShown, width });
+  const shown = (...args: Parameters<typeof lines>) => lines(...args).map((spans) => text(spans).trimEnd());
+
+  assert.deepEqual(shown(null, false), ["    1  to increase", "    2  to disappear; to go out; to fade away", "    3  tire"]);
+  assert.deepEqual(shown(null, false, 30)[1], "    2  to disappear; to go ou…");
+  const selected = lines(3, false)[2];
+  assert.equal(text(selected), "  > 3  tire".padEnd(70));
+  assert.equal(selected[0].background, SELECTED_ROW_COLOR);
+
+  assert.deepEqual(shown(1, true), [
+    "    1  to increase                        増える  ふえる      Correct!",
+    "    2  to disappear; to go out; to fade…  消える  きえる",
+    "    3  tire                               タイヤ", // Its reading says nothing new.
+  ]);
+  const verdicts = (chosen: number | null) => lines(chosen, true).map((spans) => [spans.at(-1)!.text.trim(), spans.at(-1)!.color, spans[1].color]);
+  assert.deepEqual(verdicts(2), [["Right answer", RIGHT_COLOR, RIGHT_COLOR], ["Incorrect!", WRONG_COLOR, WRONG_COLOR], ["", WRONG_COLOR, "white"]]);
+  assert.deepEqual(verdicts(null)[0], ["Missed", WRONG_COLOR, RIGHT_COLOR]);
+  // A narrow page has no room for the readings.
+  assert.deepEqual(shown(1, true, 50), ["    1  to increase            増える      Correct!", "    2  to disappear; to go …  消える", "    3  tire                   タイヤ"]);
+  for (let width = 30; width <= 84; width++) for (const spans of lines(2, true, width)) assert.equal(displayWidth(text(spans)), width);
 });
