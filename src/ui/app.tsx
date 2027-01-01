@@ -26,7 +26,7 @@ type AppScreen =
   | { kind: "delete-workbook"; workbook: WorkbookRow; confirm: string }
   | { kind: "settings"; workbook: WorkbookRow; section?: SettingsSection; fromMenu?: boolean }
   | { kind: "add"; workbook: WorkbookRow }
-  | { kind: "view"; workbook: WorkbookRow; entryId: number; editing?: boolean; listContext?: VocabularyListContext; /** The entries whose links led here, the first one opened from the list. */ trail?: TrailStop[] }
+  | { kind: "view"; workbook: WorkbookRow; entryId: number; editing?: boolean; listContext?: VocabularyListContext; /** The workbook whose list is open. The entry can be from another one. */ home: WorkbookRow; /** The entries whose links led here, the first one opened from the list. */ trail?: TrailStop[] }
   | { kind: "profile"; workbook: WorkbookRow }
   | { kind: "practice-start"; workbook: WorkbookRow }
   | { kind: "practice"; workbook: WorkbookRow; settings: TestSettings; questions?: Question[] }
@@ -149,7 +149,7 @@ export function App(): JSX.Element {
   }
 
   if (screen.kind === "vocab") {
-    return <VocabularyScreen workbook={screen.workbook} importDraft={importDraft} initialListContext={screen.listContext} onBackToMenu={backToMenu} onQuit={quit} onOpenSettings={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id) })} onOpenTags={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id), section: "Tags" })} onOpenProfile={() => setScreen({ kind: "profile", workbook: refreshWorkbook(screen.workbook.id) })} onAddEntry={() => setScreen({ kind: "add", workbook: screen.workbook })} onViewEntry={(entryId, editing, listContext) => setScreen({ kind: "view", workbook: screen.workbook, entryId, editing, listContext })} onStartPractice={(count) => startPractice(refreshWorkbook(screen.workbook.id), count)} />;
+    return <VocabularyScreen workbook={screen.workbook} importDraft={importDraft} initialListContext={screen.listContext} onBackToMenu={backToMenu} onQuit={quit} onOpenSettings={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id) })} onOpenTags={() => setScreen({ kind: "settings", workbook: refreshWorkbook(screen.workbook.id), section: "Tags" })} onOpenProfile={() => setScreen({ kind: "profile", workbook: refreshWorkbook(screen.workbook.id) })} onAddEntry={() => setScreen({ kind: "add", workbook: screen.workbook })} onViewEntry={({ id, workbookId }, editing, listContext) => setScreen({ kind: "view", workbook: refreshWorkbook(workbookId), entryId: id, editing, listContext, home: screen.workbook })} onStartPractice={(count) => startPractice(refreshWorkbook(screen.workbook.id), count)} />;
   }
 
   if (screen.kind === "profile") return <PracticeProfileScreen workbook={screen.workbook} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
@@ -176,24 +176,24 @@ export function App(): JSX.Element {
     }} />;
   }
   if (screen.kind === "add") {
-    return <EntryViewScreen key="new" workbook={screen.workbook} entryId={null} tts={tts} onCreated={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId })}
+    return <EntryViewScreen key="new" workbook={screen.workbook} entryId={null} tts={tts} onCreated={(entryId) => setScreen({ kind: "view", workbook: screen.workbook, entryId, home: screen.workbook })}
       onNavigate={() => {}} onOpenLink={() => {}} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
   }
 
   if (screen.kind === "view") {
-    const { workbook, entryId, listContext, trail = [] } = screen;
+    const { workbook, entryId, listContext, home, trail = [] } = screen;
     const previous = trail.at(-1);
     return <EntryViewScreen key={entryId} workbook={workbook} entryId={entryId} editing={screen.editing} tts={tts}
-      openedFrom={previous ? backend.getEntry(previous.entryId)?.vocabulary : null} otherWorkbook={trail.length > 0 && trail[0].workbook.id !== workbook.id}
+      openedFrom={previous ? backend.getEntry(previous.entryId)?.vocabulary : null} otherWorkbook={home.id !== workbook.id}
       onCreated={() => {}}
-      onNavigate={(nextId) => setScreen({ kind: "view", workbook, entryId: nextId, listContext, trail })}
+      onNavigate={(nextId) => setScreen({ kind: "view", workbook, entryId: nextId, listContext, home, trail })}
       onOpenLink={(target) => {
         // Going to an entry that is already on the trail goes back to it, so two linked words do not pile up.
         const visited = trail.findIndex((stop) => stop.entryId === target.id);
         const nextTrail = visited >= 0 ? trail.slice(0, visited) : [...trail, { workbook, entryId }];
-        setScreen({ kind: "view", workbook: refreshWorkbook(target.workbookId), entryId: target.id, listContext, trail: nextTrail });
+        setScreen({ kind: "view", workbook: refreshWorkbook(target.workbookId), entryId: target.id, listContext, home, trail: nextTrail });
       }}
-      onCancel={() => setScreen(previous ? { kind: "view", ...previous, listContext, trail: trail.slice(0, -1) } : { kind: "vocab", workbook: refreshWorkbook(workbook.id), listContext })} onQuit={quit} />;
+      onCancel={() => setScreen(previous ? { kind: "view", ...previous, listContext, home, trail: trail.slice(0, -1) } : { kind: "vocab", workbook: refreshWorkbook(home.id), listContext })} onQuit={quit} />;
   }
 
   if (screen.kind === "create-workbook") {

@@ -7,6 +7,7 @@ import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/languag
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
 import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
+import { alignEntries, type OtherWords } from "../domain/other-words.js";
 import { planQuestions, TEST_TYPES, typeResults, wordsForTypes, type PracticeWord, type Question, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
 import type { SavedWord } from "../domain/saved-words.js";
 import { knownStreak, LIKELY_KNOWN_STREAK, nextStreak } from "../domain/streak.js";
@@ -260,7 +261,8 @@ export class VocabularyRepository {
     return workbook;
   }
 
-  listEntries(workbookId?: number): EntryRow[] {
+  /** The entries of a workbook in its list order, or in `order`. */
+  listEntries(workbookId?: number, order?: ListOrder): EntryRow[] {
     const resolved = workbookId ?? this.getCurrentWorkbookId();
     if (resolved === null) return [];
     const workbook = this.requireWorkbook(resolved);
@@ -270,9 +272,22 @@ export class VocabularyRepository {
       error_asc: "(s.test_count = 0) ASC, CASE WHEN s.test_count > 0 THEN s.error_count END ASC, e.id ASC",
       error_desc: "(s.test_count = 0) DESC, CASE WHEN s.test_count > 0 THEN s.error_count END DESC, e.id ASC",
     };
-    const ids = this.db.prepare(`SELECT e.id FROM entries e JOIN entry_stats s ON s.entry_id = e.id
-      WHERE e.workbook_id = ? ORDER BY ${orderBy[workbook.listOrder]}`).all(resolved) as Array<{ id: number }>;
-    return ids.map((row) => this.getEntry(Number(row.id))!);
+    return this.readEntries("e.workbook_id = ?", resolved, orderBy[order ?? workbook.listOrder]);
+  }
+  /** The other workbooks of the same language that have words. */
+  listOtherWorkbooks(workbookId: number): WorkbookRow[] {
+    const { vocabularyLanguageCode } = this.requireWorkbook(workbookId);
+    if (!vocabularyLanguageCode) return [];
+    return this.listWorkbooks().filter((other) => other.id !== workbookId && other.vocabularyLanguageCode === vocabularyLanguageCode && other.wordCount > 0);
+  }
+  /** Every word of those workbooks, in the list order of this one. */
+  listOtherWords(workbookId: number): OtherWords {
+    const workbook = this.requireWorkbook(workbookId);
+    const others = this.listOtherWorkbooks(workbookId);
+    return {
+      entries: others.flatMap((other) => alignEntries(this.listEntries(other.id, workbook.listOrder), other, workbook)),
+      tagTypes: others.flatMap((other) => this.listTagTypes(other.id)),
+    };
   }
   /**
    * Entries that `words` name, and entries whose Verb Pair may name this entry, in all workbooks of the same language.
@@ -442,26 +457,45 @@ export class VocabularyRepository {
     return rows.map((row) => ({ day: row.practice_day, practiceCount: Number(row.practice_count), goalSnapshot: row.goal_snapshot == null ? null : Number(row.goal_snapshot) }));
   }
 
-  getEntry(entryId: number): EntryRow | null {
-    const row = this.db.prepare("SELECT e.*, s.test_count, s.error_count, s.last_tested, s.next_test_deadline, s.is_starred, s.review_soon, s.correct_streak FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.id = ?").get(entryId) as Record<string, unknown> | undefined;
-    if (!row) return null;
-    const workbookId = Number(row.workbook_id);
-    const fields = this.db.prepare(`SELECT f.field_key, f.role, f.position, f.preset_key, v.value FROM workbook_fields f
-      LEFT JOIN entry_field_values v ON v.field_id = f.id AND v.entry_id = ? WHERE f.workbook_id = ? ORDER BY f.role, f.position`).all(entryId, workbookId) as Record<string, unknown>[];
-    const meanings = fields.filter((field) => field.role === "meaning").map((field) => String(field.value ?? ""));
-    const attributes: Record<string, string> = {};
-    for (const field of fields.filter((item) => item.role === "optional")) attributes[String(field.field_key)] = String(field.value ?? "");
-    const tags = this.db.prepare(`SELECT t.id, t.tag_type_id, t.name FROM entry_tags et
+  getEntry(entryId: number): EntryRow | null { return this.readEntries("e.id = ?", entryId)[0] ?? null; }
+  /** Reads the matching entries of one workbook with one query for each kind of data, since a list can have thousands of them. */
+  private readEntries(condition: "e.id = ?" | "e.workbook_id = ?", id: number, orderBy = "e.id"): EntryRow[] {
+    const rows = this.db.prepare(`SELECT e.*, s.test_count, s.error_count, s.last_tested, s.next_test_deadline, s.is_starred, s.review_soon, s.correct_streak
+      FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE ${condition} ORDER BY ${orderBy}`).all(id) as Record<string, unknown>[];
+    if (!rows.length) return [];
+    const workbookId = Number(rows[0].workbook_id);
+    const fields = (this.db.prepare("SELECT id, field_key, role, preset_key FROM workbook_fields WHERE workbook_id = ? ORDER BY role, position").all(workbookId) as Record<string, unknown>[])
+      .map((field) => ({ id: Number(field.id), key: String(field.field_key), role: field.role, presetKey: field.preset_key }));
+    const meaningFields = fields.filter((field) => field.role === "meaning");
+    const optionalFields = fields.filter((field) => field.role === "optional");
+    const kanaField = fields.find((field) => field.presetKey === "kana");
+    const values = new Map<number, Map<number, string>>();
+    for (const row of this.db.prepare(`SELECT v.entry_id, v.field_id, v.value FROM entry_field_values v JOIN entries e ON e.id = v.entry_id WHERE ${condition}`).all(id) as Record<string, unknown>[]) {
+      const entryId = Number(row.entry_id);
+      if (!values.has(entryId)) values.set(entryId, new Map());
+      values.get(entryId)!.set(Number(row.field_id), String(row.value));
+    }
+    const tags = new Map<number, Tag[]>();
+    for (const row of this.db.prepare(`SELECT et.entry_id, t.id, t.tag_type_id, t.name FROM entry_tags et JOIN entries e ON e.id = et.entry_id
       JOIN tags t ON t.id = et.tag_id JOIN tag_types tt ON tt.id = t.tag_type_id
-      WHERE et.entry_id = ? ORDER BY tt.position, t.name`).all(entryId) as Record<string, unknown>[];
-    const testCount = Number(row.test_count); const errorCount = Number(row.error_count);
-    return {
-      id: Number(row.id), workbookId, vocabulary: String(row.vocabulary), meaning: meanings[0] ?? "", meanings,
-      kanaText: String(fields.find((field) => field.preset_key === "kana")?.value ?? "") || null, attributes,
-      tags: tags.map((tag) => ({ id: Number(tag.id), tagTypeId: Number(tag.tag_type_id), name: String(tag.name) })),
-      createdAt: String(row.created_at), updatedAt: String(row.updated_at), testCount, errorCount, tier: tierFor(testCount, errorCount), correctStreak: knownStreak(Number(row.correct_streak), testCount, errorCount), starred: Number(row.is_starred) === 1, reviewSoon: Number(row.review_soon) === 1,
-      lastTested: row.last_tested == null ? null : String(row.last_tested), nextTestDeadline: row.next_test_deadline == null ? null : String(row.next_test_deadline),
-    };
+      WHERE ${condition} ORDER BY tt.position, t.name`).all(id) as Record<string, unknown>[]) {
+      const entryId = Number(row.entry_id);
+      if (!tags.has(entryId)) tags.set(entryId, []);
+      tags.get(entryId)!.push({ id: Number(row.id), tagTypeId: Number(row.tag_type_id), name: String(row.name) });
+    }
+    return rows.map((row) => {
+      const entryId = Number(row.id);
+      const value = (field: { id: number }) => values.get(entryId)?.get(field.id) ?? "";
+      const meanings = meaningFields.map(value);
+      const testCount = Number(row.test_count); const errorCount = Number(row.error_count);
+      return {
+        id: entryId, workbookId, vocabulary: String(row.vocabulary), meaning: meanings[0] ?? "", meanings,
+        kanaText: (kanaField && value(kanaField)) || null, attributes: Object.fromEntries(optionalFields.map((field) => [field.key, value(field)])),
+        tags: tags.get(entryId) ?? [],
+        createdAt: String(row.created_at), updatedAt: String(row.updated_at), testCount, errorCount, tier: tierFor(testCount, errorCount), correctStreak: knownStreak(Number(row.correct_streak), testCount, errorCount), starred: Number(row.is_starred) === 1, reviewSoon: Number(row.review_soon) === 1,
+        lastTested: row.last_tested == null ? null : String(row.last_tested), nextTestDeadline: row.next_test_deadline == null ? null : String(row.next_test_deadline),
+      };
+    });
   }
 
   addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes: Record<string, string> = {}, tagIds: number[] = []): EntryRow {

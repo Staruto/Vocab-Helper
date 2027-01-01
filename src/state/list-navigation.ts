@@ -11,6 +11,7 @@ export type VocabularyListPosition = {
 export type VocabularyListContext = VocabularyListPosition & {
   activeSearchQuery: string;
   searchDraft: string;
+  searchOthers: boolean;
   commandBuffer: string;
 };
 

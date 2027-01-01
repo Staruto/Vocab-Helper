@@ -3,12 +3,14 @@ import { Text } from "ink";
 import { entryAttributeValue, isActiveAttribute } from "../../domain/attributes.js";
 import { EntryRow, MetadataAttribute, TagType } from "../../data/db.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
-import { displayWidth, truncate } from "../text-layout.js";
+import { displayWidth, padLine, truncate } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DIFF_TEXT_COLOR, FOCUS_BAR_TEXT_COLOR, LIST_TAG_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, selectedRowTextColor, TABLE_LINE_COLOR, tierColor, TIER_ROW_COLORS } from "../theme.js";
 
 const TAG_SEPARATOR = ", ";
+const WORKBOOK_LABEL = "Workbook";
 const MIN_WORD_WIDTH = 8;
 const CELL_PADDING = 2; // One space on each side.
+const MAX_WORKBOOK_WIDTH = 20;
 
 export function getPageCount(totalEntries: number, pageSize: number): number {
   return Math.max(1, Math.ceil(totalEntries / pageSize));
@@ -19,27 +21,31 @@ export function clampPageIndex(pageIndex: number, totalEntries: number, pageSize
 }
 
 type TableColumn = Pick<MetadataAttribute, "key" | "label" | "role" | "displayOrder"> & { width: number };
-export type VocabularyTableLayout = { idWidth: number; columns: TableColumn[]; /** Usual width of the tags at the right end of the vocabulary column. */ tagWidth: number };
+/** Names by workbook ID. */
+export type WorkbookNames = ReadonlyMap<number, string>;
+export type VocabularyTableLayout = { /** The first column: the ID, or the workbook of each word in a list of several. */ idWidth: number; workbookNames?: WorkbookNames; columns: TableColumn[]; /** Usual width of the tags at the right end of the vocabulary column. */ tagWidth: number };
 
 function fittingTags(entry: EntryRow, tagTypes: TagType[], width: number): string {
   const names = visibleAssignedTagGroups(entry, tagTypes).flatMap((group) => group.tagNames);
   return fitTagBadges(names, width, displayWidth, (name) => name, TAG_SEPARATOR.length).join(TAG_SEPARATOR);
 }
 
-/** Every column is equally wide, and the ID takes its space from the vocabulary column. Widths depend on all entries, so paging never moves a column. */
-export function buildTableLayout(entries: EntryRow[], attributes: MetadataAttribute[], tagTypes: TagType[], width: number): VocabularyTableLayout {
+/** Every column is equally wide, and the ID takes its space from the vocabulary column. A workbook's name needs more, so then all columns give some. Widths depend on all entries, so paging never moves a column. */
+export function buildTableLayout(entries: EntryRow[], attributes: MetadataAttribute[], tagTypes: TagType[], width: number, workbookNames?: WorkbookNames): VocabularyTableLayout {
   const fields = attributes.filter((field) => field.visible && isActiveAttribute(field));
-  const idWidth = `#${entries.reduce((highest, entry) => Math.max(highest, entry.id), 0)}`.length + CELL_PADDING;
   const available = Math.max(width, 40) - (fields.length + 2); // Vertical lines around and between the columns.
-  const share = Math.floor(available / fields.length);
-  const wordWidth = fields.length === 1 ? available - idWidth : Math.max(MIN_WORD_WIDTH + CELL_PADDING, share - idWidth);
+  const idWidth = CELL_PADDING + (workbookNames
+    ? Math.min(MAX_WORKBOOK_WIDTH, Math.floor(available / (fields.length + 1)) - CELL_PADDING, Math.max(...[WORKBOOK_LABEL, ...workbookNames.values()].map(displayWidth)))
+    : `#${entries.reduce((highest, entry) => Math.max(highest, entry.id), 0)}`.length);
+  const share = workbookNames ? Math.floor((available - idWidth) / fields.length) : Math.floor(available / fields.length) - idWidth;
+  const wordWidth = fields.length === 1 ? available - idWidth : Math.max(MIN_WORD_WIDTH + CELL_PADDING, share);
   const otherWidth = Math.max(CELL_PADDING + 1, Math.floor((available - idWidth - wordWidth) / Math.max(1, fields.length - 1)));
   const columns = fields.map(({ key, label, role, displayOrder }) => ({ key, label, role, displayOrder, width: key === "vocab" ? wordWidth : otherWidth }));
   columns[columns.length - 1].width += Math.max(0, available - idWidth - columns.reduce((total, column) => total + column.width, 0));
   // A few entries with many tags should not push every other tag away from the right end.
   const tagWidths = entries.map((entry) => displayWidth(fittingTags(entry, tagTypes, Infinity))).sort((a, b) => a - b);
   const usualTags = tagWidths[Math.floor(tagWidths.length * 0.95)] ?? 0;
-  return { idWidth, columns, tagWidth: Math.max(0, Math.min(usualTags, wordWidth - CELL_PADDING - MIN_WORD_WIDTH - 1)) };
+  return { idWidth, workbookNames, columns, tagWidth: Math.max(0, Math.min(usualTags, wordWidth - CELL_PADDING - MIN_WORD_WIDTH - 1)) };
 }
 
 /** Text with the parts that match the search highlighted. */
@@ -68,7 +74,7 @@ export function VocabularyTableBorder({ layout, position }: { layout: Vocabulary
 }
 
 export function VocabularyTableHeader({ layout }: { layout: VocabularyTableLayout }): JSX.Element {
-  const cells = [{ key: "id", label: "ID", width: layout.idWidth }, ...layout.columns];
+  const cells = [{ key: "id", label: layout.workbookNames ? WORKBOOK_LABEL : "ID", width: layout.idWidth }, ...layout.columns];
   return <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate">
     {cells.map(({ key, label, width }) => {
       const text = truncate(label, width - CELL_PADDING);
@@ -79,11 +85,13 @@ export function VocabularyTableHeader({ layout }: { layout: VocabularyTableLayou
 }
 
 type VocabularyTableRowProps = {
+  /** The open workbook. Words of others stand out. */
+  workbookId: number;
   entry: EntryRow; layout: VocabularyTableLayout; tagTypes: TagType[]; query: string; selected: boolean;
   tierColors: boolean; tierSelection: boolean; showStar: boolean; showReviewMark: boolean;
 };
 
-export function VocabularyTableRow({ entry, layout, tagTypes, query, selected, tierColors, tierSelection, showStar, showReviewMark }: VocabularyTableRowProps): JSX.Element {
+export function VocabularyTableRow({ workbookId, entry, layout, tagTypes, query, selected, tierColors, tierSelection, showStar, showReviewMark }: VocabularyTableRowProps): JSX.Element {
   const rowColor = (color: string): string | undefined => selected ? selectedRowTextColor(color) : color;
   const line = <Text color={rowColor(TABLE_LINE_COLOR)}>│</Text>;
   // The tier is either the background of the selected row, or the color of its word on violet.
@@ -104,8 +112,9 @@ export function VocabularyTableRow({ entry, layout, tagTypes, query, selected, t
       {tags ? <><MatchedText text={tags} query={query} color={rowColor(LIST_TAG_COLOR)} />{pad(tagStart + displayWidth(tags), width)}</> : null}
     </>;
   };
+  const place = layout.workbookNames ? layout.workbookNames.get(entry.workbookId) ?? "" : `#${entry.id}`;
   return <Text wrap="truncate" backgroundColor={background}>
-    {line} <Text color={rowColor(AUXILIARY_TEXT_COLOR)}>{`#${entry.id}`.padEnd(layout.idWidth - 1)}</Text>
+    {line} <Text color={entry.workbookId === workbookId ? rowColor(AUXILIARY_TEXT_COLOR) : ACCENT_COLOR}>{padLine(place, layout.idWidth - CELL_PADDING, "middle")} </Text>
     {layout.columns.map((column) => {
       const width = column.width - CELL_PADDING;
       if (column.key === "vocab") return <React.Fragment key={column.key}>{line} {wordCell(width)} </React.Fragment>;

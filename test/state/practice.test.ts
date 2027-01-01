@@ -30,7 +30,7 @@ function session(count: number, sessionWorkbook = workbook) {
   const records: Array<{ id: number; correct: boolean; decreaseError: boolean }> = [];
   const capabilities: OrchestrationCapabilities = {
     list: { saveOrder: unexpected },
-    reads: { listEntries: unexpected, getEntry: unexpected, listTagTypes: unexpected, getWorkbook: unexpected },
+    reads: { listEntries: unexpected, getEntry: unexpected, listTagTypes: unexpected, getWorkbook: unexpected, listOtherWorkbooks: unexpected, listOtherWords: unexpected },
     writes: { addEntry: unexpected, updateEntry: unexpected, deleteEntry: unexpected },
     import: { readLabeledTextFile: unexpected, importEntries: unexpected, readWorkbookImportPath: unexpected, saveWorkbookImportPath: unexpected },
     practice: {
