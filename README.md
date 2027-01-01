@@ -1,4 +1,4 @@
-# VocabHelper 3.15.0
+# VocabHelper 3.16.0
 
 A modern TypeScript TUI for vocabulary memorization.
 
