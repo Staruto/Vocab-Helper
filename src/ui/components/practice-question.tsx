@@ -1,13 +1,14 @@
 import React from "react";
 import { Box, Text } from "ink";
 import type { TagType, WorkbookRow } from "../../data/db.js";
+import { TEST_TYPE_NAMES, type Question } from "../../domain/questions.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import type { PracticeState } from "../../state/orchestration.js";
-import { firstAnswers } from "../../state/practice-session.js";
-import { answerLines, practiceStrip, promptLines, questionLayout, QUESTION_WIDTH, RIGHT_COLOR, WRONG_COLOR } from "../display/practice-display.js";
+import { firstAnswers, shownMeaning, shownSentence } from "../../state/practice-session.js";
+import { answerLines, practiceStrip, questionLayout, questionLines, questionRows, QUESTION_WIDTH, RIGHT_COLOR, WRONG_COLOR, type QuestionView } from "../display/practice-display.js";
 import type { EntrySpan } from "../display/entry-rows.js";
-import { displayWidth, padLine, rightLine } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR, TAG_BADGE_COLOR } from "../theme.js";
+import { displayWidth, padLine, rightLine, wrapSpans } from "../text-layout.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 import { EntryPageRow } from "./entry-details.js";
 import { HintBar, type KeyHint } from "./hint-bar.js";
@@ -20,7 +21,7 @@ const ONE_ROW_HINT_WIDTH = 92;
 
 /** One segment for each word of the test, on the question page and on the results page. */
 export function PracticeStrip({ practice, width }: { practice: PracticeState; width: number }): JSX.Element {
-  const asked = practice.answerShown ? -1 : practice.candidates.findIndex(({ id }) => id === practice.currentEntry?.id);
+  const asked = practice.answerShown ? -1 : practice.questions.findIndex(({ entry }) => entry.id === practice.current?.entry.id);
   return <CenteredRow spans={practiceStrip(firstAnswers(practice), asked, Math.max(1, Math.min(QUESTION_WIDTH, width - 4)))} width={width} />;
 }
 
@@ -33,34 +34,36 @@ export function BlankRows({ count }: { count: number }): JSX.Element {
   return <>{Array.from({ length: count }, (_, index) => <Text key={index}> </Text>)}</>;
 }
 
-function kindSpans(label: string | undefined): EntrySpan[] {
+/** The type of a question, and its task or the field that it shows. */
+function kindSpans(name: string, about: string | undefined): EntrySpan[] {
   // A field that is just called "Meaning" says it all.
-  if (!label || /meaning/i.test(label)) return [{ text: label ?? "Meaning", color: SELECTED_TEXT_COLOR, bold: true }];
-  return [{ text: "Meaning", color: SELECTED_TEXT_COLOR, bold: true }, { text: ` · ${label}`, color: AUXILIARY_TEXT_COLOR }];
+  if (!about || /meaning/i.test(about)) return [{ text: about ?? name, color: SELECTED_TEXT_COLOR, bold: true }];
+  return [{ text: name, color: SELECTED_TEXT_COLOR, bold: true }, { text: ` · ${about}`, color: AUXILIARY_TEXT_COLOR }];
 }
 
 /** One question in the middle of the page. The answer appears below it, on rows that were free before. */
-export function PracticeQuestion({ practice, workbook, tagTypes, answer, onAnswerChange, message, hints }: {
-  practice: PracticeState; workbook: WorkbookRow; tagTypes: TagType[]; answer: string; onAnswerChange: (answer: string) => void;
+export function PracticeQuestion({ practice, question, workbook, tagTypes, answer, onAnswerChange, message, hints }: {
+  practice: PracticeState; question: Question; workbook: WorkbookRow; tagTypes: TagType[]; answer: string; onAnswerChange: (answer: string) => void;
   message: { text: string; color: string }; hints: readonly KeyHint[];
 }): JSX.Element {
   const { width, height } = useTerminalSize();
   const boxWidth = Math.max(1, Math.min(QUESTION_WIDTH, width - 4));
   const left = Math.floor((width - boxWidth) / 2);
-  const entry = practice.currentEntry;
-  const { meaningIndex, feedback, answerShown } = practice;
-  const badges = entry ? fitTagBadges(visibleAssignedTagGroups(entry, tagTypes).flatMap(({ tagNames }) => tagNames), boxWidth, displayWidth) : [];
-  const meaning = entry?.meanings[meaningIndex]?.trim() || "-";
+  const { entry, type } = question;
+  const { feedback, answerShown, notCounted } = practice;
+  const view: QuestionView = {
+    workbook, entry, answerShown, width: boxWidth, sentence: shownSentence(practice), meaningIndex: shownMeaning(practice),
+    tags: fitTagBadges(visibleAssignedTagGroups(entry, tagTypes).flatMap(({ tagNames }) => tagNames), boxWidth, displayWidth).join(" "),
+  };
   // The hints may go past the page's content on the right. Narrow terminals always keep a second row for them, so nothing jumps.
   const hintRows = width - left < ONE_ROW_HINT_WIDTH ? 2 : 1;
-  const layout = questionLayout(height, promptLines(meaning, boxWidth, height).length + (badges.length ? 1 : 0), hintRows);
+  const layout = questionLayout(height, questionRows(view, height), hintRows);
   const { compact, gaps } = layout;
-  // The meaning goes before the tags when rows are short.
-  const prompt = promptLines(meaning, boxWidth, layout.promptRows);
-  const tags = prompt.length < layout.promptRows ? badges : [];
-  const shown = entry && answerShown ? answerLines({ workbook, entry, meaningIndex, width: boxWidth, maxRows: layout.answerRows }) : [];
-  const place = practice.phase === "retry" ? `Retry round ${practice.retryNumber} · question ${practice.index + 1} of ${practice.retryRound.length}` : `Question ${practice.index + 1} of ${practice.candidates.length}`;
-  const kind = kindSpans(workbook.meaningAttributes[meaningIndex]?.label);
+  const prompt = questionLines(view, layout.promptRows);
+  const shown = answerShown ? answerLines(view, layout.answerRows) : notCounted ? wrapSpans([{ text: notCounted, color: YELLOW_TIER_COLOR }], boxWidth).slice(0, layout.answerRows) : [];
+  const [verdict, verdictColor] = feedback ? [feedback, feedback === "Correct!" ? RIGHT_COLOR : WRONG_COLOR] : [notCounted ? "Not counted" : "", YELLOW_TIER_COLOR];
+  const place = practice.phase === "retry" ? `Retry round ${practice.retryNumber} · question ${practice.index + 1} of ${practice.retryRound.length}` : `Question ${practice.index + 1} of ${practice.questions.length}`;
+  const kind = kindSpans(TEST_TYPE_NAMES[type], view.sentence ? "fill the blank" : workbook.meaningAttributes[view.meaningIndex ?? 0]?.label);
   const questionKey = `${practice.phase}-${practice.index}-${practice.retryNumber}`;
   const rule = <Text color={ACCENT_COLOR}>{" ".repeat(left)}{"─".repeat(boxWidth)}</Text>;
 
@@ -76,12 +79,11 @@ export function PracticeQuestion({ practice, workbook, tagTypes, answer, onAnswe
     </>}
     <BlankRows count={gaps.kind} />
     {prompt.map((spans, index) => <CenteredRow key={index} spans={spans} width={width} />)}
-    {tags.length ? <CenteredRow spans={[{ text: tags.join(" "), color: TAG_BADGE_COLOR }]} width={width} /> : null}
-    <BlankRows count={layout.promptRows - prompt.length - (tags.length ? 1 : 0) + gaps.beforeAnswer} />
+    <BlankRows count={layout.promptRows - prompt.length + gaps.beforeAnswer} />
     {rule}
     <Box marginLeft={left}>
       <CaretInputLine key={questionKey} prefix="> " value={answer} onChange={onAnswerChange} width={Math.max(1, boxWidth - VERDICT_WIDTH)} focus={feedback === null} inputKey={questionKey} />
-      <Text bold color={feedback === "Correct!" ? RIGHT_COLOR : WRONG_COLOR}>{rightLine(feedback ?? "", VERDICT_WIDTH)}</Text>
+      <Text bold color={verdictColor}>{rightLine(verdict, VERDICT_WIDTH)}</Text>
     </Box>
     {rule}
     <BlankRows count={gaps.afterAnswer} />

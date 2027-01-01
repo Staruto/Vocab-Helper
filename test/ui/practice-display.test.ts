@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow } from "../../src/data/db.js";
-import { answerLines, comesBack, missedColumns, practiceStrip, promptLines, questionLayout, resultsLayout, RIGHT_COLOR, WRONG_COLOR } from "../../src/ui/display/practice-display.js";
+import { questionSentences } from "../../src/domain/questions.js";
+import { answerLines, comesBack, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
 import type { EntrySpan } from "../../src/ui/display/entry-rows.js";
 import { displayWidth } from "../../src/ui/text-layout.js";
-import { ACCENT_COLOR, TABLE_LINE_COLOR } from "../../src/ui/theme.js";
+import { ACCENT_COLOR, HIGHLIGHT_COLOR, TABLE_LINE_COLOR } from "../../src/ui/theme.js";
+import { meaningQuestion } from "../support/questions.js";
 
 const text = (spans: EntrySpan[]): string => spans.map((span) => span.text).join("");
 const colors = (spans: EntrySpan[]): Array<string | undefined> => spans.map((span) => span.color);
@@ -44,14 +46,8 @@ test("a question fits every terminal, and keeps the rows of its answer free", ()
   assert.deepEqual([tall.topRows, tall.compact, tall.promptRows, tall.answerRows], [4, false, 3, 6]);
 });
 
-test("a long meaning wraps, and is marked where it is cut", () => {
-  const meaning = "one two three four five six seven";
-  assert.deepEqual(promptLines(meaning, 14, 5).map(text), ["one two three", "four five six", "seven"]);
-  assert.deepEqual(promptLines(meaning, 14, 2).map(text), ["one two three", "four five six…"]);
-  assert.deepEqual(promptLines("ドアを閉めるとき", 8, 1).map(text), ["ドアを…"]);
-});
-
-function withEntry(meanings: string[], presets: Record<string, string>, run: (lines: (meaningIndex: number, maxRows: number, width?: number) => string[]) => void): void {
+/** Runs a test with the page's view of a word that has these fields. It shows the first meaning until the test changes it. */
+function withQuestion(meanings: string[], presets: Record<string, string>, run: (view: QuestionView) => void): void {
   const repository = new VocabularyRepository(":memory:");
   try {
     const workbook = repository.createWorkbook("N4", "日本語", "JP", [
@@ -59,9 +55,44 @@ function withEntry(meanings: string[], presets: Record<string, string>, run: (li
     ]);
     const attributes = Object.fromEntries(workbook.metadataAttributes.flatMap((field) => field.presetKey && presets[field.presetKey] ? [[field.key, presets[field.presetKey]]] : []));
     const entry: EntryRow = repository.addEntry(workbook.id, "閉まる", meanings[0], meanings, attributes);
-    run((meaningIndex, maxRows, width = 60) => answerLines({ workbook, entry, meaningIndex, width, maxRows }).map(text));
+    run({ workbook, entry, tags: "", sentence: null, meaningIndex: 0, answerShown: false, width: 60 });
   } finally { repository.close(); }
 }
+
+function withEntry(meanings: string[], presets: Record<string, string>, run: (lines: (meaningIndex: number, maxRows: number, width?: number) => string[]) => void): void {
+  withQuestion(meanings, presets, (view) => run((meaningIndex, maxRows, width = 60) => answerLines({ ...view, meaningIndex, width }, maxRows).map(text)));
+}
+
+test("a long meaning wraps, is marked where it is cut, and goes before the tags", () => {
+  withQuestion(["one two three four five six seven", "ドアを閉めるとき", ""], {}, (view) => {
+    const lines = (maxRows: number, changes: Partial<QuestionView> = {}) => questionLines({ ...view, tags: "[動詞]", width: 14, ...changes }, maxRows).map(text);
+    assert.deepEqual(lines(5), ["one two three", "four five six", "seven", "[動詞]"]);
+    assert.deepEqual(lines(3), ["one two three", "four five six", "seven"]);
+    assert.deepEqual(lines(2), ["one two three", "four five six…"]);
+    assert.deepEqual(lines(1, { meaningIndex: 1, width: 8 }), ["ドアを…"]);
+  });
+});
+
+test("a sentence has a blank for its word until the answer is shown, and keeps the rows for its translation and a meaning", () => {
+  withQuestion(["to close", "ひらいていたものが、とじる。", ""], { kana: "しまる", example_sentence_1: "風でドアが{閉まっ}て、びっくりした。 (The door closed in the wind, which surprised me.)" }, (meaning) => {
+    const view: QuestionView = { ...meaning, tags: "[動詞]", sentence: questionSentences(meaning.workbook.metadataAttributes, meaning.entry)[0], meaningIndex: null };
+    const translation = "The door closed in the wind, which surprised me.";
+    const asked = questionLines(view, 5);
+    assert.deepEqual(asked.map(text), ["風でドアが______て、びっくりした。", translation]);
+    assert.equal(asked[0][1].color, ACCENT_COLOR);
+    const answered = questionLines({ ...view, answerShown: true }, 5);
+    assert.deepEqual([text(answered[0]), answered[0][1].color], ["風でドアが閉まって、びっくりした。", HIGHLIGHT_COLOR]);
+    assert.deepEqual(questionLines({ ...view, meaningIndex: 1 }, 5).map(text), ["風でドアが______て、びっくりした。", translation, "日本語訳: ひらいていたものが、とじる。"]);
+    assert.equal(questionRows(view, 20), 3);
+    // With two rows, a meaning that was asked for takes the place of the translation.
+    assert.deepEqual(questionLines({ ...view, meaningIndex: 0 }, 2).map(text), ["風でドアが______て、びっくりした。", "English: to close"]);
+    // In a narrow column the answer needs as many rows as the question keeps free.
+    const narrow = { ...view, width: 16 };
+    for (const answerShown of [false, true]) assert.ok(questionLines({ ...narrow, meaningIndex: 0, answerShown }, 20).length <= questionRows(narrow, 20));
+    assert.deepEqual(answerLines({ ...view, answerShown: true }, 6).map(text), ["閉まる   しまる   [動詞]", "to close", "ひらいていたものが、とじる。"]);
+    assert.deepEqual(answerLines({ ...view, meaningIndex: 0, answerShown: true }, 2).map(text), ["閉まる   しまる   [動詞]", "ひらいていたものが、とじる。"]);
+  });
+});
 
 test("the answer shows the word, a meaning that was not asked, and an example, as far as the rows go", () => {
   withEntry(["to close", "ひらいていたものが、とじる。", "关上"], { kana: "しまる", example_sentence_2: "ドアが{閉まり}ます。 (The door closes.)", common_collocations: "店が閉まる" }, (lines) => {
@@ -86,24 +117,39 @@ test("the answer of a word without examples shows its collocations, and leaves o
 test("the results fit every terminal, and leave a row for the scroll mark only when words are left out", () => {
   for (let rows = 14; rows <= 60; rows++) {
     for (const missed of [0, 1, 4, 5, 15, 40]) {
-      const { topRows, gap, viewport } = resultsLayout(rows, missed);
-      const wordRows = missed === 0 ? 1 : viewport + 1 + (viewport < missed ? 1 : 0); // With the heading, or the text that says there are none.
-      assert.ok(topRows + 7 + gap * 4 + wordRows <= rows - 1, `${rows} rows, ${missed} missed words`);
-      assert.ok(viewport === missed || (viewport >= 1 && viewport < missed));
+      for (const scores of [0, 2]) {
+        const { topRows, gap, viewport } = resultsLayout(rows, missed, scores);
+        const wordRows = missed === 0 ? 1 : viewport + 1 + (viewport < missed ? 1 : 0); // With the heading, or the text that says there are none.
+        assert.ok(topRows + 7 + scores + gap * (scores ? 5 : 4) + wordRows <= rows - 1, `${rows} rows, ${missed} missed words, ${scores} scores`);
+        assert.ok(viewport === missed || (viewport >= 1 && viewport < missed));
+      }
     }
   }
   assert.equal(resultsLayout(14, 5).viewport, 5);
   assert.equal(resultsLayout(14, 6).viewport, 4);
+  assert.equal(resultsLayout(14, 6, 2).viewport, 2); // Two rows go to the scores of the types.
+});
+
+test("the results have a score for each type, but not for a single one", () => {
+  withQuestion(["to close", "", ""], {}, ({ entry }) => {
+    const [first, second, third] = [1, 2, 3].map((id) => meaningQuestion({ ...entry, id }));
+    assert.deepEqual(typeScores([first, second], [second]), []);
+    const sentence = { ...third, type: "sentence" as const };
+    assert.deepEqual(typeScores([first, sentence, second], [second]), [{ type: "meaning", right: 1, total: 2 }, { type: "sentence", right: 1, total: 1 }]);
+  });
 });
 
 test("the columns of the missed words fill the width, with a reading column when a word has one and it fits", () => {
   for (const width of [36, 76, 92]) {
-    const columns = missedColumns(["閉まる", "ドアを閉めておく"], ["しまる", ""], width);
-    assert.equal(3 + columns.word + columns.reading + columns.meaning + 2 + columns.nextTest, width);
-    assert.ok(columns.word >= 12 && columns.meaning >= 8);
-    assert.equal(columns.reading > 0, width > 60);
+    for (const types of [[], ["Meaning", "Sentence"]]) {
+      const columns = missedColumns(["閉まる", "ドアを閉めておく"], ["しまる", ""], types, width);
+      assert.equal(3 + columns.word + columns.reading + columns.meaning + 2 + columns.type + columns.nextTest, width);
+      assert.ok(columns.word >= 12 && columns.meaning >= 8);
+      assert.equal(columns.reading > 0, width > 60);
+      assert.equal(columns.type, types.length && width > 60 ? 10 : 0);
+    }
   }
-  assert.equal(missedColumns(["word"], [""], 92).reading, 0);
+  assert.equal(missedColumns(["word"], [""], [], 92).reading, 0);
 });
 
 test("a missed word says in how many days it comes back", () => {

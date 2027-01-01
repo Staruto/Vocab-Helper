@@ -6,8 +6,9 @@ import { groupSavedWords } from "../../src/domain/saved-words.js";
 import { countImportText, filterImportRows, type ImportPreviewMode } from "../../src/state/import-preview.js";
 import { createInitialState, update, type Intent, type OrchestrationState } from "../../src/state/orchestration.js";
 import { importSummaryLines, importTextSummary } from "../../src/ui/display/import-display.js";
+import { meaningQuestion } from "../support/questions.js";
 
-const workbook: WorkbookRow = { id: 1, name: "Demo", wordCount: 0, createdAt: "", vocabularyLabel: "Vocabulary", vocabularyLanguageCode: "EN", vocabularyKind: "preset_language", importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, longerWaits: true, meaningAttributes: [{ position: 1, label: "Primary Meaning", languageCode: null }, { position: 2, label: "Secondary Meaning", languageCode: null }], metadataAttributes: [{ key: "note", role: "optional", label: "Note", languageCode: null, required: false, visible: true, displayOrder: 1 }] };
+const workbook: WorkbookRow = { id: 1, name: "Demo", wordCount: 0, createdAt: "", vocabularyLabel: "Vocabulary", vocabularyLanguageCode: "EN", vocabularyKind: "preset_language", importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, longerWaits: true, testSettings: { types: ["meaning"], words: 15 }, meaningAttributes: [{ position: 1, label: "Primary Meaning", languageCode: null }, { position: 2, label: "Secondary Meaning", languageCode: null }], metadataAttributes: [{ key: "note", role: "optional", label: "Note", languageCode: null, required: false, visible: true, displayOrder: 1 }] };
 const entry = (id: number, vocabulary: string): EntryRow => ({ id, workbookId: 1, vocabulary, meaning: "meaning", meanings: ["meaning", ""], kanaText: null, attributes: {}, tags: [], createdAt: "", updatedAt: "", testCount: 0, errorCount: 0, tier: "gray", correctStreak: 0, starred: false, reviewSoon: false, lastTested: null, nextTestDeadline: null });
 
 test("search resets page", () => {
@@ -118,9 +119,9 @@ test("import request ids ignore stale results and commit refreshes", () => {
 
 test("practice initial scoring and empty candidates are explicit", () => {
   let state = createInitialState(workbook);
-  state = update(state, { type: "practiceStarted", candidates: [] }).state;
+  state = update(state, { type: "practiceStarted", questions: [] }).state;
   assert.equal(state.practice.phase, "empty");
-  state = update(state, { type: "practiceStarted", candidates: [entry(1, "answer")] }).state;
+  state = update(state, { type: "practiceStarted", questions: [entry(1, "answer")].map(meaningQuestion) }).state;
   let transition = update(state, { type: "practiceAnswerSubmitted", answer: "answer" });
   assert.deepEqual(transition.effects, []);
   state = transition.state;
@@ -129,8 +130,8 @@ test("practice initial scoring and empty candidates are explicit", () => {
 
 test("practice candidate loading is an effect and commit failures stay visible", () => {
   let state = createInitialState(workbook);
-  let transition = update(state, { type: "practiceCandidatesRequested", workbookId: workbook.id, count: 3 });
-  assert.equal(transition.effects[0]?.type, "loadPracticeCandidates");
+  let transition = update(state, { type: "practiceQuestionsRequested", workbookId: workbook.id, count: 3 });
+  assert.equal(transition.effects[0]?.type, "loadPracticeQuestions");
   state = send(openPreview("Vocabulary: word"), { type: "importConfirmed" });
   transition = update(state, { type: "importCommitFailed", error: "Import failed; no entries were written." });
   assert.equal(previewMode(transition.state).error, "Import failed; no entries were written.");

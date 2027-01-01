@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { VocabularyRepository, type EntryRow, type WorkbookRow } from "../../src/data/db.js";
+import { isEveryTypeRight, nextQuestion, questionSentences, type TestType, type TypeHistory } from "../../src/domain/questions.js";
+import { presetAttributes } from "../support/questions.js";
+
+const past = (type: TestType, tests: number, right: boolean): TypeHistory => ({ type, tests, right });
+
+function withWord(presets: Record<string, string>, run: (workbook: WorkbookRow, entry: EntryRow) => void): void {
+  const repository = new VocabularyRepository(":memory:");
+  try {
+    const workbook = repository.createWorkbook("N4", "日本語", "JP");
+    run(workbook, repository.addEntry(workbook.id, "閉まる", "to close", undefined, presetAttributes(workbook, presets)));
+  } finally { repository.close(); }
+}
+
+test("a sentence can be asked when it has the word and something around it", () => {
+  const texts = (workbook: WorkbookRow, entry: EntryRow) => questionSentences(workbook.metadataAttributes, entry)
+    .map(({ sentence, translation }) => [sentence.map(({ text, highlight }) => highlight ? `[${text}]` : text).join(""), translation]);
+  const common_collocations = "店が閉まる(the shop closes); 閉まる; 閉店の時間; ドアが閉まる";
+  withWord({ example_sentence_1: "{閉まり}ます。 (It closes.)", example_sentence_2: "もうすぐ閉店です。", example_sentence_3: "{閉まる}", example_sentence_5: "窓が閉まる。", common_collocations },
+    (workbook, entry) => assert.deepEqual(texts(workbook, entry), [["[閉まり]ます。", "It closes."], ["窓が[閉まる]。", ""]]));
+  // Collocations step in only for a word without such an example.
+  withWord({ example_sentence_1: "もうすぐ閉店です。", common_collocations }, (workbook, entry) => assert.deepEqual(texts(workbook, entry), [["店が[閉まる]", "the shop closes"], ["ドアが[閉まる]", ""]]));
+  withWord({}, (workbook, entry) => assert.deepEqual(texts(workbook, entry), []));
+});
+
+test("a missed type comes back first, then types the word has not had, then the one it has gone longest without", () => {
+  withWord({ example_sentence_1: "ドアが{閉まっ}た。" }, (workbook, entry) => {
+    const next = (...history: TypeHistory[]) => nextQuestion(workbook, entry, history).type;
+    assert.equal(next(), "meaning");
+    assert.equal(next(past("meaning", 1, false)), "meaning");
+    assert.equal(next(past("meaning", 2, true)), "sentence");
+    assert.equal(next(past("meaning", 2, true), past("sentence", 1, true)), "meaning");
+    assert.equal(next(past("sentence", 1, true), past("meaning", 3, true)), "sentence");
+    assert.equal(next(past("meaning", 2, true), past("sentence", 1, false)), "sentence");
+  });
+});
+
+test("a type that is off or has nothing for the word is left out, and the meaning steps in when none is left", () => {
+  const only = (workbook: WorkbookRow, ...types: TestType[]): WorkbookRow => ({ ...workbook, testSettings: { ...workbook.testSettings, types } });
+  withWord({ example_sentence_1: "ドアが{閉まっ}た。" }, (workbook, entry) => {
+    assert.equal(nextQuestion(only(workbook, "meaning"), entry, [past("sentence", 1, false), past("meaning", 1, true)]).type, "meaning");
+    assert.equal(nextQuestion(only(workbook, "sentence"), entry, []).type, "sentence");
+    // Only the types that are on count, each with its last test.
+    assert.equal(isEveryTypeRight(workbook, entry, [past("meaning", 5, true)]), false);
+    assert.equal(isEveryTypeRight(workbook, entry, [past("meaning", 5, true), past("sentence", 2, false)]), false);
+    assert.equal(isEveryTypeRight(workbook, entry, [past("meaning", 5, true), past("sentence", 1, true)]), true);
+    assert.equal(isEveryTypeRight(only(workbook, "meaning"), entry, [past("sentence", 1, false), past("meaning", 5, true)]), true);
+  });
+  withWord({}, (workbook, entry) => {
+    for (const settings of [workbook, only(workbook, "sentence")]) {
+      assert.deepEqual(nextQuestion(settings, entry, [past("meaning", 1, true)]), { entry, type: "meaning", sentences: [] });
+      assert.equal(isEveryTypeRight(settings, entry, [past("meaning", 5, true)]), true);
+    }
+  });
+});
+
+test("every Sentence test of a word begins with another of its sentences", () => {
+  withWord({ example_sentence_1: "一つ閉まる", example_sentence_2: "二つ閉まる", example_sentence_3: "三つ閉まる" }, (workbook, entry) => {
+    const sentences = (tests: number) => nextQuestion(workbook, entry, [past("meaning", 9, true), ...(tests ? [past("sentence", tests, false)] : [])]).sentences.map(({ sentence }) => sentence[0].text);
+    assert.deepEqual(sentences(0), ["一つ", "二つ", "三つ"]);
+    assert.deepEqual(sentences(1), ["二つ", "三つ", "一つ"]);
+    assert.deepEqual(sentences(5), ["三つ", "一つ", "二つ"]);
+  });
+});

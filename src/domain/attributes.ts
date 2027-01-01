@@ -29,6 +29,11 @@ export function presetValue(fields: MetadataAttribute[], entry: Pick<EntryRow, "
   return field ? entry.attributes[field.key]?.trim() ?? "" : "";
 }
 
+/** The example sentences of an entry as they are saved, without the empty ones. */
+export function exampleValues(fields: MetadataAttribute[], entry: Pick<EntryRow, "attributes">): string[] {
+  return [1, 2, 3, 4, 5].map((number) => presetValue(fields, entry, `example_sentence_${number}`)).filter(Boolean);
+}
+
 export function isPresetActivationInput(input: string, key: { ctrl: boolean; meta?: boolean }): boolean {
   return !key.ctrl && !key.meta && input.toLowerCase() === "t";
 }

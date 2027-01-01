@@ -9,7 +9,7 @@ import { cleanImportPath, formatImportIssue, importFilePathsEqual, loadLabeledTe
 const workbook: WorkbookRow = {
   id: 1, name: "Japanese", wordCount: 0, createdAt: "2026-01-01",
   vocabularyLabel: "Japanese", vocabularyLanguageCode: "JP", vocabularyKind: "preset_language",
-  importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, longerWaits: true,
+  importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, longerWaits: true, testSettings: { types: ["meaning"], words: 15 },
   meaningAttributes: [
     { id: 1, key: "meaning_1", position: 1, label: "English", languageCode: "EN" },
     { id: 2, key: "meaning_2", position: 2, label: "Chinese", languageCode: "ZH" },

@@ -12,6 +12,7 @@ import { createOrchestrationCapabilities } from "../../src/state/orchestration-r
 import { createInitialState } from "../../src/state/orchestration.js";
 import { assertDatabaseIntegrity, runSchemaMigrations, SCHEMA_MIGRATIONS } from "../../src/data/schema.js";
 import { buildWorkbookProgress, parseDailyGoalInput, reviewSummary, workbookDetail, workbookMenuLayout } from "../../src/ui/display/workbook-display.js";
+import { meaningQuestion } from "../support/questions.js";
 
 function fixture() {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-daily-"));
@@ -116,11 +117,11 @@ test("cancelled practice adds nothing; sessions crossing midnight count on compl
   const entry = repository.addEntry(workbook.id, "word", "meaning");
   const controller = createOrchestrationController(createInitialState(workbook), createOrchestrationCapabilities(repository), () => {});
   try {
-    await controller.dispatch({ type: "practiceStarted", candidates: [entry] });
+    await controller.dispatch({ type: "practiceStarted", questions: [entry].map(meaningQuestion) });
     await controller.dispatch({ type: "practiceAnswerSubmitted", answer: "wrong" });
     await controller.dispatch({ type: "practiceCancelled" });
     assert.equal(repository.getWorkbook(workbook.id)?.todayPracticeCount, 0);
-    await controller.dispatch({ type: "practiceStarted", candidates: [entry] });
+    await controller.dispatch({ type: "practiceStarted", questions: [entry].map(meaningQuestion) });
     await controller.dispatch({ type: "practiceAnswerSubmitted", answer: "word" });
     t.mock.timers.tick(120_000);
     await controller.dispatch({ type: "practiceContinued" });

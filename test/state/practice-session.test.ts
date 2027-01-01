@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { EntryRow } from "../../src/data/db.js";
-import { createPracticeSessionState, firstAnswers, practiceReviewSoon, practiceStar, practiceStreak, updatePracticeSession } from "../../src/state/practice-session.js";
+import type { Question } from "../../src/domain/questions.js";
+import { groupSavedWords } from "../../src/domain/saved-words.js";
+import { createPracticeSessionState, firstAnswers, practiceReviewSoon, practiceStar, practiceStreak, shownMeaning, shownSentence, updatePracticeSession } from "../../src/state/practice-session.js";
+import { meaningQuestion } from "../support/questions.js";
 
-const context = { completedDay: "2026-11-07" };
+const context = { completedDay: "2026-11-07", workbook: { metadataAttributes: [], meaningAttributes: [], vocabularyLanguageCode: null }, savedWords: new Map() };
 const entry = (id: number): EntryRow => ({
   id, workbookId: 1, vocabulary: `word${id}`, meaning: `meaning${id}`, meanings: [`meaning${id}`],
   attributes: {}, tags: [], kanaText: null, createdAt: "", updatedAt: "", testCount: 0,
@@ -18,64 +21,69 @@ function answer(state: ReturnType<typeof createPracticeSessionState>, value: str
   return apply(state, { type: "answerSubmitted", answer: value }).state;
 }
 
+/** A question that asks for a word with these sentences. */
+function sentenceQuestion(id: number, sentences: string[], translation = "translated"): Question {
+  return { entry: entry(id), type: "sentence", sentences: sentences.map((text) => ({ sentence: [{ text, highlight: false }, { text: `word${id}`, highlight: true }], translation })) };
+}
+
 /** Goes on to the next question. After a mistake, that takes a look at the answer first. */
 function advance(state: ReturnType<typeof createPracticeSessionState>) {
   return apply(apply(state, { type: "answerRevealed" }).state, { type: "continued" }).state;
 }
 
 test("Practice Session starts an Initial Round or an explicit empty state", () => {
-  const initial = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1)] }).state;
+  const initial = apply(createPracticeSessionState(), { type: "started", questions: [entry(1)].map(meaningQuestion) }).state;
   assert.equal(initial.phase, "initial");
-  assert.equal(initial.currentEntry?.id, 1);
-  const empty = apply(createPracticeSessionState(), { type: "started", candidates: [] }).state;
+  assert.equal(initial.current?.entry.id, 1);
+  const empty = apply(createPracticeSessionState(), { type: "started", questions: [] }).state;
   assert.equal(empty.phase, "empty");
-  assert.equal(empty.currentEntry, null);
+  assert.equal(empty.current, null);
 });
 
 test("Practice Session keeps score in the Initial Round and queues only mistakes", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1), entry(2)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1), entry(2)].map(meaningQuestion) }).state;
   state = apply(state, { type: "answerSubmitted", answer: "word1" }).state;
   state = apply(state, { type: "continued" }).state;
   state = apply(state, { type: "answerSubmitted", answer: "wrong" }).state;
   state = apply(state, { type: "answerRevealed" }).state;
   const next = apply(state, { type: "continued" });
   assert.equal(next.state.phase, "retry");
-  assert.deepEqual(next.state.retryRound.map((item) => item.id), [2]);
+  assert.deepEqual(next.state.retryRound.map((item) => item.entry.id), [2]);
   assert.equal(next.state.score, 1);
-  assert.deepEqual(next.state.results, [{ entryId: 1, answers: [true] }, { entryId: 2, answers: [false] }]);
+  assert.deepEqual(next.state.results, [{ entryId: 1, type: "meaning", answers: [true] }, { entryId: 2, type: "meaning", answers: [false] }]);
 });
 
 test("Practice Session completes all correct Initial Round answers without a Retry Round", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1), entry(2), entry(3)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1), entry(2), entry(3)].map(meaningQuestion) }).state;
   for (let id = 1; id <= 3; id++) {
-    assert.equal(state.currentEntry?.id, id);
+    assert.equal(state.current?.entry.id, id);
     state = answer(state, `word${id}`);
     state = advance(state);
   }
   assert.equal(state.phase, "saving");
   assert.equal(state.score, 3);
   assert.deepEqual(state.results, [
-    { entryId: 1, answers: [true] }, { entryId: 2, answers: [true] }, { entryId: 3, answers: [true] },
+    { entryId: 1, type: "meaning", answers: [true] }, { entryId: 2, type: "meaning", answers: [true] }, { entryId: 3, type: "meaning", answers: [true] },
   ]);
 });
 
 test("Practice Session repeats only the preceding Retry Round mistakes", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1), entry(2)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1), entry(2)].map(meaningQuestion) }).state;
   state = answer(state, "wrong"); state = advance(state);
   state = answer(state, "wrong"); state = advance(state);
   assert.equal(state.retryNumber, 1);
-  assert.deepEqual(state.retryRound.map((item) => item.id), [1, 2]);
+  assert.deepEqual(state.retryRound.map((item) => item.entry.id), [1, 2]);
   state = answer(state, "word1"); state = advance(state);
   state = answer(state, "wrong"); state = advance(state);
   assert.equal(state.retryNumber, 2);
-  assert.deepEqual(state.retryRound.map((item) => item.id), [2]);
+  assert.deepEqual(state.retryRound.map((item) => item.entry.id), [2]);
   state = answer(state, "word2"); state = advance(state);
   assert.equal(state.phase, "saving");
   assert.equal(state.score, 0);
 });
 
 test("Practice Session trims surrounding whitespace but keeps Vocabulary matching exact", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1), entry(2)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1), entry(2)].map(meaningQuestion) }).state;
   state = answer(state, " \tword1\n");
   assert.equal(state.feedback, "Correct!");
   state = advance(state);
@@ -85,17 +93,17 @@ test("Practice Session trims surrounding whitespace but keeps Vocabulary matchin
 });
 
 test("Practice Session emits one save request after the final Retry Round", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1)].map(meaningQuestion) }).state;
   state = apply(state, { type: "answerSubmitted", answer: "wrong" }).state;
   state = advance(state);
   state = apply(state, { type: "answerSubmitted", answer: "word1" }).state;
   const completed = apply(state, { type: "continued" });
   assert.equal(completed.state.phase, "saving");
-  assert.deepEqual(completed.effects, [{ type: "saveRequested", results: [{ entryId: 1, answers: [false, true] }], completedDay: context.completedDay }]);
+  assert.deepEqual(completed.effects, [{ type: "saveRequested", results: [{ entryId: 1, type: "meaning", answers: [false, true] }], completedDay: context.completedDay }]);
 });
 
 test("Practice Session preserves completion data across save failure and retry", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1)].map(meaningQuestion) }).state;
   state = apply(state, { type: "answerSubmitted", answer: "word1" }).state;
   const saving = apply(state, { type: "continued" });
   const failed = apply(saving.state, { type: "saveFailed", error: "Database unavailable" }).state;
@@ -103,34 +111,34 @@ test("Practice Session preserves completion data across save failure and retry",
   assert.equal(retried.state.phase, "saving");
   assert.equal(retried.state.completedDay, context.completedDay);
   assert.deepEqual(retried.effects, saving.effects);
-  assert.deepEqual(retried.state.results, [{ entryId: 1, answers: [true] }]);
+  assert.deepEqual(retried.state.results, [{ entryId: 1, type: "meaning", answers: [true] }]);
 });
 
 test("Practice Session completes only after persistence succeeds and clears staged results", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1)].map(meaningQuestion) }).state;
   state = answer(state, "word1");
   const saving = apply(state, { type: "continued" });
   const saved = apply(saving.state, { type: "saveSucceeded", entries: [{ ...entry(1), testCount: 1, errorCount: 1, tier: "yellow" }] });
   assert.equal(saved.state.phase, "done");
   assert.deepEqual(saved.state.results, []);
-  assert.equal(saved.state.currentEntry, null);
+  assert.equal(saved.state.current, null);
 });
 
 test("incorrect answer details add the Entry to the next Retry Round only once", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1)].map(meaningQuestion) }).state;
   state = apply(state, { type: "answerSubmitted", answer: "wrong" }).state;
   state = apply(state, { type: "answerRevealed" }).state;
   state = apply(state, { type: "detailRequested" }).state;
   const continued = apply(state, { type: "continued" });
   assert.equal(continued.state.phase, "retry");
-  assert.deepEqual(continued.state.retryRound.map((item) => item.id), [1]);
+  assert.deepEqual(continued.state.retryRound.map((item) => item.entry.id), [1]);
   assert.deepEqual(continued.state.nextRetryRound, []);
 });
 
 test("Practice Session rejects edits, retries, and advancement outside their phase", () => {
   let state = createPracticeSessionState();
   assert.equal(apply(state, { type: "answerSubmitted", answer: "anything" }).state, state);
-  state = apply(state, { type: "started", candidates: [entry(1)] }).state;
+  state = apply(state, { type: "started", questions: [entry(1)].map(meaningQuestion) }).state;
   const unanswered = state;
   for (const type of ["answerRetried", "answerRevealed", "detailRequested", "detailClosed", "continued"] as const) assert.equal(apply(state, { type }).state, unanswered);
   state = answer(state, "wrong");
@@ -140,7 +148,7 @@ test("Practice Session rejects edits, retries, and advancement outside their pha
 });
 
 test("Practice Session goes on after a mistake only once its answer was shown, and then takes no other answer", () => {
-  const started = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1), entry(2)] }).state;
+  const started = apply(createPracticeSessionState(), { type: "started", questions: [entry(1), entry(2)].map(meaningQuestion) }).state;
   const wrong = answer(started, "wrong");
   assert.equal(wrong.answerShown, false);
   for (const type of ["continued", "detailRequested"] as const) assert.equal(apply(wrong, { type }).state, wrong);
@@ -157,15 +165,15 @@ test("Practice Session goes on after a mistake only once its answer was shown, a
     assert.deepEqual(apply(detail, { type: "detailClosed" }).state, answered);
     for (const from of [answered, detail]) {
       const next = apply(from, { type: "continued" }).state;
-      assert.deepEqual([next.phase, next.currentEntry?.id, next.feedback, next.answerShown], ["initial", 2, null, false]);
-      assert.deepEqual(next.nextRetryRound.map(({ id }) => id), answered === shown ? [1] : []);
+      assert.deepEqual([next.phase, next.current?.entry.id, next.feedback, next.answerShown], ["initial", 2, null, false]);
+      assert.deepEqual(next.nextRetryRound.map((item) => item.entry.id), answered === shown ? [1] : []);
     }
   }
 });
 
 test("Practice Session keeps the first answer to every word, and the missed words for the results", () => {
   const words = [entry(1), entry(2), entry(3)];
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: words }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: words.map(meaningQuestion) }).state;
   assert.deepEqual(firstAnswers(state), [null, null, null]);
   state = answer(state, "wrong");
   assert.deepEqual(firstAnswers(state), [false, null, null]);
@@ -176,24 +184,61 @@ test("Practice Session keeps the first answer to every word, and the missed word
   assert.equal(state.phase, "retry");
   assert.deepEqual(firstAnswers(state), [false, true, true]);
   const saved = apply(advance(state), { type: "saveSucceeded", entries: words.map((word) => ({ ...word, testCount: 1 })) }).state;
-  assert.deepEqual(saved.missed.map(({ id, testCount }) => [id, testCount]), [[1, 1]]);
+  assert.deepEqual(saved.missed.map(({ entry: { id, testCount } }) => [id, testCount]), [[1, 1]]);
   assert.deepEqual(firstAnswers(saved), [false, true, true]);
-  assert.deepEqual(apply(saved, { type: "started", candidates: words }).state.missed, []);
+  assert.deepEqual(apply(saved, { type: "started", questions: words.map(meaningQuestion) }).state.missed, []);
+});
+
+test("each retry round asks with the word's next sentence, and begins again after the last one", () => {
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [sentenceQuestion(1, ["one ", "two "]), sentenceQuestion(2, ["only "]), meaningQuestion(entry(3))] }).state;
+  const asked: Array<string | undefined> = [];
+  for (let question = 0; question < 9; question++) {
+    asked.push(shownSentence(state)?.sentence[0].text);
+    state = advance(answer(state, "wrong"));
+  }
+  assert.deepEqual(asked, ["one ", "only ", undefined, "two ", "only ", undefined, "one ", "only ", undefined]);
+  assert.deepEqual(state.results.map(({ entryId, type, answers }) => [entryId, type, answers.length]), [[1, "sentence", 3], [2, "sentence", 3], [3, "meaning", 3]]);
+});
+
+test("Tab goes through the meanings below a translated sentence and then hides them", () => {
+  const cycle = (question: Question, meaningCount: number, presses: number) => {
+    let state = apply(createPracticeSessionState(), { type: "started", questions: [question] }).state;
+    return [shownMeaning(state), ...Array.from({ length: presses }, () => shownMeaning(state = apply(state, { type: "meaningCycled", meaningCount }).state))];
+  };
+  assert.deepEqual(cycle(sentenceQuestion(1, ["one "]), 2, 3), [null, 0, 1, null]);
+  assert.deepEqual(cycle(sentenceQuestion(1, ["one "]), 1, 2), [null, 0, null]);
+  // Without a translation, a meaning takes its place from the start.
+  assert.deepEqual(cycle(sentenceQuestion(1, ["one "], ""), 2, 2), [0, 1, 0]);
+  assert.deepEqual(cycle(meaningQuestion(entry(1)), 2, 2), [0, 1, 0]);
+});
+
+test("an answer that is not counted leaves the question open and changes no result", () => {
+  const savedWords = groupSavedWords([{ entryId: 9, workbookId: 1, workbookName: "", vocabulary: "other", kana: "", meaning: "meaning1" }]);
+  const submit = (state: ReturnType<typeof createPracticeSessionState>, value: string) => updatePracticeSession(state, { type: "answerSubmitted", answer: value }, { ...context, savedWords }).state;
+  for (const question of [meaningQuestion(entry(1)), sentenceQuestion(1, ["one "])]) {
+    const started = apply(createPracticeSessionState(), { type: "started", questions: [question] }).state;
+    const close = submit(started, "other");
+    assert.match(close.notCounted ?? "", /^other is close/);
+    assert.deepEqual({ ...close, notCounted: null }, started);
+    assert.deepEqual(apply(close, { type: "answerChanged", answer: "w" }).state, started); // Typing again takes the note away.
+    const right = submit(close, "word1");
+    assert.deepEqual([right.feedback, right.score, right.notCounted, right.results[0].answers], ["Correct!", 1, null, [true]]);
+  }
 });
 
 test("Practice Session replaces an incorrect answer without changing accepted history", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1)].map(meaningQuestion) }).state;
   state = answer(state, "wrong");
   const incorrect = state;
-  assert.deepEqual(incorrect.results, [{ entryId: 1, answers: [false] }]);
+  assert.deepEqual(incorrect.results, [{ entryId: 1, type: "meaning", answers: [false] }]);
   state = apply(state, { type: "answerRetried" }).state;
   assert.deepEqual(state.results, []);
   state = answer(state, "word1");
-  assert.deepEqual(state.results, [{ entryId: 1, answers: [true] }]);
+  assert.deepEqual(state.results, [{ entryId: 1, type: "meaning", answers: [true] }]);
 });
 
 test("Practice Session cycles meanings in order and resets on each question", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [{ ...entry(1), meanings: ["first", "", "third"] }, entry(2)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [{ ...entry(1), meanings: ["first", "", "third"] }, entry(2)].map(meaningQuestion) }).state;
   for (const expected of [1, 2, 0, 1]) {
     state = apply(state, { type: "meaningCycled", meaningCount: 3 }).state;
     assert.equal(state.meaningIndex, expected);
@@ -206,13 +251,13 @@ test("Practice Session cycles meanings in order and resets on each question", ()
 });
 
 test("Practice Session cancellation discards staged answers and starts fresh", () => {
-  let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1)] }).state;
+  let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1)].map(meaningQuestion) }).state;
   state = answer(state, "wrong");
   assert.notDeepEqual(state.results, []);
   state = apply(state, { type: "cancelled" }).state;
   assert.equal(state.phase, "empty");
   assert.deepEqual(state.results, []);
-  state = apply(state, { type: "started", candidates: [entry(1)] }).state;
+  state = apply(state, { type: "started", questions: [entry(1)].map(meaningQuestion) }).state;
   assert.equal(state.phase, "initial");
   assert.deepEqual(state.results, []);
 });
@@ -220,7 +265,7 @@ test("Practice Session cancellation discards staged answers and starts fresh", (
 test("Practice Session terminates every bounded Initial/Retry mistake combination", () => {
   for (let initialMask = 0; initialMask < 8; initialMask++) {
     for (let retryMask = 0; retryMask < 8; retryMask++) {
-      let state = apply(createPracticeSessionState(), { type: "started", candidates: [entry(1), entry(2), entry(3)] }).state;
+      let state = apply(createPracticeSessionState(), { type: "started", questions: [entry(1), entry(2), entry(3)].map(meaningQuestion) }).state;
       const initialMistakes: number[] = [];
       for (let id = 1; id <= 3; id++) {
         const wrong = Boolean(initialMask & (1 << (id - 1)));
@@ -228,7 +273,7 @@ test("Practice Session terminates every bounded Initial/Retry mistake combinatio
         state = answer(state, wrong ? "wrong" : `word${id}`);
         state = advance(state);
       }
-      assert.deepEqual(state.retryRound.map((item) => item.id), initialMistakes);
+      assert.deepEqual(state.retryRound.map((item) => item.entry.id), initialMistakes);
       const remaining: number[] = [];
       for (const id of initialMistakes) {
         const wrong = Boolean(retryMask & (1 << (id - 1)));
@@ -238,7 +283,7 @@ test("Practice Session terminates every bounded Initial/Retry mistake combinatio
       }
       if (remaining.length) {
         assert.equal(state.phase, "retry");
-        assert.deepEqual(state.retryRound.map((item) => item.id), remaining);
+        assert.deepEqual(state.retryRound.map((item) => item.entry.id), remaining);
       } else {
         assert.equal(state.phase, "saving");
       }
@@ -253,7 +298,7 @@ test("Practice Session terminates every bounded Initial/Retry mistake combinatio
 });
 
 test("a star can be toggled only after a correct first answer that clears the errors", () => {
-  const start = (errorCount: number, starred = false) => apply(createPracticeSessionState(), { type: "started", candidates: [{ ...entry(1), errorCount, starred }, entry(2)] }).state;
+  const start = (errorCount: number, starred = false) => apply(createPracticeSessionState(), { type: "started", questions: [{ ...entry(1), errorCount, starred }, entry(2)].map(meaningQuestion) }).state;
   const toggle = (state: ReturnType<typeof createPracticeSessionState>) => apply(state, { type: "starToggled" }).state;
 
   const unanswered = start(0);
@@ -263,7 +308,7 @@ test("a star can be toggled only after a correct first answer that clears the er
     assert.equal(practiceStar(state), false);
     state = toggle(state);
     assert.equal(practiceStar(state), true);
-    assert.deepEqual(state.results, [{ entryId: 1, answers: [true], starred: true, reviewSoon: false }]);
+    assert.deepEqual(state.results, [{ entryId: 1, type: "meaning", answers: [true], starred: true, reviewSoon: false }]);
     state = toggle(apply(state, { type: "detailRequested" }).state);
     assert.equal(state.phase, "detail");
     assert.equal(practiceStar(state), false);
@@ -272,7 +317,7 @@ test("a star can be toggled only after a correct first answer that clears the er
 
   const streakOf = (values: Partial<EntryRow>) => {
     const state = start(0);
-    return practiceStreak(answer({ ...state, currentEntry: { ...state.currentEntry!, ...values } }, "word1"));
+    return practiceStreak(answer({ ...state, current: { ...state.current!, entry: { ...state.current!.entry, ...values } } }, "word1"));
   };
   assert.deepEqual([streakOf({ correctStreak: 2 }), streakOf({ correctStreak: 2, reviewSoon: true })], [3, 1]);
 
@@ -290,7 +335,7 @@ test("a star can be toggled only after a correct first answer that clears the er
 });
 
 test("a review-soon mark can be toggled after a correct first answer, at any error count, and gives way to a star", () => {
-  const start = (errorCount: number, starred = false, reviewSoon = false) => apply(createPracticeSessionState(), { type: "started", candidates: [{ ...entry(1), errorCount, starred, reviewSoon }, entry(2)] }).state;
+  const start = (errorCount: number, starred = false, reviewSoon = false) => apply(createPracticeSessionState(), { type: "started", questions: [{ ...entry(1), errorCount, starred, reviewSoon }, entry(2)].map(meaningQuestion) }).state;
   const toggle = (state: ReturnType<typeof createPracticeSessionState>, type: "starToggled" | "reviewSoonToggled" = "reviewSoonToggled") => apply(state, { type }).state;
 
   const unanswered = start(0);
@@ -300,12 +345,12 @@ test("a review-soon mark can be toggled after a correct first answer, at any err
     const correct = answer(start(errorCount, false, true), "word1");
     assert.equal(practiceReviewSoon(correct), false);
     const marked = toggle(correct);
-    assert.deepEqual(marked.results, [{ entryId: 1, answers: [true], reviewSoon: true }]);
+    assert.deepEqual(marked.results, [{ entryId: 1, type: "meaning", answers: [true], reviewSoon: true }]);
     assert.equal(practiceReviewSoon(toggle(apply(marked, { type: "detailRequested" }).state)), false);
   }
 
   const starred = toggle(toggle(answer(start(0), "word1")), "starToggled");
-  assert.deepEqual(starred.results, [{ entryId: 1, answers: [true], starred: true, reviewSoon: false }]);
+  assert.deepEqual(starred.results, [{ entryId: 1, type: "meaning", answers: [true], starred: true, reviewSoon: false }]);
   assert.equal(practiceReviewSoon(starred), null);
   assert.equal(toggle(starred), starred);
   assert.equal(practiceReviewSoon(toggle(answer(start(0, true), "word1"), "starToggled")), false);

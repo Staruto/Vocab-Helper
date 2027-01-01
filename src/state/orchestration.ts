@@ -4,6 +4,7 @@ import { cleanImportPath, parseLabeledTextImport, type ImportPreview } from "../
 import { createEmptyFilePreview, createImportPreview, includedImportRows, updateImportPreview, type ImportPreviewIntent, type ImportPreviewMode, type ImportTextMode } from "./import-preview.js";
 import type { SavedWords } from "../domain/saved-words.js";
 import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, listOrderSummary, parseListOrder, type ListOrder } from "../domain/list-order.js";
+import type { Question } from "../domain/questions.js";
 import { filterEntriesForSearch } from "../domain/search.js";
 import { changeListPage, moveListFocus, restoreListPosition, VOCABULARY_PAGE_SIZE, type VocabularyListFocus } from "./list-navigation.js";
 import { createPracticeSessionState, updatePracticeSession, type PracticeSessionIntent, type PracticeSessionState } from "./practice-session.js";
@@ -52,7 +53,7 @@ export type OrchestrationCapabilities = {
   reads: { listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): TagType[]; getWorkbook(workbookId: number): WorkbookRow | null };
   writes: { addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[]): EntryRow; updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[], options?: EntryUpdateOptions): EntryRow; deleteEntry(entryId: number): void };
   import: { readLabeledTextFile(path: string): Promise<{ path: string; text: string }>; importEntries(workbookId: number, entries: ImportEntryInput[], options?: EntryUpdateOptions): ImportResult; readWorkbookImportPath(workbookId: number): string | null; saveWorkbookImportPath(workbookId: number, path: string | null): WorkbookRow };
-  practice: { selectPracticeCandidates(workbookId: number, count: number): EntryRow[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] };
+  practice: { selectPracticeQuestions(workbookId: number, count: number): Question[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] };
 };
 
 export type Intent =
@@ -85,9 +86,9 @@ export type Intent =
   | { type: "importLoadFailed"; requestId: number; path: string; error: string }
   | { type: "importCommitFailed"; error: string }
   | { type: "importCommitted"; message: string; importFilePath: string | null }
-  | { type: "practiceCandidatesRequested"; workbookId: number; count: number }
-  | { type: "practiceStarted"; candidates: EntryRow[]; requestId?: number }
-  | { type: "practiceCandidatesFailed"; requestId: number; error: string }
+  | { type: "practiceQuestionsRequested"; workbookId: number; count: number }
+  | { type: "practiceStarted"; questions: Question[]; requestId?: number }
+  | { type: "practiceQuestionsFailed"; requestId: number; error: string }
   | { type: "practiceCancelled" }
   | { type: "practiceMeaningCycled" }
   | { type: "practiceAnswerChanged"; answer: string }
@@ -106,7 +107,7 @@ export type Intent =
 export type Effect =
   | { type: "saveListOrder"; workbookId: number; order: ListOrder }
   | { type: "loadEntries"; workbookId: number; message?: string }
-  | { type: "loadPracticeCandidates"; workbookId: number; count: number; requestId: number }
+  | { type: "loadPracticeQuestions"; workbookId: number; count: number; requestId: number }
   | { type: "loadImportPreview"; workbookId: number; path: string; requestId: number }
   | { type: "commitImport"; workbookId: number; path: string; entries: ImportEntryInput[]; options: EntryUpdateOptions; remember: boolean }
   | { type: "deleteEntry"; entryId: number }
@@ -136,12 +137,12 @@ function sessionState(practice: PracticeState): PracticeSessionState {
 function applyPracticeSession(state: OrchestrationState, intent: PracticeSessionIntent): Transition {
   const practice = state.practice;
   const currentSession = sessionState(practice);
-  const transition = updatePracticeSession(currentSession, intent, { completedDay: localCalendarDay() });
+  const transition = updatePracticeSession(currentSession, intent, { completedDay: localCalendarDay(), workbook: state.workbook, savedWords: state.savedWords });
   const session = transition.state;
   let requestId = practice.requestId;
   let commandBuffer = state.commandBuffer;
   if (session !== currentSession) {
-    if (intent.type === "answerChanged" || intent.type === "answerSubmitted") commandBuffer = intent.answer;
+    if (intent.type === "answerChanged" || intent.type === "answerSubmitted") commandBuffer = session.notCounted ? "" : intent.answer;
     else if (["started", "cancelled", "answerRetried", "continued", "saveRetried"].includes(intent.type)) commandBuffer = "";
   }
   if (session === currentSession && commandBuffer === state.commandBuffer && transition.effects.length === 0) return { state, effects: [] };
@@ -183,11 +184,11 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   if (intent.type === "listFocusMoved") return state.mode.kind === "command"
     ? { state: { ...state, commandForSelected: false, ...moveListFocus(visibleListEntries(state), state.commandForSelected ? { ...state, inputFocus: "table" } : state, intent.delta, state.pageSize) }, effects: [] }
     : { state, effects: [] };
-  if (intent.type === "practiceCandidatesRequested") {
+  if (intent.type === "practiceQuestionsRequested") {
     const requestId = state.practice.requestId + 1;
     return {
       state: { ...state, commandBuffer: "", practice: { ...createInitialState(state.workbook).practice, phase: "loading", requestId } },
-      effects: [{ type: "loadPracticeCandidates", workbookId: intent.workbookId, count: intent.count, requestId }],
+      effects: [{ type: "loadPracticeQuestions", workbookId: intent.workbookId, count: intent.count, requestId }],
     };
   }
   if (intent.type === "entriesLoaded") {
@@ -300,9 +301,9 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   if (intent.type === "practiceStarted") {
     const p = state.practice;
     if (intent.requestId !== undefined && (intent.requestId !== p.requestId || p.phase !== "loading")) return { state, effects: [] };
-    return applyPracticeSession(state, { type: "started", candidates: intent.candidates });
+    return applyPracticeSession(state, { type: "started", questions: intent.questions });
   }
-  if (intent.type === "practiceCandidatesFailed") {
+  if (intent.type === "practiceQuestionsFailed") {
     const p = state.practice;
     if (intent.requestId !== p.requestId || p.phase !== "loading") return { state, effects: [] };
     return { state: { ...state, practice: { ...p, phase: "empty", error: intent.error } }, effects: [] };

@@ -11,7 +11,7 @@ import { starAdviceText } from "./detail-display.js";
 import { similarWordRows, verbPairRows, type RelatedWordRow } from "./related-word-rows.js";
 
 /** Styled text on an entry's page. `link` is the position of the entry that it opens in `EntryPage.links`. */
-export type EntrySpan = { text: string; color?: string; bold?: boolean; italic?: boolean; link?: number };
+export type EntrySpan = { text: string; color?: string; background?: string; bold?: boolean; italic?: boolean; link?: number };
 export type EntryPage = { rows: EntrySpan[][]; links: RelatedEntry[] };
 
 const TEXT_COLOR = "white";

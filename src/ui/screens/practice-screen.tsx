@@ -2,10 +2,11 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { WorkbookRow } from "../../data/db.js";
 import { correctReviewDays, REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
+import { groupSavedWords } from "../../domain/saved-words.js";
 import { starAdvice, type StarAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
 import { createInitialState, type Intent, type PracticeState } from "../../state/orchestration.js";
-import { practiceReviewSoon, practiceStar, practiceStreak } from "../../state/practice-session.js";
+import { practiceReviewSoon, practiceStar, practiceStreak, shownMeaning, shownSentence } from "../../state/practice-session.js";
 import type { TtsProvider } from "../../tts/tts.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
@@ -14,7 +15,7 @@ import { BlankRows, PracticeQuestion } from "../components/practice-question.js"
 import { PracticeResults } from "../components/practice-results.js";
 import { questionLayout, QUESTION_WIDTH } from "../display/practice-display.js";
 import { markHints, playHints } from "../entry-hints.js";
-import { orchestrationCapabilities } from "../services.js";
+import { backend, orchestrationCapabilities } from "../services.js";
 import { ERROR_COLOR, SUCCESS_COLOR } from "../theme.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 import { useTtsPlayback } from "../use-tts-playback.js";
@@ -25,7 +26,8 @@ const STAR_ADVICE = { consider: "If it felt easy, star it with Ctrl+T.", recomme
 function streakMessage(streak: number, advice: StarAdvice | null, longerWaits: boolean): string {
   if (!advice) return "";
   if (!longerWaits) return `${streak} in a row. ${STAR_ADVICE[advice]}`;
-  const nextTest = `Next test in ${correctReviewDays({ starred: false, correctStreak: streak, longerWaits })} days`;
+  // A type that was missed or not asked yet comes first, so with two types, a word with a streak this long was right in both.
+  const nextTest = `Next test in ${correctReviewDays({ starred: false, correctStreak: streak, longerWaits, everyTypeRight: true })} days`;
   // A well-known word already waits as long as a starred one.
   return advice === "recommend" ? `${streak} in a row. You know this word well. ${nextTest}.`
     : `${streak} in a row. ${nextTest}. If it felt easy, star it for ${STARRED_REVIEW_DAYS}.`;
@@ -36,20 +38,28 @@ function wordMessage(practice: PracticeState, longerWaits: boolean): string {
   const starred = practiceStar(practice);
   if (practiceReviewSoon(practice)) return `△ Marked. Next test in ${REVIEW_SOON_DAYS} days, before other words.`;
   if (starred) return `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.`;
-  if (starred === false && practice.currentEntry?.starred) return "Star removed.";
+  if (starred === false && practice.current?.entry.starred) return "Star removed.";
   const streak = practiceStreak(practice);
   return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits);
 }
 
+/** What Tab does before the answer. A sentence that has a translation starts without a meaning, so Tab can also hide it again. */
+function meaningHints(practice: PracticeState, meaningCount: number): KeyHint[] {
+  const meaning = shownMeaning(practice);
+  if (meaning === null) return ["Tab show meaning"];
+  if (shownSentence(practice)?.translation && meaning === meaningCount - 1) return ["Tab hide meaning"];
+  return meaningCount > 1 ? ["Tab cycle meanings"] : [];
+}
+
 /** The keys that work right now. This is the only place the page lists them. */
 function buildKeyHints(practice: PracticeState, workbook: WorkbookRow, tts: TtsProvider): KeyHint[] {
-  const { phase, currentEntry, feedback, answerShown } = practice;
+  const { phase, current, feedback, answerShown } = practice;
   if (phase === "saveFailed") return ["Enter retry saving", "Esc discard results"];
-  if (phase === "empty" || !currentEntry) return ["Enter/Esc back"];
-  if (!feedback) return [...(workbook.meaningAttributes.length > 1 ? ["Tab cycle meanings"] : []), "Enter submit", "Esc cancel"];
+  if (phase === "empty" || !current) return ["Enter/Esc back"];
+  if (!feedback) return [...meaningHints(practice, workbook.meaningAttributes.length), "Enter submit", "Esc cancel"];
   if (!answerShown) return ["Tab/Backspace retry", "Enter show answer", "Esc cancel"];
   return [
-    ...playHints(workbook, currentEntry, tts),
+    ...playHints(workbook, current.entry, tts),
     ...markHints({ starred: practiceStar(practice), reviewSoon: practiceReviewSoon(practice) }),
     ...(phase === "detail" ? ["Enter continue", "Esc back"] : [["Tab view details", "Tab details"] as const, "Enter continue", "Esc cancel"]),
   ];
@@ -57,11 +67,11 @@ function buildKeyHints(practice: PracticeState, workbook: WorkbookRow, tts: TtsP
 
 export function PracticeScreen({ workbook, count, tts, onCancel, onQuit }: { workbook: WorkbookRow; count: number; tts: TtsProvider; onCancel: () => void; onQuit: () => void }): JSX.Element {
   const { width, height } = useTerminalSize();
-  const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id)));
+  const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id), undefined, groupSavedWords(backend.listSavedWords(workbook.id))));
   const [orchestration, setOrchestration] = useState(initialState);
   const controller = useRef<ReturnType<typeof createOrchestrationController> | null>(null);
   const { practice, tagTypes } = orchestration;
-  const current = practice.currentEntry;
+  const { current } = practice;
   const playback = useTtsPlayback(tts);
   useLayoutEffect(() => {
     const nextController = createOrchestrationController(initialState, orchestrationCapabilities, setOrchestration);
@@ -74,14 +84,14 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit }: { wor
   const streak = practiceStreak(practice);
   // The details show the streak and star of this session, so its advice matches the message below it. The old deadline no longer counts.
   const shownEntry = useMemo(() => practice.phase === "detail" && current
-    ? { ...current, nextTestDeadline: null, correctStreak: streak, starred: starred !== null && current.tier === "green" ? starred : current.starred } : null, [practice.phase, current, streak, starred]);
+    ? { ...current.entry, nextTestDeadline: null, correctStreak: streak, starred: starred !== null && current.entry.tier === "green" ? starred : current.entry.starred } : null, [practice.phase, current, streak, starred]);
 
   function dispatch(intent: Intent): void {
     void controller.current?.dispatch(intent);
   }
 
   function startTest(): void {
-    dispatch({ type: "practiceCandidatesRequested", workbookId: workbook.id, count });
+    dispatch({ type: "practiceQuestionsRequested", workbookId: workbook.id, count });
   }
 
   function leave(callback: () => void): void {
@@ -94,7 +104,7 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit }: { wor
   useInput((input, key) => {
     const latest = controller.current?.getState();
     if (!latest || latest.practice.phase === "saving") return;
-    const { phase, feedback, answerShown, currentEntry } = latest.practice;
+    const { phase, feedback, answerShown, current } = latest.practice;
     if (key.ctrl && input === "c") return leave(onQuit);
     if (key.ctrl && input === "t") return dispatch({ type: "practiceStarToggled" });
     if (key.ctrl && input === "r") return dispatch({ type: "practiceReviewSoonToggled" });
@@ -102,14 +112,14 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit }: { wor
     if (key.escape) return leave(onCancel);
     if (phase === "saveFailed") { if (key.return) dispatch({ type: "practiceSaveRetried" }); return; }
     if (phase === "empty") { if (key.return) leave(onCancel); return; }
-    if (!currentEntry) return;
+    if (!current) return;
     if (answerShown) {
       if (key.return) {
         playback.stop(); // The next question can be the same word.
         dispatch({ type: "practiceContinued" });
       }
       else if (key.tab && !key.shift) dispatch({ type: "practiceDetailRequested" });
-      else if (!key.ctrl) playback.pressKey(workbook, currentEntry, input);
+      else if (!key.ctrl) playback.pressKey(workbook, current.entry, input);
     } else if (feedback) {
       if (key.return) dispatch({ type: "practiceAnswerRevealed" });
       else if (key.backspace || key.delete || (key.tab && !key.shift)) dispatch({ type: "practiceAnswerRetried" });
@@ -121,7 +131,7 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit }: { wor
   const hints = buildKeyHints(practice, workbook, tts);
   const message = wordMessage(practice, workbook.longerWaits);
   if (shownEntry) return <PracticeDetails workbook={workbook} entry={shownEntry} tagTypes={tagTypes} message={message} audioMessage={playback.message} hints={hints} />;
-  if (current) return <PracticeQuestion practice={practice} workbook={workbook} tagTypes={tagTypes} answer={orchestration.commandBuffer} onAnswerChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })}
+  if (current) return <PracticeQuestion practice={practice} question={current} workbook={workbook} tagTypes={tagTypes} answer={orchestration.commandBuffer} onAnswerChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })}
     message={playback.message ? { text: playback.message, color: ERROR_COLOR } : { text: message, color: SUCCESS_COLOR }} hints={hints} />;
   const boxWidth = Math.max(1, Math.min(QUESTION_WIDTH, width - 4));
   return <Box flexDirection="column">

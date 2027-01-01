@@ -34,7 +34,7 @@ function titleRows({ vocabulary, note, neighbors }: Title, width: number): JSX.E
 function SpanText({ span, selectedLink }: { span: EntrySpan; selectedLink: number | null | undefined }): JSX.Element {
   const linked = selectedLink !== undefined && span.link !== undefined;
   const selected = linked && span.link === selectedLink;
-  return <Text color={selected ? SELECTED_TEXT_COLOR : span.color} backgroundColor={selected ? SELECTED_ROW_COLOR : undefined} bold={span.bold} italic={span.italic} underline={linked}>{span.text}</Text>;
+  return <Text color={selected ? SELECTED_TEXT_COLOR : span.color} backgroundColor={selected ? SELECTED_ROW_COLOR : span.background} bold={span.bold} italic={span.italic} underline={linked}>{span.text}</Text>;
 }
 
 /** One row of an entry's page. Links are only underlined where `selectedLink` is given. */

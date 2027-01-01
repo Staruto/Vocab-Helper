@@ -105,7 +105,7 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       await key(ESC, /Page 1\//);
       await key("/setting", /setting/);
       await key(ENTER, /Daily goal/);
-      for (const section of [/Fields that every word/, /Organize tags/, /Default import file/, /Tier colors/]) await key(RIGHT, section);
+      for (const section of [/Fields that every word/, /Organize tags/, /Default import file/, /Meaning questions/, /Tier colors/]) await key(RIGHT, section);
       let text = await key(RIGHT, /Text-to-speech/);
       assert.match(text, /Settings - Height/);
       await key(DOWN, /> Text-to-speech/);

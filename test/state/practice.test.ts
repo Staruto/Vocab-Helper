@@ -5,11 +5,12 @@ import { createOrchestrationController, runTransitionEffects } from "../../src/s
 import { createInitialState, update } from "../../src/state/orchestration.js";
 import type { Intent, OrchestrationCapabilities } from "../../src/state/orchestration.js";
 import { textActionFromRawInput } from "../../src/ui/components/text-input.js";
+import { meaningQuestion } from "../support/questions.js";
 
 const workbook: WorkbookRow = {
   id: 1, name: "Practice", wordCount: 0, createdAt: "",
   vocabularyLabel: "Vocabulary", vocabularyLanguageCode: null,
-  vocabularyKind: "non_language", importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, longerWaits: true,
+  vocabularyKind: "non_language", importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, longerWaits: true, testSettings: { types: ["meaning"], words: 15 },
   meaningAttributes: [{ position: 1, label: "Meaning", languageCode: null }],
   metadataAttributes: [],
 };
@@ -33,9 +34,9 @@ function session(count: number, sessionWorkbook = workbook) {
     writes: { addEntry: unexpected, updateEntry: unexpected, deleteEntry: unexpected },
     import: { readLabeledTextFile: unexpected, importEntries: unexpected, readWorkbookImportPath: unexpected, saveWorkbookImportPath: unexpected },
     practice: {
-      selectPracticeCandidates: (workbookId, requested) => {
+      selectPracticeQuestions: (workbookId, requested) => {
         assert.equal(workbookId, workbook.id);
-        return entries.slice(0, requested);
+        return entries.slice(0, requested).map(meaningQuestion);
       },
       completePracticeSession: (_workbookId, results, completedDay) => {
         saves++;
@@ -65,7 +66,7 @@ function session(count: number, sessionWorkbook = workbook) {
     get state() { return state; },
     records, entries, capabilities, dispatch,
     get saves() { return saves; },
-    async start() { await dispatch({ type: "practiceCandidatesRequested", workbookId: 1, count }); },
+    async start() { await dispatch({ type: "practiceQuestionsRequested", workbookId: 1, count }); },
     async answer(value: string) {
       await dispatch({ type: "practiceAnswerSubmitted", answer: value });
     },
@@ -77,12 +78,12 @@ function session(count: number, sessionWorkbook = workbook) {
 }
 
 test("candidate loading ignores older results, including after cancellation", () => {
-  const intent = { type: "practiceCandidatesRequested", workbookId: 1, count: 1 } as const;
+  const intent = { type: "practiceQuestionsRequested", workbookId: 1, count: 1 } as const;
   const first = update(createInitialState(workbook), intent).state;
   const second = update(first, intent).state;
-  const result: Intent = { type: "practiceStarted", candidates: [entry(1)], requestId: first.practice.requestId };
+  const result: Intent = { type: "practiceStarted", questions: [entry(1)].map(meaningQuestion), requestId: first.practice.requestId };
   assert.equal(update(second, result).state, second);
-  assert.equal(update(second, { type: "practiceCandidatesFailed", requestId: first.practice.requestId, error: "old" }).state, second);
+  assert.equal(update(second, { type: "practiceQuestionsFailed", requestId: first.practice.requestId, error: "old" }).state, second);
   const cancelled = update(first, { type: "practiceCancelled" }).state;
   assert.equal(update(cancelled, result).state, cancelled);
 });
@@ -115,7 +116,7 @@ test("a save failure preserves results and completion day for retry after midnig
 
 test("candidate failures become typed visible error state", async () => {
   const s = session(1);
-  s.capabilities.practice.selectPracticeCandidates = () => { throw new Error("Could not select entries"); };
+  s.capabilities.practice.selectPracticeQuestions = () => { throw new Error("Could not select entries"); };
   await s.start();
   assert.equal(s.state.practice.phase, "empty");
   assert.equal(s.state.practice.error, "Could not select entries");
@@ -125,7 +126,7 @@ test("candidate failures become typed visible error state", async () => {
 test("the screen controller saves once for rapid repeated input", async () => {
   const s = session(1);
   const controller = createOrchestrationController(createInitialState(workbook), s.capabilities, () => {});
-  await controller.dispatch({ type: "practiceStarted", candidates: s.entries });
+  await controller.dispatch({ type: "practiceStarted", questions: s.entries.map(meaningQuestion) });
   await controller.dispatch({ type: "practiceAnswerSubmitted", answer: "word1" });
   await controller.dispatch({ type: "practiceAnswerSubmitted", answer: "wrong" });
   assert.equal(controller.getState().practice.score, 1);
@@ -145,7 +146,7 @@ test("practice loading and saving stay internal while results and failures remai
   const controller = createOrchestrationController(createInitialState(workbook), s.capabilities, (state) => {
     visible.push(state.practice.phase);
   });
-  const loading = controller.dispatch({ type: "practiceCandidatesRequested", workbookId: 1, count: 1 });
+  const loading = controller.dispatch({ type: "practiceQuestionsRequested", workbookId: 1, count: 1 });
   assert.equal(controller.getState().practice.phase, "loading");
   assert.equal(visible.length, 0);
   await loading;
@@ -168,7 +169,7 @@ test("disposed controllers suppress late state notifications and further effects
   const s = session(1);
   let notifications = 0;
   const controller = createOrchestrationController(createInitialState(workbook), s.capabilities, () => { notifications++; });
-  await controller.dispatch({ type: "practiceStarted", candidates: s.entries });
+  await controller.dispatch({ type: "practiceStarted", questions: s.entries.map(meaningQuestion) });
   await controller.dispatch({ type: "practiceAnswerSubmitted", answer: "word1" });
   const saving = controller.dispatch({ type: "practiceContinued" });
   controller.dispose();
