@@ -3,13 +3,13 @@ import { Box, Text, useInput, useStdout } from "ink";
 import { type EntryRow, WorkbookRow } from "../../data/db.js";
 import { ChoiceRow } from "../components/choice-row.js";
 import { CaretInputLine, useDeleteKeyCheck } from "../components/text-input.js";
-import { filterEntriesForSearch } from "../../domain/search.js";
 import { LIST_ORDER_OPTIONS, listOrderSummary } from "../../domain/list-order.js";
 import { restoreListPosition, type VocabularyListContext, type VocabularyListFocus } from "../../state/list-navigation.js";
 import { buildWorkbookProgress } from "../display/workbook-display.js";
+import { otherMatchesNote } from "../display/search-display.js";
 import { vocabularyScreenLayout } from "../display/vocabulary-layout.js";
 import { groupSavedWords } from "../../domain/saved-words.js";
-import { createInitialState, type UiMode, update as updateOrchestration } from "../../state/orchestration.js";
+import { createInitialState, findListedEntry, searchMatches, type UiMode, update as updateOrchestration, visibleListEntries } from "../../state/orchestration.js";
 import { runTransitionEffects } from "../../state/ink-orchestration.js";
 import { backend, orchestrationCapabilities } from "../services.js";
 import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, normalizeCommand, buildHelpLines } from "../commands.js";
@@ -34,28 +34,30 @@ type VocabularyScreenProps = {
   onOpenTags: () => void;
   onOpenProfile: () => void;
   onAddEntry: () => void;
-  onViewEntry: (entryId: number, editing: boolean, listContext: VocabularyListContext) => void;
+  onViewEntry: (entry: Pick<EntryRow, "id" | "workbookId">, editing: boolean, listContext: VocabularyListContext) => void;
   onStartPractice: (count?: number) => void;
 };
 
 const SEARCH_BOX_WIDTH = 48;
 const MIN_SEARCH_BOX_WIDTH = 28;
 const SEARCH_PLACEHOLDERS = ["Search words, meanings, tags", "Search words"];
+const WIDE_SEARCH_PLACEHOLDERS = ["Search other workbooks too", "Search all"];
 const MAX_MESSAGE_ROWS = 4;
 const MESSAGE_COLORS = { info: undefined, question: YELLOW_TIER_COLOR, error: DANGER_COLOR };
 
-type HintContext = { mode: UiMode; inputFocus: VocabularyListFocus; paletteActive: boolean; hasCommandText: boolean; searchDraft: string; searching: boolean; hasResults: boolean; selectedEntry?: EntryRow };
+type HintContext = { mode: UiMode; inputFocus: VocabularyListFocus; paletteActive: boolean; hasCommandText: boolean; searchDraft: string; searching: boolean; hasResults: boolean; /** Whether Tab adds the other workbooks to the search, or leaves them out again. */ scopeSwitch: "add" | "leave" | null; selectedEntry?: EntryRow };
 
 /** The keys that work right now. This is the only place the page lists them. */
-function buildKeyHints({ mode, inputFocus, paletteActive, hasCommandText, searchDraft, searching, hasResults, selectedEntry }: HintContext): KeyHint[] {
+function buildKeyHints({ mode, inputFocus, paletteActive, hasCommandText, searchDraft, searching, hasResults, scopeSwitch, selectedEntry }: HintContext): KeyHint[] {
+  const scopeHints: KeyHint[] = scopeSwitch ? [scopeSwitch === "add" ? ["Tab other workbooks", "Tab others"] : ["Tab only this workbook", "Tab this workbook"]] : [];
   if (mode.kind === "listOrder") return mode.saving ? ["Saving list order..."] : ["↑↓ choose", "Enter apply", "Esc cancel"];
   if (mode.kind === "importLoading") return ["Esc cancel"];
   if (mode.kind === "delete") return ["Y delete", "Esc keep"];
   if (mode.kind !== "command") return ["Enter load", "Ctrl+U clear", "Esc cancel"];
   if (paletteActive) return ["↑↓ choose", "Enter run", "Esc clear"];
   if (hasCommandText) return ["Enter run", "Esc clear"];
-  if (inputFocus === "search") return [...(searchDraft && hasResults ? ["Enter first result"] : []), ...(hasResults ? ["↑ list"] : []), "↓ commands", searchDraft ? "Esc clear search" : "Esc leave search"];
-  return [...(selectedEntry ? ["Enter details", ...entryMarkHints(selectedEntry), "Del delete"] : ["↑ search box"]), "/ commands", searching ? "Esc clear search" : "Esc menu"];
+  if (inputFocus === "search") return [...(searchDraft && hasResults ? ["Enter first result"] : []), ...(hasResults ? ["↑ list"] : []), "↓ commands", ...scopeHints, searchDraft ? "Esc clear search" : "Esc leave search"];
+  return [...(selectedEntry ? ["Enter details", ...entryMarkHints(selectedEntry), "Del delete"] : ["↑ search box"]), ...scopeHints, "/ commands", searching ? "Esc clear search" : "Esc menu"];
 }
 
 /** The workbook, always in the center like every other title, and today's progress. Narrow terminals drop the bar first, then the count. */
@@ -72,13 +74,14 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const [width, setWidth] = useState(() => stdout?.columns ?? 80);
   const [rows, setRows] = useState(() => stdout?.rows ?? 24);
   const [orchestration, setOrchestration] = useState(() => {
-    const initial = createInitialState(backend.getWorkbook(workbook.id) ?? workbook, orchestrationCapabilities.reads.listEntries(workbook.id), orchestrationCapabilities.reads.listTagTypes(workbook.id), vocabularyScreenLayout(rows).pageSize, groupSavedWords(backend.listSavedWords(workbook.id)));
+    const initial = createInitialState(backend.getWorkbook(workbook.id) ?? workbook, orchestrationCapabilities.reads.listEntries(workbook.id), orchestrationCapabilities.reads.listTagTypes(workbook.id), vocabularyScreenLayout(rows).pageSize, groupSavedWords(backend.listSavedWords(workbook.id)), orchestrationCapabilities.reads.listOtherWorkbooks(workbook.id));
     initial.importDraft = importDraft.current;
     if (!initialListContext) return initial;
-    const visible = filterEntriesForSearch(initial.entries, initial.workbook, initial.tagTypes, initialListContext.activeSearchQuery);
-    return { ...initial, activeSearchQuery: initialListContext.activeSearchQuery, commandBuffer: initialListContext.commandBuffer, ...restoreListPosition(visible, initialListContext, initial.pageSize) };
+    const { activeSearchQuery, searchOthers, commandBuffer } = initialListContext;
+    const restored = { ...initial, activeSearchQuery, searchOthers, commandBuffer, otherWords: activeSearchQuery && initial.otherWorkbooks.length ? orchestrationCapabilities.reads.listOtherWords(workbook.id) : null };
+    return { ...restored, ...restoreListPosition(visibleListEntries(restored), initialListContext, initial.pageSize) };
   });
-  const { entries, pageIndex, pageSize, mode, commandBuffer: buffer, activeSearchQuery, inputFocus, selectedEntryId, commandForSelected, message } = orchestration;
+  const { entries, otherWorkbooks, otherWords, pageIndex, pageSize, mode, commandBuffer: buffer, activeSearchQuery, searchOthers, inputFocus, selectedEntryId, commandForSelected, message } = orchestration;
   const orchestrationRef = useRef(orchestration);
   const [searchDraft, setSearchDraft] = useState(initialListContext?.searchDraft ?? "");
   const [suggestionIndex, setSuggestionIndex] = useState(0);
@@ -89,7 +92,9 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const [tierSelectionEnabled] = useState(() => backend.getTierSelectionEnabled());
   const [workbookProgressEnabled] = useState(() => backend.getWorkbookProgressEnabled());
   const tagTypes = orchestration.tagTypes;
-  const visibleEntries = useMemo(() => filterEntriesForSearch(entries, workbook, tagTypes, activeSearchQuery), [entries, workbook, tagTypes, activeSearchQuery]);
+  const matches = useMemo(() => searchMatches({ workbook, entries, tagTypes, otherWords, activeSearchQuery }), [workbook, entries, tagTypes, otherWords, activeSearchQuery]);
+  const visibleEntries = useMemo(() => searchOthers ? [...matches.own, ...matches.others] : matches.own, [matches, searchOthers]);
+  const listsOthers = searchOthers && activeSearchQuery !== "";
   const textInputActive = (mode.kind === "command" && inputFocus === "command") || mode.kind === "importPath";
   const textInputKey = mode.kind;
 
@@ -128,16 +133,19 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
 
   function changeSelectedMark(toggle: typeof toggleStar): void {
     const current = orchestrationRef.current;
-    const selected = current.entries.find((entry) => entry.id === current.selectedEntryId);
+    const selected = findListedEntry(current, current.selectedEntryId);
     if (!selected) return;
     const change = toggle(selected);
-    syncOrchestration({ ...current, entries: current.entries.map((entry) => entry.id === selected.id ? change.entry : entry), message: { text: change.listMessage, tone: change.failed ? "error" : "info" } });
+    // A mark changes no value, and those of another workbook's word are kept under the fields of this one.
+    const changed = { ...change.entry, meanings: selected.meanings, attributes: selected.attributes };
+    const replace = (words: EntryRow[]) => words.map((entry) => entry.id === selected.id ? changed : entry);
+    syncOrchestration({ ...current, entries: replace(current.entries), otherWords: current.otherWords && { ...current.otherWords, entries: replace(current.otherWords.entries) }, message: { text: change.listMessage, tone: change.failed ? "error" : "info" } });
   }
 
-  function openEntry(entryId: number, editing = false, consumeCommand = false): void {
+  function openEntry(entry: EntryRow, editing = false, consumeCommand = false): void {
     const current = orchestrationRef.current;
-    onViewEntry(entryId, editing, {
-      activeSearchQuery: current.activeSearchQuery, searchDraft,
+    onViewEntry(entry, editing, {
+      activeSearchQuery: current.activeSearchQuery, searchDraft, searchOthers: current.searchOthers,
       commandBuffer: consumeCommand ? "" : current.commandBuffer,
       pageIndex: current.pageIndex, selectedEntryId: current.selectedEntryId, inputFocus: current.commandForSelected ? "table" : current.inputFocus,
     });
@@ -187,6 +195,12 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
     dispatchIntent({ type: "searchChanged", query: draft });
   }
 
+  /** Every new search starts in this workbook. */
+  function clearSearch(): void {
+    setSearchDraft("");
+    dispatchIntent({ type: "searchCleared" });
+  }
+
   function cancelActiveMode(): void {
     dispatchIntent({ type: "modeCancelled" });
     setSuggestionIndex(0);
@@ -200,7 +214,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       return null;
     }
     const entryId = id === undefined ? current.selectedEntryId : Number(id.replace(/^#/, ""));
-    const entry = current.entries.find((item) => item.id === entryId) ?? null;
+    const entry = findListedEntry(current, entryId) ?? null;
     if (!entry) showError(`Entry #${id?.replace(/^#/, "") ?? entryId} was not found.`);
     return entry;
   }
@@ -250,7 +264,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       const entry = commandEntry(lower, args[0]);
       if (!entry) return;
       if (lower === "delete") dispatchIntent({ type: "commandSubmitted", raw: `/delete ${entry.id}` });
-      else openEntry(entry.id, lower === "edit", true);
+      else openEntry(entry, lower === "edit", true);
       return;
     }
 
@@ -302,6 +316,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   }
 
   const isDeleteKey = useDeleteKeyCheck();
+  const canSwitchScope = mode.kind === "command" && !hasCommandText && otherWorkbooks.length > 0 && (activeSearchQuery !== "" || inputFocus === "search");
 
   useInput((input, key) => {
     if (key.ctrl && input === "c") {
@@ -336,9 +351,10 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       } else if (hasCommandText) {
         setBuffer("");
       } else if (inputFocus === "search" && !searchDraft) {
+        if (searchOthers) dispatchIntent({ type: "searchScopeSwitched" });
         dispatchIntent({ type: "inputFocusChanged", focus: "command" });
       } else if (searchDraft) {
-        changeSearch("");
+        clearSearch();
       } else {
         onBackToMenu();
       }
@@ -406,16 +422,16 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
     }
 
     if (key.tab) {
-      if (commandPaletteActive && commandSuggestions.length > 0) {
-        autocompleteHighlightedCommand();
-      }
+      if (commandPaletteActive && commandSuggestions.length > 0) autocompleteHighlightedCommand();
+      else if (canSwitchScope) dispatchIntent({ type: "searchScopeSwitched" });
       return;
     }
 
     if (key.return) {
       const current = buffer;
       if (mode.kind === "command" && inputFocus === "table") {
-        if (selectedEntryId !== null) openEntry(selectedEntryId);
+        const selected = findListedEntry(orchestrationRef.current, selectedEntryId);
+        if (selected) openEntry(selected);
       } else if (mode.kind === "command" && inputFocus === "search") {
         // The first match, so a search ends on a word.
         if (visibleEntries.length > 0) syncOrchestration({ ...orchestrationRef.current, inputFocus: "table", selectedEntryId: visibleEntries[safePageIndex * pageSize].id });
@@ -434,7 +450,11 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const pageCount = getPageCount(visibleEntries.length, pageSize);
   const safePageIndex = clampPageIndex(pageIndex, visibleEntries.length, pageSize);
   const pageText = `← Page ${safePageIndex + 1}/${pageCount} →`;
-  const tableLayout = useMemo(() => buildTableLayout(entries, workbook.metadataAttributes, tagTypes, width), [entries, workbook.metadataAttributes, tagTypes, width]);
+  const workbookNames = useMemo(() => listsOthers ? new Map([workbook, ...otherWorkbooks].map(({ id, name }) => [id, name])) : undefined, [listsOthers, workbook, otherWorkbooks]);
+  const tableLayout = useMemo(() => buildTableLayout(entries, workbook.metadataAttributes, tagTypes, width, workbookNames), [entries, workbook.metadataAttributes, tagTypes, width, workbookNames]);
+  const listedTagTypes = useMemo(() => listsOthers && otherWords ? [...tagTypes, ...otherWords.tagTypes] : tagTypes, [listsOthers, otherWords, tagTypes]);
+  const searchedCount = entries.length + (listsOthers ? otherWords?.entries.length ?? 0 : 0);
+  const scopeNote = otherWords || !activeSearchQuery ? otherMatchesNote({ query: activeSearchQuery, ...matches, otherWorkbooks, searchOthers }) : "";
   const highlightedId = mode.kind === "delete" ? mode.entryId : mode.kind === "command" && (inputFocus === "table" || commandForSelected) ? selectedEntryId : null;
   const pageEntries = visibleEntries.slice(safePageIndex * pageSize, (safePageIndex + 1) * pageSize);
   // When a panel covers part of the page, keep the word that a command will act on in view.
@@ -442,10 +462,10 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const shownEntries = pageEntries.slice(firstRow, firstRow + layout.tableRows);
   const noMatches = Boolean(activeSearchQuery) && visibleEntries.length === 0 && layout.tableRows > 0;
   // Blank rows keep the inputs in place while a search or the last page shows fewer words.
-  const blankRows = Math.max(0, Math.min(layout.tableRows, entries.length) - (noMatches ? 1 : shownEntries.length));
+  const blankRows = Math.max(0, Math.min(layout.tableRows, searchedCount) - (noMatches ? 1 : shownEntries.length));
   const wordCount = `${entries.length} ${entries.length === 1 ? "word" : "words"}`;
   const listSummary = `${wordCount} · ${listOrderSummary(orchestration.workbook.listOrder)}`;
-  const matchCount = `${visibleEntries.length} of ${entries.length} ${visibleEntries.length === 1 ? "matches" : "match"}`;
+  const matchCount = `${visibleEntries.length} of ${searchedCount} ${visibleEntries.length === 1 ? "matches" : "match"}`;
   // Sized for the whole list, so the box keeps its width while results and pages change.
   const lastPage = getPageCount(entries.length, pageSize);
   const listInfoWidth = displayWidth(`${listSummary} · ← Page ${lastPage}/${lastPage} →`);
@@ -455,10 +475,11 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   const pageInfo = listDetail ? ` · ${pageText}` : pageText;
   const searchFocused = mode.kind === "command" && inputFocus === "search";
   const searchInputWidth = searchBoxWidth - 4;
-  const searchPlaceholder = SEARCH_PLACEHOLDERS.find((text) => displayWidth(text) + 2 <= searchInputWidth) ?? "";
+  const searchPlaceholder = (searchOthers ? WIDE_SEARCH_PLACEHOLDERS : SEARCH_PLACEHOLDERS).find((text) => displayWidth(text) + 2 <= searchInputWidth) ?? "";
   const promptColor = mode.kind !== "command" || inputFocus === "command" ? SELECTED_TEXT_COLOR : TABLE_LINE_COLOR;
   const keyHints = buildKeyHints({
     mode, inputFocus, paletteActive: commandPaletteActive, hasCommandText, searchDraft, searching: Boolean(activeSearchQuery), hasResults: visibleEntries.length > 0,
+    scopeSwitch: !canSwitchScope ? null : searchOthers ? "leave" : !activeSearchQuery || matches.others.length > 0 ? "add" : null,
     selectedEntry: inputFocus === "table" ? visibleEntries.find((entry) => entry.id === selectedEntryId) : undefined,
   });
   const messageRows = messageLines.map((line, index) => <Text key={`message-${index}`} color={message ? MESSAGE_COLORS[message.tone] : undefined}>{padLine(line, width)}</Text>);
@@ -481,7 +502,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
       <VocabularyTableBorder layout={tableLayout} position="top" />
       <VocabularyTableHeader layout={tableLayout} />
       <VocabularyTableBorder layout={tableLayout} position="middle" />
-      {shownEntries.map((entry) => <VocabularyTableRow key={entry.id} entry={entry} layout={tableLayout} tagTypes={tagTypes} query={activeSearchQuery} selected={entry.id === highlightedId}
+      {shownEntries.map((entry) => <VocabularyTableRow key={entry.id} workbookId={workbook.id} entry={entry} layout={tableLayout} tagTypes={listedTagTypes} query={activeSearchQuery} selected={entry.id === highlightedId}
         tierColors={tierColorsEnabled} tierSelection={tierSelectionEnabled} showStar={listStarsEnabled} showReviewMark={listReviewMarksEnabled} />)}
       {noMatches ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(`  No word matches “${activeSearchQuery}”.`, width)}</Text> : null}
       <VocabularyTableBorder layout={tableLayout} position="bottom" />
@@ -493,7 +514,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
         <Text color={activeSearchQuery ? ACCENT_COLOR : AUXILIARY_TEXT_COLOR}>{rightLine(listDetail ?? "", width - searchBoxWidth - displayWidth(pageInfo))}</Text>
         <Text color={AUXILIARY_TEXT_COLOR}>{pageInfo}</Text>
       </Box>
-      {layout.messageReplacesHints ? null : messageRows.length ? messageRows : <Text>{padLine("", width)}</Text>}
+      {layout.messageReplacesHints ? null : messageRows.length ? messageRows : <Text color={matches.others.length ? ACCENT_COLOR : AUXILIARY_TEXT_COLOR}>{padLine(scopeNote && `  ${scopeNote}`, width)}</Text>}
       <Text color={promptColor}>{"─".repeat(width)}</Text>
       <CaretInputLine key={textInputKey} prefix="> " value={buffer} onChange={setBuffer} width={width} focus={textInputActive} inputKey={textInputKey} />
       <Text color={promptColor}>{"─".repeat(width)}</Text>

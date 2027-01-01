@@ -4,7 +4,7 @@ import type { EntryRow, WorkbookRow } from "../../src/data/db.js";
 import { parseLabeledTextImport } from "../../src/domain/import.js";
 import { groupSavedWords } from "../../src/domain/saved-words.js";
 import { countImportText, filterImportRows, type ImportPreviewMode } from "../../src/state/import-preview.js";
-import { createInitialState, update, type Intent, type OrchestrationState } from "../../src/state/orchestration.js";
+import { createInitialState, update, visibleListEntries, type Intent, type OrchestrationState } from "../../src/state/orchestration.js";
 import { importSummaryLines, importTextSummary } from "../../src/ui/display/import-display.js";
 import { meaningQuestion } from "../support/questions.js";
 
@@ -17,6 +17,39 @@ test("search resets page", () => {
   assert.equal(transition.state.activeSearchQuery, "alp");
   assert.equal(transition.state.pageIndex, 0);
   assert.equal(transition.state.selectedEntryId, 1);
+});
+
+test("a search reads the other workbooks once, and can list their matches after its own", () => {
+  const vocab = { key: "vocab", role: "vocabulary" as const, label: "Vocabulary", languageCode: null, required: true, visible: true, displayOrder: 0 };
+  const searchable = { ...workbook, metadataAttributes: [vocab] };
+  const other = (id: number, vocabulary: string) => ({ ...entry(id, vocabulary), workbookId: 2 });
+  let state = createInitialState(searchable, [entry(1, "match1"), entry(2, "unrelated")], [], 2, undefined, [{ ...searchable, id: 2, name: "N5" }]);
+  const searched = update(state, { type: "searchChanged", query: "match" });
+  assert.deepEqual(searched.effects, [{ type: "loadOtherWords", workbookId: 1 }]);
+  const words = { entries: [other(11, "match2"), other(12, "match3"), other(13, "different")], tagTypes: [] };
+  state = update(searched.state, { type: "otherWordsLoaded", words }).state;
+  assert.deepEqual(visibleListEntries(state).map(({ id }) => id), [1]); // They wait until they are asked for.
+  assert.equal(update(state, { type: "commandSubmitted", raw: "/delete 11" }).state.message?.tone, "error");
+  state = update(state, { type: "searchScopeSwitched" }).state;
+  assert.deepEqual(visibleListEntries(state).map(({ id }) => id), [1, 11, 12]);
+  assert.equal(state.selectedEntryId, 1);
+  assert.deepEqual(update(state, { type: "searchChanged", query: "match3" }).effects, []);
+
+  state = update(state, { type: "pageChanged", delta: 1 }).state;
+  assert.deepEqual([state.pageIndex, state.selectedEntryId], [1, 12]);
+  const narrowed = update(state, { type: "searchScopeSwitched" }).state;
+  assert.deepEqual([narrowed.pageIndex, narrowed.selectedEntryId], [0, 1]);
+
+  const asked = update(state, { type: "commandSubmitted", raw: "/delete 12" }).state;
+  assert.equal(asked.message?.text, "Delete match3 and its test history from N5?");
+  const deleted = update(asked, { type: "deleteConfirmed" }).state;
+  assert.deepEqual(deleted.otherWords?.entries.map(({ id }) => id), [11, 13]);
+  assert.equal(deleted.selectedEntryId, 11);
+
+  const ordered = update(state, { type: "listOrderSaved", workbook: searchable, entries: state.entries });
+  assert.deepEqual([ordered.state.otherWords, ordered.effects], [null, [{ type: "loadOtherWords", workbookId: 1 }]]);
+  const cleared = update(state, { type: "searchCleared" }).state;
+  assert.deepEqual([cleared.searchOthers, cleared.activeSearchQuery, visibleListEntries(cleared).length], [false, "", 2]);
 });
 
 test("list navigation and resets use filtered entries and preserve command drafts", () => {

@@ -1,6 +1,7 @@
 import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportResult, WorkbookRow } from "../data/db.js";
 import { loadLabeledTextFile, parseLabeledTextImport } from "../domain/import.js";
 import type { ListOrder } from "../domain/list-order.js";
+import type { OtherWords } from "../domain/other-words.js";
 import type { Question, TestSettings } from "../domain/questions.js";
 import type { Effect, Intent, OrchestrationCapabilities, OrchestrationState } from "./orchestration.js";
 
@@ -22,6 +23,8 @@ export async function executeEffect(effect: Effect, state: OrchestrationState, c
       }
     case "loadEntries":
       return { type: "entriesLoaded", entries: capabilities.reads.listEntries(effect.workbookId), message: effect.message };
+    case "loadOtherWords":
+      return { type: "otherWordsLoaded", words: capabilities.reads.listOtherWords(effect.workbookId) };
     case "loadPracticeQuestions":
       try {
         return { type: "practiceStarted", requestId: effect.requestId, questions: capabilities.practice.selectPracticeQuestions(effect.workbookId, effect.settings) };
@@ -71,9 +74,9 @@ export async function executeEffect(effect: Effect, state: OrchestrationState, c
 
 export function createOrchestrationCapabilities(backend: {
   setWorkbookListOrder(workbookId: number, order: ListOrder): WorkbookRow;
-  listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): import("../data/db.js").TagType[]; getWorkbook(workbookId: number): WorkbookRow | null;
+  listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): import("../data/db.js").TagType[]; getWorkbook(workbookId: number): WorkbookRow | null; listOtherWorkbooks(workbookId: number): WorkbookRow[]; listOtherWords(workbookId: number): OtherWords;
   addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[]): EntryRow; updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[], options?: EntryUpdateOptions): EntryRow; deleteEntry(entryId: number): void;
   importEntries(workbookId: number, entries: import("../data/db.js").ImportEntryInput[], options?: EntryUpdateOptions): import("../data/db.js").ImportResult; setWorkbookImportFilePath(workbookId: number, path: string | null): WorkbookRow; selectPracticeQuestions(workbookId: number, settings: TestSettings): Question[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[];
 }): OrchestrationCapabilities {
-  return { list: { saveOrder: (id, order) => backend.setWorkbookListOrder(id, order) }, reads: { listEntries: (id) => backend.listEntries(id), getEntry: (id) => backend.getEntry(id), listTagTypes: (id) => backend.listTagTypes(id), getWorkbook: (id) => backend.getWorkbook(id) }, writes: { addEntry: (...args) => backend.addEntry(...args), updateEntry: (...args) => backend.updateEntry(...args), deleteEntry: (id) => backend.deleteEntry(id) }, import: { readLabeledTextFile: loadLabeledTextFile, importEntries: (id, entries, options) => backend.importEntries(id, entries, options), readWorkbookImportPath: (id) => backend.getWorkbook(id)?.importFilePath ?? null, saveWorkbookImportPath: (id, path) => backend.setWorkbookImportFilePath(id, path) }, practice: { selectPracticeQuestions: (id, settings) => backend.selectPracticeQuestions(id, settings), completePracticeSession: (id, results, day) => backend.completePracticeSession(id, results, day) } };
+  return { list: { saveOrder: (id, order) => backend.setWorkbookListOrder(id, order) }, reads: { listEntries: (id) => backend.listEntries(id), getEntry: (id) => backend.getEntry(id), listTagTypes: (id) => backend.listTagTypes(id), getWorkbook: (id) => backend.getWorkbook(id), listOtherWorkbooks: (id) => backend.listOtherWorkbooks(id), listOtherWords: (id) => backend.listOtherWords(id) }, writes: { addEntry: (...args) => backend.addEntry(...args), updateEntry: (...args) => backend.updateEntry(...args), deleteEntry: (id) => backend.deleteEntry(id) }, import: { readLabeledTextFile: loadLabeledTextFile, importEntries: (id, entries, options) => backend.importEntries(id, entries, options), readWorkbookImportPath: (id) => backend.getWorkbook(id)?.importFilePath ?? null, saveWorkbookImportPath: (id, path) => backend.setWorkbookImportFilePath(id, path) }, practice: { selectPracticeQuestions: (id, settings) => backend.selectPracticeQuestions(id, settings), completePracticeSession: (id, results, day) => backend.completePracticeSession(id, results, day) } };
 }

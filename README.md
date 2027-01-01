@@ -1,4 +1,4 @@
-# VocabHelper 3.16.0
+# VocabHelper 3.17.0
 
 A modern TypeScript TUI for vocabulary memorization.
 
@@ -6,6 +6,7 @@ A modern TypeScript TUI for vocabulary memorization.
 
 - Multiple configurable workbooks
 - List, add, view, edit, and delete vocabulary entries
+- Search in one workbook, or in every workbook of the same language
 - Custom meaning and optional fields
 - Permanent language preset fields with independent activation and list visibility
 - Workbook tag types with optional list and practice badges
@@ -95,7 +96,9 @@ With the command input focused, Esc first clears any typed text and closes the s
 
 The search box filters the list as you type and highlights the matching text in every shown column. It looks through the shown fields and tags. Enter goes to the first result. `/search` moves to the box, and `/search <text>` searches directly.
 
-Returning from details restores your search, drafts, page, focus, and original row selection, even after browsing other entries in details. If editing moves that entry in the list order, its new page is shown; if it no longer matches the search, the first row on the saved page is selected (or the nearest remaining page). Reopening a workbook starts fresh. Search and list-order changes reset selection to the first result on the first page.
+When other workbooks of the same language have matches too, a line below the box says how many and where, such as `3 more matches in Japanese N5`. **Tab** lists them after the matches of this workbook, and the **Workbook** column then replaces the IDs. Their values appear in the columns of the open workbook: preset fields go together, other fields need the same name, and the primary meaning takes the place of a primary meaning with another name. Everything works on these words as on your own, in the workbook they belong to: Enter opens them, and their stars, marks, edits, and deletions are saved there. Esc from their details returns to the same search. Tab again leaves the other workbooks out, and so does clearing the search with Esc. In an empty search box, Tab chooses this before you type. Terminals below 20 rows leave out the line, and show the Tab key only when there is something to find.
+
+Returning from details restores your search and its workbooks, drafts, page, focus, and original row selection, even after browsing other entries in details. If editing moves that entry in the list order, its new page is shown; if it no longer matches the search, the first row on the saved page is selected (or the nearest remaining page). Reopening a workbook starts fresh. Search and list-order changes reset selection to the first result on the first page.
 
 Run `/list` to choose **Added: oldest first**, **Added: newest first**, **Error count: ascending**, or **Error count: descending** in the command palette area. Up/Down selects, Enter saves and refreshes, and Esc cancels. The current order is selected initially; confirming it refreshes the list too.
 

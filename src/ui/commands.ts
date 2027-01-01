@@ -38,7 +38,7 @@ export function buildHelpLines(): string[] {
     "/edit, /view, and /delete use the selected word, or take an ID.",
     "↑/↓ navigates rows, search, and command; Enter opens the selected word.",
     "On a selected word, / starts a command, Ctrl+T toggles ★, Ctrl+R toggles △, and Del deletes.",
-    "←/→ changes pages.",
+    "←/→ changes pages. Tab also searches the other workbooks of the same language.",
     "Esc clears a command or search, cancels a form, or opens the menu.",
   ];
 }

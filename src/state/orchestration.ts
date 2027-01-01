@@ -5,6 +5,7 @@ import { createEmptyFilePreview, createImportPreview, includedImportRows, update
 import type { ListeningAnswer } from "../domain/listening.js";
 import type { SavedWords } from "../domain/saved-words.js";
 import { LIST_ORDER_OPTIONS, LIST_ORDER_USAGE, listOrderSummary, parseListOrder, type ListOrder } from "../domain/list-order.js";
+import type { OtherWords } from "../domain/other-words.js";
 import type { Question, TestSettings } from "../domain/questions.js";
 import { filterEntriesForSearch } from "../domain/search.js";
 import { changeListPage, moveListFocus, restoreListPosition, VOCABULARY_PAGE_SIZE, type VocabularyListFocus } from "./list-navigation.js";
@@ -31,7 +32,12 @@ export type OrchestrationState = {
   tagTypes: TagType[];
   /** What the workbooks of the same language already have. */
   savedWords: SavedWords;
+  /** The other workbooks of the same language, and their words once a search needs them. */
+  otherWorkbooks: WorkbookRow[];
+  otherWords: OtherWords | null;
   activeSearchQuery: string;
+  /** Searches list the matches of the other workbooks too, after those of this one. */
+  searchOthers: boolean;
   pageIndex: number;
   pageSize: number;
   selectedEntryId: number | null;
@@ -51,7 +57,7 @@ export type OrchestrationState = {
 
 export type OrchestrationCapabilities = {
   list: { saveOrder(workbookId: number, order: ListOrder): WorkbookRow };
-  reads: { listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): TagType[]; getWorkbook(workbookId: number): WorkbookRow | null };
+  reads: { listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): TagType[]; getWorkbook(workbookId: number): WorkbookRow | null; listOtherWorkbooks(workbookId: number): WorkbookRow[]; listOtherWords(workbookId: number): OtherWords };
   writes: { addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[]): EntryRow; updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[], options?: EntryUpdateOptions): EntryRow; deleteEntry(entryId: number): void };
   import: { readLabeledTextFile(path: string): Promise<{ path: string; text: string }>; importEntries(workbookId: number, entries: ImportEntryInput[], options?: EntryUpdateOptions): ImportResult; readWorkbookImportPath(workbookId: number): string | null; saveWorkbookImportPath(workbookId: number, path: string | null): WorkbookRow };
   practice: { selectPracticeQuestions(workbookId: number, settings: TestSettings): Question[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] };
@@ -70,6 +76,9 @@ export type Intent =
   | { type: "listFocusMoved"; delta: -1 | 1 }
   | { type: "commandSubmitted"; raw: string }
   | { type: "searchChanged"; query: string }
+  | { type: "searchCleared" }
+  | { type: "searchScopeSwitched" }
+  | { type: "otherWordsLoaded"; words: OtherWords }
   | { type: "pageChanged"; delta: number }
   | { type: "pageSizeChanged"; pageSize: number }
   | { type: "deleteConfirmed" }
@@ -112,6 +121,7 @@ export type Intent =
 export type Effect =
   | { type: "saveListOrder"; workbookId: number; order: ListOrder }
   | { type: "loadEntries"; workbookId: number; message?: string }
+  | { type: "loadOtherWords"; workbookId: number }
   | { type: "loadPracticeQuestions"; workbookId: number; settings: TestSettings; requestId: number }
   | { type: "loadImportPreview"; workbookId: number; path: string; requestId: number }
   | { type: "commitImport"; workbookId: number; path: string; entries: ImportEntryInput[]; options: EntryUpdateOptions; remember: boolean }
@@ -126,12 +136,33 @@ const normalize = (raw: string): string[] => raw.trim().replace(/^\/+/, "").spli
 /** Ends a command. One that was started from a row goes back to that row. */
 const endCommand = (state: OrchestrationState) => ({ commandBuffer: "", commandForSelected: false, inputFocus: state.commandForSelected ? "table" as const : state.inputFocus });
 
-export function createInitialState(workbook: WorkbookRow, entries: EntryRow[] = [], tagTypes: TagType[] = [], pageSize = VOCABULARY_PAGE_SIZE, savedWords: SavedWords = new Map()): OrchestrationState {
-  return { workbook, entries, tagTypes, savedWords, activeSearchQuery: "", pageIndex: 0, pageSize, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", commandForSelected: false, message: null, mode: { kind: "command" }, importRequestId: 0, importDraft: "", practice: { ...createPracticeSessionState(), requestId: 0 } };
+export function createInitialState(workbook: WorkbookRow, entries: EntryRow[] = [], tagTypes: TagType[] = [], pageSize = VOCABULARY_PAGE_SIZE, savedWords: SavedWords = new Map(), otherWorkbooks: WorkbookRow[] = []): OrchestrationState {
+  return { workbook, entries, tagTypes, savedWords, otherWorkbooks, otherWords: null, activeSearchQuery: "", searchOthers: false, pageIndex: 0, pageSize, selectedEntryId: entries[0]?.id ?? null, commandBuffer: "", inputFocus: "command", commandForSelected: false, message: null, mode: { kind: "command" }, importRequestId: 0, importDraft: "", practice: { ...createPracticeSessionState(), requestId: 0 } };
 }
 
-function visibleListEntries(state: OrchestrationState): EntryRow[] {
-  return filterEntriesForSearch(state.entries, state.workbook, state.tagTypes, state.activeSearchQuery);
+type SearchedState = Pick<OrchestrationState, "workbook" | "entries" | "tagTypes" | "otherWords" | "activeSearchQuery" | "searchOthers">;
+
+/** The words that the search finds in this workbook, or all of them without a search, and those that it finds in the others. */
+export function searchMatches({ workbook, entries, tagTypes, otherWords, activeSearchQuery }: Omit<SearchedState, "searchOthers">): { own: EntryRow[]; others: EntryRow[] } {
+  return {
+    own: filterEntriesForSearch(entries, workbook, tagTypes, activeSearchQuery),
+    others: activeSearchQuery && otherWords ? filterEntriesForSearch(otherWords.entries, workbook, otherWords.tagTypes, activeSearchQuery) : [],
+  };
+}
+
+export function visibleListEntries(state: SearchedState): EntryRow[] {
+  const { own, others } = searchMatches(state);
+  return state.searchOthers ? [...own, ...others] : own;
+}
+
+/** A word that the list can show, by its ID. */
+export function findListedEntry({ entries, otherWords, searchOthers }: Pick<OrchestrationState, "entries" | "otherWords" | "searchOthers">, entryId: number | null): EntryRow | undefined {
+  return entries.find(({ id }) => id === entryId) ?? (searchOthers ? otherWords?.entries.find(({ id }) => id === entryId) : undefined);
+}
+
+/** Words of other workbooks are read only when something is searched. */
+function loadOtherWords({ workbook, otherWorkbooks, otherWords, activeSearchQuery }: OrchestrationState): Effect[] {
+  return activeSearchQuery && otherWorkbooks.length && !otherWords ? [{ type: "loadOtherWords", workbookId: workbook.id }] : [];
 }
 
 function sessionState(practice: PracticeState): PracticeSessionState {
@@ -175,9 +206,9 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     return { state: { ...state, mode: { ...state.mode, saving: true, error: undefined } }, effects: [{ type: "saveListOrder", workbookId: state.workbook.id, order: LIST_ORDER_OPTIONS[state.mode.choice].value }] };
   }
   if (intent.type === "listOrderSaved") {
-    const refreshed = { ...state, workbook: intent.workbook, entries: intent.entries };
+    const refreshed = { ...state, workbook: intent.workbook, entries: intent.entries, otherWords: null }; // The other words follow the new order too.
     const position = restoreListPosition(visibleListEntries(refreshed), { pageIndex: 0, selectedEntryId: null, inputFocus: "command" }, state.pageSize);
-    return { state: { ...refreshed, ...position, mode: { kind: "command" }, commandBuffer: "", commandForSelected: false, message: info(`List order saved: ${listOrderSummary(intent.workbook.listOrder)}.`) }, effects: [] };
+    return { state: { ...refreshed, ...position, mode: { kind: "command" }, commandBuffer: "", commandForSelected: false, message: info(`List order saved: ${listOrderSummary(intent.workbook.listOrder)}.`) }, effects: loadOtherWords(refreshed) };
   }
   if (intent.type === "listOrderFailed") return { state: { ...state, mode: state.mode.kind === "listOrder" ? { ...state.mode, saving: false, error: intent.error } : state.mode, message: failure(intent.error) }, effects: [] };
   if (state.mode.kind === "importPreview" && state.mode.pending === "saving" && intent.type !== "importCommitFailed" && intent.type !== "importCommitted") return { state, effects: [] };
@@ -202,7 +233,12 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
   }
   if (intent.type === "searchChanged") {
     const searched = { ...state, commandForSelected: false, activeSearchQuery: intent.query.trim() };
-    return { state: { ...searched, ...restoreListPosition(visibleListEntries(searched), { ...state, pageIndex: 0, selectedEntryId: null }, state.pageSize), message: null }, effects: [] };
+    return { state: { ...searched, ...restoreListPosition(visibleListEntries(searched), { ...state, pageIndex: 0, selectedEntryId: null }, state.pageSize), message: null }, effects: loadOtherWords(searched) };
+  }
+  if (intent.type === "searchCleared") return update({ ...state, searchOthers: false }, { type: "searchChanged", query: "" });
+  if (intent.type === "searchScopeSwitched" || intent.type === "otherWordsLoaded") {
+    const searched = intent.type === "otherWordsLoaded" ? { ...state, otherWords: intent.words } : { ...state, searchOthers: !state.searchOthers };
+    return { state: { ...searched, ...restoreListPosition(visibleListEntries(searched), state, state.pageSize) }, effects: [] };
   }
   if (intent.type === "pageChanged") return { state: { ...state, ...changeListPage(visibleListEntries(state), state, intent.delta, state.pageSize) }, effects: [] };
   if (intent.type === "commandSubmitted") {
@@ -221,9 +257,11 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
       return update(state, args[0]?.toLowerCase() === "paste" || state.workbook.importDefaults.source === "paste" || !saved ? { type: "importTextOpened" } : { type: "importPathLoadRequested", path: saved, alternate: false });
     }
     if (lower === "delete") {
-      const entry = state.entries.find((item) => item.id === Number(args[0]));
+      const entry = findListedEntry(state, Number(args[0]));
       if (!entry) return { state: { ...state, message: failure(`Entry #${args[0] ?? ""} was not found.`) }, effects: [] };
-      return { state: { ...state, mode: { kind: "delete", entryId: entry.id, vocabulary: entry.vocabulary }, commandBuffer: "", message: { text: `Delete #${entry.id} ${entry.vocabulary} and its test history?`, tone: "question" } }, effects: [] };
+      const other = state.otherWorkbooks.find((workbook) => workbook.id === entry.workbookId);
+      const question = other ? `Delete ${entry.vocabulary} and its test history from ${other.name}?` : `Delete #${entry.id} ${entry.vocabulary} and its test history?`;
+      return { state: { ...state, mode: { kind: "delete", entryId: entry.id, vocabulary: entry.vocabulary }, commandBuffer: "", message: { text: question, tone: "question" } }, effects: [] };
     }
     return { state: { ...state, message: command ? failure(`Unknown command: /${command}`) : null }, effects: [] };
   }
@@ -235,7 +273,10 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     // Deleting the selected word selects the one after it, or the one before it at the end of the list.
     const selectedEntryId = entryId === state.selectedEntryId ? (visible[index + 1] ?? visible[index - 1])?.id ?? null : state.selectedEntryId;
     return {
-      state: { ...state, selectedEntryId, mode: { kind: "command" }, ...endCommand(state), message: null },
+      state: {
+        ...state, selectedEntryId, mode: { kind: "command" }, ...endCommand(state), message: null,
+        otherWords: state.otherWords && { ...state.otherWords, entries: state.otherWords.entries.filter((entry) => entry.id !== entryId) },
+      },
       effects: [{ type: "deleteEntry", entryId }, { type: "loadEntries", workbookId: state.workbook.id, message: `${vocabulary} deleted.` }],
     };
   }
