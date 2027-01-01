@@ -91,3 +91,10 @@ test("a narrow menu keeps names and counts but drops the bar", options, () => wi
   assert.doesNotMatch(text, /─ *\n +No words yet/);
   assert.ok(text.split("\n").every((line) => line.length <= 44), text);
 }, 44));
+
+test("an Enter pressed while the app starts opens the workbook that was used last", options, () => withTui(24, (repository) => {
+  repository.createWorkbook("First");
+  repository.setCurrentWorkbookId(repository.createWorkbook("Last used").id);
+}, async ({ key }) => {
+  assert.match(await key(UP, /Page 1\/1/), /^ +Last used /);
+}, 80, `process.stdin.unshift("\\r");`));

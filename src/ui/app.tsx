@@ -45,23 +45,14 @@ export function App(): JSX.Element {
   const { exit } = useApp();
   const [screen, setScreen] = useState<AppScreen>(() => ({ kind: "menu" }));
   const [workbooks, setWorkbooks] = useState<WorkbookSummary[]>(() => backend.listWorkbooks());
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  // Known from the first frame on, so an early Enter opens the workbook that was used last.
+  const [selectedIndex, setSelectedIndex] = useState(() => Math.max(0, workbooks.findIndex((workbook) => workbook.id === backend.getCurrentWorkbookId())));
   const [previewOpen, setPreviewOpen] = useState(false);
   // Pasted import text outlives the vocabulary screen, but not the open workbook.
   const importDraft = useRef("");
 
   useEffect(() => {
     if (backend.getTtsSettings().enabled) ttsStatus.checkLocalEngines();
-    const next = backend.listWorkbooks();
-    setWorkbooks(next);
-    const currentWorkbookId = backend.getCurrentWorkbookId();
-    if (currentWorkbookId !== null) {
-      const currentIndex = next.findIndex((workbook) => workbook.id === currentWorkbookId);
-      setSelectedIndex(currentIndex >= 0 ? currentIndex : (next.length > 0 ? 0 : 0));
-    } else {
-      setSelectedIndex(next.length > 0 ? 0 : 0);
-    }
-
     return () => {
       ttsStatus.stop();
       tts.stop();
