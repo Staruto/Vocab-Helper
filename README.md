@@ -294,7 +294,7 @@ Completing a session with the word removes the mark, whether you were right or w
 
 ## Workbook preview
 
-In the workbook menu, press **Space** to preview the selected workbook: words to review, new words, current and longest streak, how well you know the words, and the practice calendar. Up/Down moves to another workbook while the preview stays open, and Space or Esc closes it. The bar shows words by Error Count: green for 0, yellow for 1-2, red for 3, and grey for words never tested. The [practice profile](#practice-profile) explains the calendar. It also counts starred words apart and marks days well above the goal, which the preview does not.
+In the workbook menu, press **Space** to preview the selected workbook: words to review, new words, current and longest streak, how well you know the words, and the practice calendar. Up/Down moves to another workbook while the preview stays open, and Space or Esc closes it. The [practice profile](#practice-profile) explains the bar and the calendar. It also marks days well above the goal, which the preview does not.
 
 The preview sits beside a shorter list, which shows each workbook's name, total words, and today's progress. Terminals below 101 columns show only the preview, with those two facts in it. Terminals too short for everything leave out the calendar first, then the bar.
 

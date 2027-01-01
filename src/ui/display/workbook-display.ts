@@ -76,8 +76,8 @@ export function workbookMenuLayout(terminalRows: number, workbookCount: number):
 
 export type KnowledgePart = { count: number; label: string; color: string; cells: number };
 
-/** The workbook's words by tier, each with its share of a bar. A tier with any words gets at least one cell. Starred words are a part of their own only where `starredCount` is given. */
-export function buildKnowledge({ wordCount, newCount, yellowCount, redCount }: Pick<WorkbookSummary, "wordCount" | "newCount" | "yellowCount" | "redCount">, width: number, starredCount = 0): KnowledgePart[] {
+/** The workbook's words by tier, each with its share of a bar. A tier with any words gets at least one cell. */
+export function buildKnowledge({ wordCount, newCount, yellowCount, redCount, starredCount }: Pick<WorkbookSummary, "wordCount" | "newCount" | "yellowCount" | "redCount" | "starredCount">, width: number): KnowledgePart[] {
   const parts = [
     { count: starredCount, label: "starred", color: STARRED_COLOR },
     { count: wordCount - newCount - yellowCount - redCount - starredCount, label: "no mistakes", color: GREEN_TIER_COLOR },

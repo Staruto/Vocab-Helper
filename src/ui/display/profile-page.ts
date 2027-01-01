@@ -79,7 +79,7 @@ const CALENDAR_LEGEND: Row = [
 
 function knowledgeRows(workbook: WorkbookSummary, width: number): Row[] {
   if (workbook.wordCount === 0) return [[dim("No words yet. Use /add or /import to add some.")]];
-  const parts = buildKnowledge(workbook, width, workbook.starredCount);
+  const parts = buildKnowledge(workbook, width);
   return [
     [dim("How well you know them")],
     parts.map(({ cells, color }) => ({ text: "█".repeat(cells), color })),

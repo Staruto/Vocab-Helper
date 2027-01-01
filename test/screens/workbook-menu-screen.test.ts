@@ -30,21 +30,22 @@ test("the menu shows what to review, and its key hints follow the selection", op
 
 test("Space previews the selected workbook beside the list, and Esc closes it", options, () => withTui(24, (repository) => {
   const japanese = repository.createWorkbook("Japanese");
-  const words = ["one", "two", "three"].map((word) => repository.addEntry(japanese.id, word, "meaning"));
+  const words = ["one", "two", "three", "four"].map((word) => repository.addEntry(japanese.id, word, "meaning"));
   repository.updateWorkbookSettingsSections(japanese.id, { dailyGoal: 2 });
   const today = localCalendarDay();
-  repository.completePracticeSession(japanese.id, [{ entryId: words[0].id, answers: [true] }], addCalendarDays(today, -1));
+  repository.completePracticeSession(japanese.id, [{ entryId: words[0].id, answers: [true] }, { entryId: words[3].id, answers: [true] }], addCalendarDays(today, -1));
+  repository.setStarred(words[3].id, true);
   repository.completePracticeSession(japanese.id, [{ entryId: words[1].id, answers: [false, true] }], today);
   repository.createWorkbook("Empty");
   repository.setCurrentWorkbookId(japanese.id);
 }, async ({ key, resize }) => {
   let text = await key(" ", /Space close preview/);
   assert.match(text, /> Japanese +Today 1\/2 ━+─+ +│ +Japanese +Vocabulary\n/);
-  assert.match(text, /\n +3 words +│/);
-  assert.doesNotMatch(text, /1 of 2|3 words ·/); // Neither side repeats the other.
+  assert.match(text, /\n +4 words +│/);
+  assert.doesNotMatch(text, /1 of 2|4 words ·/); // Neither side repeats the other.
   assert.match(text, /To review +nothing · 1 new/);
   assert.match(text, /Streak +2 days · longest 2/);
-  assert.match(text, /■ 1 no mistakes +■ 1 1-2 mistakes/);
+  assert.match(text, /■ 1 starred +■ 1 no mistakes +■ 1 1-2 mistakes/);
   assert.match(text, /│ +Sun /);
   text = await key(DOWN, /> Empty/);
   assert.match(text, /│ +Open it and use \/add or \/import/);
@@ -54,7 +55,7 @@ test("Space previews the selected workbook beside the list, and Esc closes it", 
   await key(DOWN, /> Japanese/);
   text = await resize(14, /How well you know them/); // Too short for the calendar as well.
   assert.doesNotMatch(text, /Mon /);
-  assert.doesNotMatch(text, /3 words/); // And for two lines per workbook.
+  assert.doesNotMatch(text, /4 words/); // And for two lines per workbook.
   await key(ENTER, /Esc menu/);
   await key(ESC, /Space close preview/); // Still open after coming back.
   text = await key(ESC, /Space preview/);
