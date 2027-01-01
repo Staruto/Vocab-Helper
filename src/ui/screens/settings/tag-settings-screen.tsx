@@ -141,6 +141,7 @@ export function TagSettings({ panel, types, wordsWithTags, onChange }: { panel: 
     if (deleting !== undefined) {
       const { name, id } = selectedTag ?? selectedType;
       const target = selectedTag || !selectedType.tags.length ? name : `${name} and its ${selectedType.tags.length} tag${selectedType.tags.length === 1 ? "" : "s"}`;
+      if (panel.creating) return `Delete ${target}?`;
       if (id === undefined) return `Delete ${target}? It has not been saved yet.`;
       return deleting ? `Delete ${target}? ${wordCount(deleting)} will lose ${selectedTag ? "this tag" : "these tags"} when you save.` : `Delete ${target}? No words use ${selectedTag || !selectedType.tags.length ? "it" : "them"}.`;
     }

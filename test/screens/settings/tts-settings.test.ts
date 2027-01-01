@@ -105,7 +105,7 @@ test("shared Save disables TTS, remembers a staged engine, and restores it when 
     assert.match(plain(rendered), /Windows SAPI in use/);
     assert.match(plain(await a.press(down)), /> Text-to-speech/);
     await a.press(up, /←→ tabs/);
-    await a.press(right, /Daily goal/); await a.press(down, /> Daily goal/);
+    await a.press(right, /Daily goal/); await a.press(down, /> Name/); await a.press(down, /> Daily goal/);
     await a.press("\r", /Enter keep edit/); await a.press("7"); await a.press("\r", /7 words per day/);
     await a.leave(/Unsaved settings changes/);
     await a.press(esc, /7 words per day/); // Continue preserves the draft.
@@ -155,7 +155,7 @@ test("shared Save rejects a staged model with invalid configuration without writ
     await a.press(down); await a.press(down, /> +VOICEVOX/);
     await a.press("\r", /\(VOICEVOX pending save\)/);
     await a.press(up); await a.press(up, /←→ tabs/);
-    await a.press(right, /Daily goal/); await a.press(down, /> Daily goal/);
+    await a.press(right, /Daily goal/); await a.press(down, /> Name/); await a.press(down, /> Daily goal/);
     await a.press("\r", /Enter keep edit/); await a.press("8"); await a.press("\r", /8 words per day/);
     await a.leave(/Unsaved settings changes/);
     const rendered = await a.press("\r", /Press C to configure/);

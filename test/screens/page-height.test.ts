@@ -73,29 +73,25 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       }
     }));
 
-    test(`workbook wizard keeps every step visible at ${rows} rows`, options, () => withTui(rows, () => {}, async ({ key }) => {
-      await key(ENTER, /Workbook name:/);
-      await key("New", /New/);
-      assert.match(await key(ENTER, /> Japanese/), /Not a Language/);
-      await key(ENTER, /Vocabulary label:/);
-      let text = await key(ENTER, /exclusive attributes/);
-      const presetCount = 9;
-      for (let index = 1; index < presetCount; index++) text = await key(DOWN, /Tab on\/off/);
-      assert.match(text, /^> /m);
-      await key("\x12", /Rename:/);
-      await key(ENTER, /exclusive attributes/);
-      await key(RIGHT, /Add Part of Speech/);
-      text = await key(ENTER, /> 名詞/);
-      for (let index = 0; index < 10; index++) text = await key(DOWN, /Ctrl\+A add/);
-      assert.match(text, /> その他/);
-      assert.match(await key("\x01", /Add:/), /Question 2\/4/);
-      await key("extra", /Add: extra/);
-      await key(ENTER, /Ctrl\+R rename/);
-      await key(ENTER, /Meaning attributes: 1/);
-      await key(ENTER, /Meaning 1\/1/);
-      assert.match(await key(DOWN, /> Japanese \(JP\)/), /German/);
-      await key(ENTER, /No optional attributes/);
-      assert.match(await key(ENTER, /Confirm creation/), /Enter create/);
+    test(`the new workbook page keeps every row visible at ${rows} rows`, options, () => withTui(rows, (repository) => { japaneseWorkbook(repository, 20); }, async ({ key }) => {
+      await key(UP, /> \+ New workbook/);
+      let text = await key(ENTER, /> Name /);
+      for (const row of [/Language +‹ Japanese ›/, /Copy setup +‹ Height ›/, /Fields +1 meaning/, /Tags +20 types/, /Daily goal +No goal/, /Create/, /Esc cancel/]) assert.match(text, row);
+      for (const row of [/> Language/, /> Copy setup/, /> Fields/]) await key(DOWN, row);
+      await key(ENTER, /New workbook - Fields/);
+      for (let index = 0; index < 30 && !/> \+ Add optional/.test(text); index++) text = await key(DOWN, /Esc back/);
+      assert.match(text, /> \+ Add optional attribute/);
+      await key(ESC, /> Fields/);
+      await key(DOWN, /> Tags/);
+      await key(ENTER, /New workbook - Tags/);
+      for (let index = 0; index < 60 && !/> \+ Add tag type/.test(text); index++) text = await key(DOWN, /Esc back/);
+      assert.match(text, /> \+ Add tag type/);
+      await key(ESC, /> Tags/);
+      await key(DOWN, /> Daily goal/);
+      assert.match(await key(DOWN, /> Create/), /Enter create · Esc cancel/);
+      await key(UP, /> Daily goal/);
+      await key("5", /5 +words per day/);
+      assert.match(await key(ESC, /Leave without creating it/), /> Continue\s+Leave\s+↑↓ choose/);
     }));
 
     test(`settings, tags, profile, and data-loss warnings fit at ${rows} rows`, options, () => withTui(rows, (repository) => {

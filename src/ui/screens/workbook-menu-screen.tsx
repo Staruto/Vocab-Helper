@@ -19,7 +19,7 @@ const PREVIEW_HINTS: readonly KeyHint[] = ["↑↓ choose", "Enter open", "Space
 const PREVIEW_CREATE_HINTS: readonly KeyHint[] = ["↑↓ choose", "Enter create", "Space close preview"];
 const FIRST_START_HINTS: readonly KeyHint[] = ["Enter create", "Esc exit"];
 
-const CREATE_DETAIL = "Four short questions: name, language, meanings, extra fields";
+const CREATE_DETAIL = "Type a name. Its fields and tags are filled in for you.";
 
 /** The line under a workbook's name: all word counts, only the total, or nothing. */
 type ItemDetail = "counts" | "total" | "none";

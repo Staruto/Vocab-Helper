@@ -27,10 +27,10 @@ export function SettingRow({ cells, focused = false, danger, width }: { cells: S
 }
 
 /** The focused row while its text is edited in place; the columns after it stay put. */
-export function SettingEditRow({ before = "", value, onChange, inputWidth, after = "", width, inputKey }: { before?: string; value: string; onChange: (value: string) => void; inputWidth: number; after?: string; width: number; inputKey: string }): JSX.Element {
+export function SettingEditRow({ before = "", value, onChange, placeholder, inputWidth, after = "", width, inputKey }: { before?: string; value: string; onChange: (value: string) => void; placeholder?: string; inputWidth: number; after?: string; width: number; inputKey: string }): JSX.Element {
   const start = rowMarker(true) + before;
   return <Text wrap="truncate-end" backgroundColor={SELECTED_ROW_COLOR}>
-    <Text bold color={SELECTED_TEXT_COLOR}>{start}</Text><CaretInputLine value={value} onChange={onChange} width={inputWidth} inputKey={inputKey} /><Text color={SELECTED_ROW_AUXILIARY_COLOR}>{after}</Text>
+    <Text bold color={SELECTED_TEXT_COLOR}>{start}</Text><CaretInputLine value={value} onChange={onChange} placeholder={placeholder} width={inputWidth} inputKey={inputKey} /><Text color={SELECTED_ROW_AUXILIARY_COLOR}>{after}</Text>
     {" ".repeat(Math.max(0, width - displayWidth(start) - inputWidth - displayWidth(after)))}
   </Text>;
 }

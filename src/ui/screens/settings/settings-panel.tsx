@@ -14,8 +14,12 @@ export type SettingsPanel = {
   maxRows: number;
   focused: boolean;
   dirty: boolean;
-  /** Returns to the tabs. */
+  /** The workbook does not exist yet, so no change waits for a save, and nothing can be lost. */
+  creating?: boolean;
+  /** Up from the first row. */
   onTop: () => void;
+  /** Esc. */
+  onBack: () => void;
   save: () => void;
   setNotice: (notice?: SettingsNotice) => void;
 };
@@ -26,16 +30,16 @@ export type PanelMessage = { text: string; error?: boolean };
 const EDIT_HINTS: readonly KeyHint[] = [["Enter keep edit", "Enter keep"], ["Ctrl+U clear", "Ctrl+U"], ["Esc cancel edit", "Esc cancel"]];
 
 /** Adds the keys that work in every section. */
-export function panelHints(panel: Pick<SettingsPanel, "focused" | "dirty">, hints: readonly KeyHint[], editing = false): readonly KeyHint[] {
+export function panelHints(panel: Pick<SettingsPanel, "focused" | "dirty" | "creating">, hints: readonly KeyHint[], editing = false): readonly KeyHint[] {
   if (editing) return EDIT_HINTS;
   const save: KeyHint[] = panel.dirty ? [["Ctrl+S save", "Ctrl+S"]] : [];
   const tabs: KeyHint[] = ["←→ tabs", ["↓/Enter settings", "↓ settings"]];
-  return [...(panel.focused ? hints : tabs), ...save, panel.focused ? ["Esc back to tabs", "Esc"] : ["Esc leave", "Esc"]];
+  return [...(panel.focused ? hints : tabs), ...save, panel.creating ? "Esc back" : panel.focused ? ["Esc back to tabs", "Esc"] : ["Esc leave", "Esc"]];
 }
 
 /** Handles the keys that work in every section. */
 export function handlePanelKey(panel: SettingsPanel, input: string, key: Key): boolean {
-  if (key.escape) panel.onTop();
+  if (key.escape) panel.onBack();
   else if (key.ctrl && input === "s") panel.save();
   else return false;
   return true;

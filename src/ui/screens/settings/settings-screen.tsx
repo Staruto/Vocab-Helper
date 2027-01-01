@@ -53,7 +53,7 @@ function readValues(backend: VocabularyBackend, workbook: WorkbookRow, tts: TtsS
     attributes: { vocabularyLabel: workbook.vocabularyLabel, fields: workbook.metadataAttributes.filter((field) => field.role !== "vocabulary") },
     types: backend.listTagTypes(workbook.id).map((type) => ({ id: type.id, name: type.name, visible: type.visible, tags: type.tags.map((tag) => ({ id: tag.id, name: tag.name })) })),
     import: { path: workbook.importFilePath ?? "", ...workbook.importDefaults },
-    general: { goal: workbook.dailyGoal?.toString() ?? "", longerWaits: workbook.longerWaits },
+    general: { name: workbook.name, goal: workbook.dailyGoal?.toString() ?? "", longerWaits: workbook.longerWaits },
     test: workbook.testSettings,
     appearance: { tierColors: backend.getTierColorsEnabled(), tierSelection: backend.getTierSelectionEnabled(), listStars: backend.getListStarsEnabled(), listReviewMarks: backend.getListReviewMarksEnabled(), homepageProgress: backend.getWorkbookProgressEnabled() },
     tts,
@@ -127,6 +127,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
       }
       if (changed.General) {
         target = "General";
+        if (draft.general.name !== saved.general.name) changes.name = draft.general.name;
         if (draft.general.goal !== saved.general.goal) changes.dailyGoal = parseDailyGoalInput(draft.general.goal);
         if (draft.general.longerWaits !== saved.general.longerWaits) changes.longerWaits = draft.general.longerWaits;
       }
@@ -205,7 +206,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
   const panel: SettingsPanel = {
     width, height, maxRows: usableRows(height) - SHELL_ROWS, dirty,
     focused: focus === "content" && mode === "edit" && !saving && !editingEngine,
-    onTop: () => setFocus("sections"), save: saveInPlace, setNotice,
+    onTop: () => setFocus("sections"), onBack: () => setFocus("sections"), save: saveInPlace, setNotice,
   };
   // Counted on the saved values, so unsaved items affect no words.
   function wordsWithField(field: MetadataAttribute): number {
@@ -254,7 +255,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
       <HintBar hints={saving ? ["Esc cancel"] : [...(mode === "exit" ? [["↑↓ choose", "↑↓"] as const] : []), "Enter confirm", ["Esc continue editing", "Esc continue"]]} width={width} />
     </Box> : null}
     <Box flexDirection="column" display={mode === "edit" && !editingEngine ? "flex" : "none"}>
-      <PageTitle text={`Settings - ${workbook.name}`} width={width} />
+      <PageTitle text={`Settings - ${saved.general.name}`} width={width} />
       <Text wrap="truncate-end">{settingsTabWindow(width, sectionIndex, changedTabs).map((index, position) => {
         const selected = index === sectionIndex;
         const active = selected && focus === "sections";

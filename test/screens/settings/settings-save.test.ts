@@ -8,10 +8,10 @@ test("Ctrl+S saves every changed section in place", { timeout: 30_000 }, async (
   try {
     await a.open();
     await a.press("\x13", /No changes to save/);
-    await a.press(down, /> Daily goal/); await a.press("\r", /Enter keep edit/); await a.press("8", /Daily goal +8/);
+    await a.press(down, /> Name/); await a.press(down, /> Daily goal/); await a.press("\r", /Enter keep edit/); await a.press("8", /Daily goal +8/);
     await a.press("\x13", /Press Enter to keep this edit/);
     await a.press("\r", /8 words per day/);
-    await a.press(up, /←→ tabs/); await a.press(right, /Fields that every word/);
+    await a.press(up, /> Name/); await a.press(up, /←→ tabs/); await a.press(right, /Fields that every word/);
     await a.press(down, /> +Word/); const meanings = await a.press(down, /> +Meaning/);
     assert.match(plain(meanings), /Meanings {2}1 of 5/);
     const adding = plain(await a.press("a", /New meaning: type a name/));
@@ -60,9 +60,10 @@ test("narrow settings retain the selected tab and discard every draft", { timeou
   try {
     let rendered = await a.open();
     selectedTab(rendered, "General", true);
-    selectedTab(await a.press(down, /> Daily goal/), "General", false);
+    selectedTab(await a.press(down, /> Name/), "General", false);
+    await a.press(down, /> Daily goal/);
     await a.press("\r", /Enter keep/); await a.press("8", /Daily goal +8/); await a.press("\r", /8 words per day/);
-    await a.press(up, /←→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
+    await a.press(up, /> Name/); await a.press(up, /←→ tabs/); await a.press(left, /Text-to-speech/); await a.press(left, /Tier colors/);
     await a.press(down, /> Tier colors/); await a.press(" ", /> Tier colors \* +‹ Off ›/);
     await a.press(down, /> Tier-colored selection +‹ Off ›[^]*Has no effect while Tier colors is\s+off/);
     await a.press(down, /> Stars in the list +‹ On ›/);
@@ -73,7 +74,7 @@ test("narrow settings retain the selected tab and discard every draft", { timeou
     await a.press(down); await a.press("\r", /Page 1\/1/);
     a.read((r) => { assert.equal(r.getWorkbook(a.workbook.id)?.dailyGoal, null); assert.equal(r.getTierColorsEnabled(), true); });
     await a.press("/setting"); await a.press("\r", /General +Attributes/);
-    await a.press(down, /> Daily goal/); await a.press("\r", /Enter keep/); await a.press("8"); await a.press("\r", /8 words per day/);
+    await a.press(down, /> Name/); await a.press(down, /> Daily goal/); await a.press("\r", /Enter keep/); await a.press("8"); await a.press("\r", /8 words per day/);
     rendered = await a.press("\x13", /Saved\./);
     selectedTab(rendered, "General", false);
     assert.equal(a.read((r) => r.getWorkbook(a.workbook.id)?.dailyGoal), 8);

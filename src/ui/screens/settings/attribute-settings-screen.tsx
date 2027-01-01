@@ -43,6 +43,8 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
   const safeSelectedIndex = Math.min(selectedIndex, selections.length - 1);
   const { section, field: selectedField } = selections[safeSelectedIndex];
   const isPrimary = selectedField !== undefined && selectedField === meanings[0];
+  /** Added to a saved workbook, and not saved yet. */
+  const isNew = (field: MetadataAttribute): boolean => !panel.creating && field.id === undefined;
 
   useEffect(() => { if (selectedIndex !== safeSelectedIndex) setSelectedIndex(safeSelectedIndex); }, [selectedIndex, safeSelectedIndex]);
 
@@ -111,10 +113,10 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
   }
   function makePrimary(): void {
     if (section !== "meaning" || !selectedField || isPrimary) return;
-    if (selectedField.id === undefined) { setMessage({ text: "Save this new meaning before making it the Primary Meaning." }); return; }
+    if (isNew(selectedField)) { setMessage({ text: "Save this new meaning before making it the Primary Meaning." }); return; }
     setFields([selectedField, ...meanings.filter((field) => field !== selectedField)].map((field) => ({ ...field, required: false })).concat(presets, optional));
     setSelectedIndex(1);
-    setMessage({ text: `${selectedField.label} will become the Primary Meaning when you save.` });
+    setMessage({ text: panel.creating ? `${selectedField.label} is the primary meaning now.` : `${selectedField.label} will become the Primary Meaning when you save.` });
   }
   function beginDelete(): void {
     if (section === "preset") setMessage({ text: "Language preset attributes cannot be deleted. I deactivates one." });
@@ -178,7 +180,7 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
     const inactive = field !== undefined && !isActiveAttribute(field);
     const visible = field ? field.visible : !adding;
     const visibility = padLine(inactive ? "-" : visible ? "● shown" : "○ hidden", visibilityWidth);
-    const status = adding || (field && field.id === undefined) ? "new" : !field ? "required" : field === meanings[0] ? "primary" : inactive ? "inactive" : "";
+    const status = adding || (field && isNew(field)) ? "new" : !field ? "required" : field === meanings[0] ? "primary" : inactive ? "inactive" : "";
     if (focusedRow && edit) {
       lines.push({ id: "edit", focused: true, element: <SettingEditRow value={edit.value} inputWidth={nameWidth} after={gap + visibility + gap + status} width={tableWidth} inputKey="attribute-edit"
         onChange={(value) => { setEdit((current) => current && { ...current, value }); setMessage(undefined); }} /> });
@@ -208,13 +210,15 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
     if (!selectedField) return section === "meaning" ? "Add another meaning, such as a second language." : "Add your own field, such as a note or a source.";
     const { label, id } = selectedField;
     if (deleting !== undefined) {
+      if (panel.creating) return `Delete ${label}?`;
       if (id === undefined) return `Delete ${label}? It has not been saved yet.`;
       return deleting ? `Delete ${label}? Its text will be removed from ${wordCount(deleting)} when you save.` : `Delete ${label}? No words have text for it.`;
     }
     if (isPrimary) return `${label}: primary meaning, shown first in practice.`;
-    if (section === "meaning") return id === undefined ? `${label}: new meaning, added when you save.` : `${label}: another meaning. P makes it the primary meaning.`;
-    if (section === "optional") return id === undefined ? `${label}: new attribute, added when you save.` : `${label}: your own field.`;
+    if (section === "meaning") return isNew(selectedField) ? `${label}: new meaning, added when you save.` : `${label}: another meaning. P makes it the primary meaning.`;
+    if (section === "optional") return isNew(selectedField) ? `${label}: new attribute, added when you save.` : `${label}: your own field.`;
     if (isActiveAttribute(selectedField)) return `${label}: comes with the workbook's language.`;
+    if (panel.creating) return `${label}: inactive. You can activate it later, in Settings.`;
     const inactive = `${label}: inactive. Its text is kept, and comes back when you activate it.`;
     return displayWidth(inactive) <= width - 2 ? inactive : `${label}: inactive. Its text is kept for when you activate it.`;
   }
@@ -225,7 +229,7 @@ export function AttributeSettings({ panel, draft, wordsWithField, onChange }: { 
     hints.push("Enter rename");
     if (selectedField) hints.push(["Space show/hide", "Space show"]);
     if (section === "optional" || (section === "meaning" && canAddMeaning)) hints.push("A add");
-    if (section === "meaning" && !isPrimary && selectedField?.id !== undefined) hints.push(["P make primary", "P primary"]);
+    if (section === "meaning" && !isPrimary && selectedField && !isNew(selectedField)) hints.push(["P make primary", "P primary"]);
     if (section === "optional" || (section === "meaning" && !isPrimary)) hints.push("D delete");
     if (section === "preset") hints.push("I deactivate");
   }

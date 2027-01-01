@@ -24,7 +24,7 @@ test("the menu shows what to review, and its key hints follow the selection", op
   assert.doesNotMatch(text, /Del delete/);
   await key(DOWN, /> Japanese/);
   await key(UP, /> \+ New workbook/);
-  await key(ENTER, /Workbook name:/);
+  await key(ENTER, /> Name /);
   await key(ESC, /> Japanese/);
 }));
 
@@ -50,7 +50,7 @@ test("Space previews the selected workbook beside the list, and Esc closes it", 
   assert.match(text, /│ +Open it and use \/add or \/import/);
   assert.doesNotMatch(text, /To review +\d|How well/);
   text = await key(DOWN, /> \+ New workbook/);
-  assert.match(text, /Four short questions/);
+  assert.match(text, /Type a name\. Its fields and tags/);
   await key(DOWN, /> Japanese/);
   text = await resize(14, /How well you know them/); // Too short for the calendar as well.
   assert.doesNotMatch(text, /Mon /);
@@ -75,9 +75,9 @@ test("a narrow preview takes the list's place", options, () => withTui(24, (repo
 test("the first start explains workbooks and offers to create one", options, () => withTui(24, () => {}, async ({ key, resize }) => {
   const text = await resize(19, /Enter create/);
   assert.match(text, /A workbook holds the words you want to learn/);
-  assert.match(text, /> \+ New workbook\s+Four short questions/);
+  assert.match(text, /> \+ New workbook\s+Type a name\. Its fields and tags/);
   assert.doesNotMatch(text, /to review|Enter open/);
-  await key(ENTER, /Workbook name:/);
+  await key(ENTER, /> Name /);
 }));
 
 test("a narrow menu keeps names and counts but drops the bar", options, () => withTui(24, (repository) => {
