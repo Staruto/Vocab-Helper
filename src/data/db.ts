@@ -7,7 +7,7 @@ import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/languag
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
 import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
-import { isEveryTypeRight, nextQuestion, TEST_TYPES, type Question, type TestSettings, type TestType, type TypeHistory } from "../domain/questions.js";
+import { isEveryTypeRight, nextQuestion, TEST_TYPES, typeResults, type Question, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
 import type { SavedWord } from "../domain/saved-words.js";
 import { knownStreak, LIKELY_KNOWN_STREAK, nextStreak } from "../domain/streak.js";
 export { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
@@ -698,6 +698,17 @@ export class VocabularyRepository {
       WHERE entry_id = ? GROUP BY test_type ORDER BY last_id`).all(entryId) as Array<{ test_type: string; tests: number; wrong_answers: number }>;
     return rows.map((row) => ({ type: row.test_type as TestType, tests: Number(row.tests), right: Number(row.wrong_answers) === 0 }));
   }
+  /** The last result of each type that this word's tests can use. */
+  listTypeResults(entryId: number): TypeResult[] {
+    const entry = this.requireEntry(entryId);
+    return typeResults(this.requireWorkbook(entry.workbookId), entry, this.typeHistory(entryId));
+  }
+  /** How the types of questions went from one day to another, for those that were asked. */
+  listTypeScores(workbookId: number, from: string, to: string): TypeScore[] {
+    const rows = this.db.prepare(`SELECT h.test_type, COUNT(*) AS total, SUM(h.wrong_answers = 0) AS right_total FROM entry_test_history h JOIN entries e ON e.id = h.entry_id
+      WHERE e.workbook_id = ? AND h.practice_day BETWEEN ? AND ? GROUP BY h.test_type`).all(workbookId, from, to) as Array<{ test_type: string; total: number; right_total: number }>;
+    return TEST_TYPES.flatMap((type) => rows.filter((row) => row.test_type === type).map((row) => ({ type, right: Number(row.right_total), total: Number(row.total) })));
+  }
   /** Days until the next test of a word without errors. */
   private correctDays(workbook: WorkbookRow, entry: EntryRow): number {
     return correctReviewDays({ ...entry, longerWaits: workbook.longerWaits, everyTypeRight: isEveryTypeRight(workbook, entry, this.typeHistory(entry.id)) });
@@ -725,21 +736,28 @@ export class VocabularyRepository {
   }
   increasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, true); }
   decreasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, false); }
-  /** Marked entries whose day has come, then new, due, future, future starred, and marked entries that must still wait. */
-  selectPracticeCandidates(workbookId: number, count: number): EntryRow[] {
+  /**
+   * The ids of a workbook's words in the order in which tests take them: marked entries whose day has come, then new, due, future, future
+   * starred, and marked entries that must still wait. Equally urgent ones come in random order.
+   */
+  listPracticeOrder(workbookId: number): number[] {
     this.requireWorkbook(workbookId);
     const today = localCalendarDay();
     const rows = this.db.prepare(`SELECT e.id FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.workbook_id = ?
       ORDER BY CASE WHEN s.review_soon = 1 THEN CASE WHEN s.next_test_deadline <= ? THEN 0 ELSE 5 END
         WHEN s.last_tested IS NULL THEN 1
         WHEN ${DEADLINE_DAY_SQL} <= ? THEN 2 WHEN s.is_starred = 0 THEN 3 ELSE 4 END,
-      CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM() LIMIT ?`).all(workbookId, today, today, Math.max(0, Math.floor(count))) as Array<{ id: number }>;
-    return rows.map((row) => this.getEntry(Number(row.id))!);
+      CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM()`).all(workbookId, today, today) as Array<{ id: number }>;
+    return rows.map((row) => Number(row.id));
   }
-  /** One question for each word that a test of this size takes, in random order. */
-  selectPracticeQuestions(workbookId: number, count: number): Question[] {
+  /** One question for each of these words, in random order. */
+  listPracticeQuestions(workbookId: number, entryIds: number[], types: TestType[]): Question[] {
     const workbook = this.requireWorkbook(workbookId);
-    return shuffled(this.selectPracticeCandidates(workbookId, count)).map((entry) => nextQuestion(workbook, entry, this.typeHistory(entry.id)));
+    return shuffled(entryIds).map((id) => nextQuestion(workbook, this.requireEntry(id), this.typeHistory(id), types));
+  }
+  /** The questions of a test with these settings. */
+  selectPracticeQuestions(workbookId: number, { types, words }: TestSettings): Question[] {
+    return this.listPracticeQuestions(workbookId, this.listPracticeOrder(workbookId).slice(0, words), types);
   }
 
   private adjustPriority(entryId: number, increase: boolean): EntryRow {

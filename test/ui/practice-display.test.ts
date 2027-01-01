@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow } from "../../src/data/db.js";
 import { questionSentences } from "../../src/domain/questions.js";
-import { answerLines, comesBack, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
+import { answerLines, comesBack, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, stepWords, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
 import type { EntrySpan } from "../../src/ui/display/entry-rows.js";
 import { displayWidth } from "../../src/ui/text-layout.js";
 import { ACCENT_COLOR, HIGHLIGHT_COLOR, TABLE_LINE_COLOR } from "../../src/ui/theme.js";
@@ -154,4 +154,11 @@ test("the columns of the missed words fill the width, with a reading column when
 
 test("a missed word says in how many days it comes back", () => {
   assert.deepEqual(["2027-01-01", "2027-01-02", "2027-01-08", null].map((day) => comesBack(day, "2027-01-01")), ["today", "tomorrow", "in 7 days", "today"]);
+});
+
+test("the number of words goes from one multiple of 5 to the next, within the words there are", () => {
+  const steps = (available: number, ...words: number[]) => words.map((count) => [stepWords(count, -1, available), stepWords(count, 1, available)]);
+  assert.deepEqual(steps(100, 15, 12, 5, 2), [[10, 20], [10, 15], [5, 10], [2, 5]]);
+  assert.deepEqual(steps(17, 15, 17), [[10, 17], [15, 17]]);
+  assert.deepEqual(steps(3, 3, 1), [[3, 3], [1, 3]]);
 });

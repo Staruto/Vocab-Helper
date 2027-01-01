@@ -16,11 +16,23 @@ const workbook = {
 const entry = { vocabulary: "猫", attributes: { example_sentence_1: "A {cat}. (translation)", renamed_example: "second" } } as unknown as EntryRow;
 
 test("TTS targets use vocabulary and active example presets while removing translations", () => {
-  assert.deepEqual(ttsTargetForKey(workbook, entry, "P"), { kind: "vocabulary", text: "猫" });
-  assert.deepEqual(ttsTargetForKey(workbook, entry, "1"), { kind: "example", text: "A cat." });
-  assert.deepEqual(ttsTargetForKey(workbook, entry, "2"), { kind: "example", text: "second" });
+  assert.deepEqual(ttsTargetForKey(workbook, entry, "P"), { kind: "vocabulary", text: "猫", words: [] });
+  assert.deepEqual(ttsTargetForKey(workbook, entry, "1"), { kind: "example", text: "A cat.", words: [] });
+  assert.deepEqual(ttsTargetForKey(workbook, entry, "2"), { kind: "example", text: "second", words: [] });
   assert.equal(ttsTargetForKey(workbook, entry, "3"), null);
   assert.equal(ttsTargetForKey(workbook, entry, "6"), null);
+});
+
+test("TTS targets tell where the word is and how it is read there", () => {
+  const withKana = { ...workbook, metadataAttributes: [...workbook.metadataAttributes, { key: "kana", presetKey: "kana", role: "optional", label: "Kana", active: true }] } as unknown as WorkbookRow;
+  const target = (vocabulary: string, kana: string, sentence: string, key: string) =>
+    ttsTargetForKey(withKana, { vocabulary, attributes: { kana, example_sentence_1: sentence } } as unknown as EntryRow, key);
+  assert.deepEqual(target("空く", "あく / すく", "", "p"), { kind: "vocabulary", text: "空く", words: [{ start: 0, end: 2, readings: ["あく", "すく"] }] });
+  assert.deepEqual(target("火傷する", "やけどする", " 舌を{火傷しちゃった}。 (I burned my tongue.)", "1"),
+    { kind: "example", text: "舌を火傷しちゃった。", words: [{ start: 2, end: 9, readings: ["やけどしちゃった"] }] });
+  // Without marks, the word is found where the sentence has it as it is. A suffix is written without its mark there.
+  assert.deepEqual(target("~様", "~さま", "お客様 (a customer)", "1"), { kind: "example", text: "お客様", words: [{ start: 2, end: 3, readings: ["さま"] }] });
+  assert.deepEqual(target("開く", "あく", "窓が開きます。", "1"), { kind: "example", text: "窓が開きます。", words: [] });
 });
 
 test("TTS router selects providers and stops active playback", async () => {

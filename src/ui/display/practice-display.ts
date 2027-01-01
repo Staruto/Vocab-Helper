@@ -1,7 +1,7 @@
 import type { EntryRow, WorkbookRow } from "../../data/db.js";
 import { exampleValues, presetValue } from "../../domain/attributes.js";
 import { calendarDay, daysBetween, localCalendarDay } from "../../domain/calendar.js";
-import { TEST_TYPES, type Question, type TestType } from "../../domain/questions.js";
+import { TEST_TYPES, type Question, type TestType, type TypeScore } from "../../domain/questions.js";
 import { parseCollocations, shownReading } from "../../domain/related-words.js";
 import type { ExampleSentence } from "../../domain/styled-text.js";
 import { displayWidth, truncate, wrapSpans } from "../text-layout.js";
@@ -12,7 +12,8 @@ import { WORKBOOK_MENU_WIDTH } from "./workbook-display.js";
 
 /** The test pages are centered, like the workbook menu. */
 export const QUESTION_WIDTH = WORKBOOK_MENU_WIDTH;
-export const RESULTS_WIDTH = 92;
+/** The pages before and after the questions are wider, for their columns. */
+export const TEST_LIST_WIDTH = 92;
 
 export const RIGHT_COLOR = SHOWN_TEXT_COLOR;
 export const WRONG_COLOR = DANGER_COLOR;
@@ -189,6 +190,14 @@ export function comesBack(deadline: string | null, today = localCalendarDay()): 
   return days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
 }
 
+const WORD_STEP = 5;
+
+/** The next multiple of 5 up or down, but no more words than there are, and never fewer than 5 because of a step. */
+export function stepWords(words: number, step: 1 | -1, available: number): number {
+  const next = (step > 0 ? Math.floor(words / WORD_STEP) + 1 : Math.ceil(words / WORD_STEP) - 1) * WORD_STEP;
+  return Math.min(available, Math.max(Math.min(words, WORD_STEP), next));
+}
+
 export type ResultsLayout = {
   topRows: number;
   /** Blank rows between the parts of the page: one, or none in a short terminal. */
@@ -196,8 +205,6 @@ export type ResultsLayout = {
   /** Missed words shown at once. */
   viewport: number;
 };
-
-export type TypeScore = { type: TestType; right: number; total: number };
 
 /** How each type went, or nothing when the test had only one. */
 export function typeScores(questions: Question[], missed: Question[]): TypeScore[] {

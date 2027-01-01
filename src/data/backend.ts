@@ -1,7 +1,7 @@
 import { PracticeSessionResult, CreateWorkbookInput, defaultDbPath, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, MeaningAttribute, MeaningPromotionImpact, MetadataAttribute, RelatedEntry, TagType, TagUpdateImpact, WorkbookSettingsChanges, WorkbookAttributesDraft, WorkbookConfigurationInput, WorkbookRow, WorkbookSummary, WorkbookTagsDraft, WorkbookUpdateImpact, VocabularyRepository } from "./db.js";
 
 import type { ListOrder } from "../domain/list-order.js";
-import type { Question } from "../domain/questions.js";
+import type { Question, TestSettings, TestType, TypeResult, TypeScore } from "../domain/questions.js";
 import type { SavedWord } from "../domain/saved-words.js";
 
 export class VocabularyBackend {
@@ -93,7 +93,11 @@ export class VocabularyBackend {
   listDailyPractice(workbookId: number): import("./db.js").DailyPracticeRow[] { return this.repository.listDailyPractice(workbookId); }
   getEntryStats(entryId: number) { return this.repository.getEntryStats(entryId); }
   completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] { return this.repository.completePracticeSession(workbookId, results, completedDay); }
-  selectPracticeQuestions(workbookId: number, count: number): Question[] { return this.repository.selectPracticeQuestions(workbookId, count); }
+  listPracticeOrder(workbookId: number): number[] { return this.repository.listPracticeOrder(workbookId); }
+  listPracticeQuestions(workbookId: number, entryIds: number[], types: TestType[]): Question[] { return this.repository.listPracticeQuestions(workbookId, entryIds, types); }
+  selectPracticeQuestions(workbookId: number, settings: TestSettings): Question[] { return this.repository.selectPracticeQuestions(workbookId, settings); }
+  listTypeResults(entryId: number): TypeResult[] { return this.repository.listTypeResults(entryId); }
+  listTypeScores(workbookId: number, from: string, to: string): TypeScore[] { return this.repository.listTypeScores(workbookId, from, to); }
   setReviewSoon(entryId: number, reviewSoon: boolean): EntryRow { return this.repository.setReviewSoon(entryId, reviewSoon); }
   setStarred(entryId: number, starred: boolean): EntryRow { return this.repository.setStarred(entryId, starred); }
   increasePriority(entryId: number): EntryRow { return this.repository.increasePriority(entryId); }

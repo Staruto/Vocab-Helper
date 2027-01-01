@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EntryRow, WorkbookRow } from "../data/db.js";
 import { type TtsProvider } from "../tts/tts.js";
-import { ttsTargetForKey } from "../tts/tts-target.js";
+import { ttsTargetForKey, type TtsTarget } from "../tts/tts-target.js";
 
 export type TtsPlayback = ReturnType<typeof useTtsPlayback>;
 
@@ -14,11 +14,11 @@ export function useTtsPlayback(tts: TtsProvider) {
     setMessage("");
   }
   useEffect(() => () => { clearTimeout(timer.current); tts.stop(); }, [tts]);
-  function play(languageCode: string, text: string) {
+  function play(languageCode: string, { text, words }: TtsTarget) {
     clearTimeout(timer.current);
     setMessage("");
     void tts.speak({
-      languageCode, text,
+      languageCode, text, words,
       onStatus(status) {
         setMessage(status);
         timer.current = setTimeout(() => setMessage(""), 2_500);
@@ -33,7 +33,7 @@ export function useTtsPlayback(tts: TtsProvider) {
     if (input.toLowerCase() === "s") { stop(); return true; }
     const languageCode = workbook.vocabularyLanguageCode;
     const target = languageCode && tts.supports(languageCode) ? ttsTargetForKey(workbook, entry, input) : null;
-    if (languageCode && target) play(languageCode, target.text);
+    if (languageCode && target) play(languageCode, target);
     return target !== null;
   }
   return { message, stop, pressKey };

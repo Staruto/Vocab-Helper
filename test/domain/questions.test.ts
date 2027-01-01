@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow, type WorkbookRow } from "../../src/data/db.js";
-import { isEveryTypeRight, nextQuestion, questionSentences, type TestType, type TypeHistory } from "../../src/domain/questions.js";
+import { isEveryTypeRight, nextQuestion, questionSentences, typeResults, type TestType, type TypeHistory } from "../../src/domain/questions.js";
 import { presetAttributes } from "../support/questions.js";
 
 const past = (type: TestType, tests: number, right: boolean): TypeHistory => ({ type, tests, right });
@@ -50,9 +50,30 @@ test("a type that is off or has nothing for the word is left out, and the meanin
   });
   withWord({}, (workbook, entry) => {
     for (const settings of [workbook, only(workbook, "sentence")]) {
-      assert.deepEqual(nextQuestion(settings, entry, [past("meaning", 1, true)]), { entry, type: "meaning", sentences: [] });
+      assert.deepEqual(nextQuestion(settings, entry, [past("meaning", 1, true)]), { entry, type: "meaning", sentences: [], openTypes: [] });
       assert.equal(isEveryTypeRight(settings, entry, [past("meaning", 5, true)]), true);
     }
+  });
+});
+
+test("the last result of a word is known for each type that can ask for it", () => {
+  const results = (workbook: WorkbookRow, entry: EntryRow, ...history: TypeHistory[]) => typeResults(workbook, entry, history).map(({ type, right }) => [type, right]);
+  withWord({ example_sentence_1: "ドアが{閉まっ}た。" }, (workbook, entry) => {
+    assert.deepEqual(results(workbook, entry), [["meaning", null], ["sentence", null]]);
+    assert.deepEqual(results(workbook, entry, past("sentence", 3, false), past("meaning", 1, true)), [["meaning", true], ["sentence", false]]);
+  });
+  withWord({}, (workbook, entry) => assert.deepEqual(results(workbook, entry, past("meaning", 1, true)), [["meaning", true]]));
+});
+
+test("a test can use fewer types than Settings, which decide what still keeps a word from the longest wait", () => {
+  withWord({ example_sentence_1: "ドアが{閉まっ}た。" }, (workbook, entry) => {
+    const ask = (types: TestType[] | undefined, ...history: TypeHistory[]) => { const { type, openTypes } = nextQuestion(workbook, entry, history, types); return [type, openTypes]; };
+    assert.deepEqual(ask(["meaning"], past("meaning", 4, true)), ["meaning", ["sentence"]]);
+    assert.deepEqual(ask(["meaning"], past("sentence", 1, false), past("meaning", 4, true)), ["meaning", ["sentence"]]);
+    assert.deepEqual(ask(["meaning"], past("sentence", 1, true), past("meaning", 4, true)), ["meaning", []]);
+    // The type that is asked can be right in a moment, so it is not one of them.
+    assert.deepEqual(ask(undefined, past("meaning", 4, true)), ["sentence", []]);
+    assert.deepEqual(ask(undefined), ["meaning", ["sentence"]]);
   });
 });
 

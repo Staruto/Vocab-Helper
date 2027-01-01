@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { WorkbookRow } from "../../data/db.js";
 import { correctReviewDays, REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
+import { TEST_TYPE_NAMES, type Question, type TestSettings, type TestType } from "../../domain/questions.js";
 import { groupSavedWords } from "../../domain/saved-words.js";
 import { starAdvice, type StarAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
@@ -23,14 +24,14 @@ import { useTtsPlayback } from "../use-tts-playback.js";
 const STAR_ADVICE = { consider: "If it felt easy, star it with Ctrl+T.", recommend: "You know this word well. Star it with Ctrl+T." };
 
 /** What a streak means for the word, or an empty text while it is too short. */
-function streakMessage(streak: number, advice: StarAdvice | null, longerWaits: boolean): string {
+function streakMessage(streak: number, advice: StarAdvice | null, longerWaits: boolean, openTypes: TestType[]): string {
   if (!advice) return "";
   if (!longerWaits) return `${streak} in a row. ${STAR_ADVICE[advice]}`;
-  // A type that was missed or not asked yet comes first, so with two types, a word with a streak this long was right in both.
-  const nextTest = `Next test in ${correctReviewDays({ starred: false, correctStreak: streak, longerWaits, everyTypeRight: true })} days`;
-  // A well-known word already waits as long as a starred one.
-  return advice === "recommend" ? `${streak} in a row. You know this word well. ${nextTest}.`
-    : `${streak} in a row. ${nextTest}. If it felt easy, star it for ${STARRED_REVIEW_DAYS}.`;
+  const nextTest = `Next test in ${correctReviewDays({ starred: false, correctStreak: streak, longerWaits, everyTypeRight: !openTypes.length })} days`;
+  if (advice === "consider") return `${streak} in a row. ${nextTest}. If it felt easy, star it for ${STARRED_REVIEW_DAYS}.`;
+  if (!openTypes.length) return `${streak} in a row. You know this word well. ${nextTest}.`; // It already waits as long as a starred one.
+  const names = openTypes.map((type) => TEST_TYPE_NAMES[type]).join(" and ");
+  return `${streak} in a row. ${nextTest}, and in ${STARRED_REVIEW_DAYS} once ${names} ${openTypes.length === 1 ? "is" : "are"} right too.`;
 }
 
 /** What the last answer or mark means for the word. */
@@ -40,7 +41,7 @@ function wordMessage(practice: PracticeState, longerWaits: boolean): string {
   if (starred) return `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.`;
   if (starred === false && practice.current?.entry.starred) return "Star removed.";
   const streak = practiceStreak(practice);
-  return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits);
+  return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits, practice.current?.openTypes ?? []);
 }
 
 /** What Tab does before the answer. A sentence that has a translation starts without a meaning, so Tab can also hide it again. */
@@ -65,7 +66,11 @@ function buildKeyHints(practice: PracticeState, workbook: WorkbookRow, tts: TtsP
   ];
 }
 
-export function PracticeScreen({ workbook, count, tts, onCancel, onQuit }: { workbook: WorkbookRow; count: number; tts: TtsProvider; onCancel: () => void; onQuit: () => void }): JSX.Element {
+/** A test, from its first question to its results. Another test after it has the same settings. */
+export function PracticeScreen({ workbook, settings, questions, tts, onCancel, onQuit }: {
+  workbook: WorkbookRow; settings: TestSettings; /** The questions of the first test, if they are already chosen. */ questions?: Question[];
+  tts: TtsProvider; onCancel: () => void; onQuit: () => void;
+}): JSX.Element {
   const { width, height } = useTerminalSize();
   const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id), undefined, groupSavedWords(backend.listSavedWords(workbook.id))));
   const [orchestration, setOrchestration] = useState(initialState);
@@ -76,7 +81,8 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit }: { wor
   useLayoutEffect(() => {
     const nextController = createOrchestrationController(initialState, orchestrationCapabilities, setOrchestration);
     controller.current = nextController;
-    startTest();
+    if (questions) dispatch({ type: "practiceStarted", questions });
+    else startTest();
     return () => { nextController.dispose(); };
   }, []);
 
@@ -91,7 +97,7 @@ export function PracticeScreen({ workbook, count, tts, onCancel, onQuit }: { wor
   }
 
   function startTest(): void {
-    dispatch({ type: "practiceQuestionsRequested", workbookId: workbook.id, count });
+    dispatch({ type: "practiceQuestionsRequested", workbookId: workbook.id, settings });
   }
 
   function leave(callback: () => void): void {

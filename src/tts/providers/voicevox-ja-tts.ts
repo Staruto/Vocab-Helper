@@ -2,6 +2,7 @@ import type { TtsProvider, TtsRequest, TtsSessionToken } from "../tts.js";
 import type { TtsAudio, TtsCacheDescriptor, TtsSynthesisProvider } from "../tts-audio.js";
 import { DEFAULT_VOICEVOX_ENDPOINT, DEFAULT_VOICEVOX_SPEED, isEngineLabel, isVoicevoxStyleId, normalizeVoicevoxEndpoint } from "../tts-engine-config.js";
 import { TtsFailure, ttsJson, ttsRequest, ttsWave } from "../tts-requests.js";
+import { askWithReadings, type VoicevoxQuery } from "./voicevox-readings.js";
 
 export type VoicevoxJapaneseTtsOptions = {
   endpoint?: string;
@@ -37,9 +38,11 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
     if (!this.speaker || !/^(0|[1-9]\d*)$/.test(this.speaker) || !isVoicevoxStyleId(Number(this.speaker))) issues.push("Choose a voice first.");
     return issues.join(" ") || undefined;
   }
-  cacheDescriptor(): TtsCacheDescriptor {
-    const model = ["voicevox", this.endpoint, this.speedScale];
+  cacheDescriptor(request?: TtsRequest): TtsCacheDescriptor {
+    const model: unknown[] = ["voicevox", this.endpoint, this.speedScale];
     if (this.speakerUuid) model.push(this.speakerUuid);
+    // Another reading of a word makes another sound.
+    if (request?.words?.length) model.push(request.words);
     return { voice: this.speaker, model: JSON.stringify(model), format: "wav" };
   }
 
@@ -60,16 +63,20 @@ export class VoicevoxJapaneseTtsProvider implements TtsProvider, TtsSynthesisPro
     const configurationError = this.getConfigurationError();
     if (configurationError) throw new TtsFailure("config", configurationError);
     if (!this.fetcher) throw new Error("VOICEVOX engine is unavailable because fetch is not supported.");
-    const query = new URLSearchParams({ text: request.text, speaker: this.speaker });
-    const queryError = "VOICEVOX returned an invalid audio query.";
-    const queryBody = await ttsRequest(this.fetcher, `${this.endpoint}/audio_query?${query}`, { method: "POST" }, token.signal,
-      this.timeoutMs, "VOICEVOX audio query", (response) => ttsJson(response, queryError), { classifyRefusal: true, followRedirects: true });
-    if (!queryBody || typeof queryBody !== "object" || Array.isArray(queryBody)) throw new TtsFailure("response", queryError);
+    const query = await askWithReadings(request.text, request.words ?? [], (text) => this.audioQuery(text, token));
     const data = await ttsRequest(this.fetcher, `${this.endpoint}/synthesis?speaker=${encodeURIComponent(this.speaker)}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...queryBody, speedScale: this.speedScale }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...query, speedScale: this.speedScale }),
     }, token.signal, this.timeoutMs, "VOICEVOX synthesis", (response) => ttsWave(response, "VOICEVOX returned invalid WAV audio."),
     { classifyRefusal: true, followRedirects: true });
     return { data, format: "wav", mimeType: "audio/wav" };
+  }
+
+  private async audioQuery(text: string, token: TtsSessionToken): Promise<VoicevoxQuery> {
+    const error = "VOICEVOX returned an invalid audio query.";
+    const query = await ttsRequest(this.fetcher, `${this.endpoint}/audio_query?${new URLSearchParams({ text, speaker: this.speaker })}`, { method: "POST" }, token.signal,
+      this.timeoutMs, "VOICEVOX audio query", (response) => ttsJson(response, error), { classifyRefusal: true, followRedirects: true });
+    if (!query || typeof query !== "object" || Array.isArray(query)) throw new TtsFailure("response", error);
+    return query;
   }
 
   async speak(request: TtsRequest, token?: TtsSessionToken): Promise<void> {

@@ -2,11 +2,12 @@ import type { EntryRow, RelatedEntry, TagType, WorkbookRow } from "../../data/db
 import { entryAttributes } from "../../domain/attributes.js";
 import { calendarDay, daysBetween, localCalendarDay, shortDay } from "../../domain/calendar.js";
 import { VERB_PAIR_PRESET } from "../../domain/language-presets.js";
+import { TEST_TYPE_NAMES, type TypeResult } from "../../domain/questions.js";
 import { parseCollocations, shownReading, type Collocation } from "../../domain/related-words.js";
 import { exampleSentence } from "../../domain/styled-text.js";
 import { visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import { displayWidth, padLine, truncate, wrapSpans } from "../text-layout.js";
-import { AUXILIARY_TEXT_COLOR, HIGHLIGHT_COLOR, TAG_BADGE_COLOR, tierColor } from "../theme.js";
+import { AUXILIARY_TEXT_COLOR, DANGER_COLOR, HIGHLIGHT_COLOR, SHOWN_TEXT_COLOR, TAG_BADGE_COLOR, tierColor } from "../theme.js";
 import { starAdviceText } from "./detail-display.js";
 import { similarWordRows, verbPairRows, type RelatedWordRow } from "./related-word-rows.js";
 
@@ -104,9 +105,17 @@ export function reviewSpans(entry: ReviewEntry, longerWaits: boolean, today = lo
   ];
 }
 
+/** Whether the word was right the last time that each type asked for it. */
+function typeSpans(types: TypeResult[]): EntrySpan[] {
+  return types.flatMap(({ type, right }, index) => [
+    ...(index ? [gray(" · ")] : []), plain(TEST_TYPE_NAMES[type]),
+    right === null ? gray(" not yet") : right ? { text: " ✓", color: SHOWN_TEXT_COLOR } : { text: " ✗", color: DANGER_COLOR },
+  ]);
+}
+
 /** Everything on an entry's page below its title, one item per terminal row. Empty fields are left out. */
-export function buildEntryPage({ workbook, entry, tagTypes, related, width, today }: {
-  workbook: WorkbookRow; entry: EntryRow; tagTypes: TagType[]; related: RelatedEntry[]; width: number; today?: string;
+export function buildEntryPage({ workbook, entry, tagTypes, related, types = [], width, today }: {
+  workbook: WorkbookRow; entry: EntryRow; tagTypes: TagType[]; related: RelatedEntry[]; /** Shown when there are several. */ types?: TypeResult[]; width: number; today?: string;
 }): EntryPage {
   const links: RelatedEntry[] = [];
   const attributes = entryAttributes(workbook.metadataAttributes).map((field) => ({ field, value: entry.attributes[field.key]?.trim() ?? "" }));
@@ -147,7 +156,7 @@ export function buildEntryPage({ workbook, entry, tagTypes, related, width, toda
     relatedBlock(verbPair, pairWords),
     relatedBlock(similarWords, similar),
     filled.filter(({ field }) => !field.presetKey).map(({ field, value }) => textBlock(field.label, [plain(value)])),
-    [textBlock("Review", reviewSpans(entry, workbook.longerWaits, today))],
+    [textBlock("Review", reviewSpans(entry, workbook.longerWaits, today)), ...(entry.lastTested && types.length > 1 ? [textBlock("Test types", typeSpans(types))] : [])],
   ].filter((group) => group.length);
 
   const labelWidth = Math.min(widest(groups.flat().map(({ label }) => label)) + LABEL_GAP, Math.max(1, Math.floor(width * 0.4)));

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { EntryRow, ImportEntryInput, TagType, WorkbookRow } from "../data/db.js";
+import type { TypeResult } from "../domain/questions.js";
 import { buildEntryPage, type EntryPage } from "./display/entry-rows.js";
 import { namedWords } from "./display/related-word-rows.js";
 import { backend } from "./services.js";
@@ -14,10 +15,10 @@ export function draftEntry(original: EntryRow | null, draft: ImportEntryInput, t
   return { ...saved, vocabulary: draft.vocabulary, meaning: draft.meanings[0] ?? "", meanings: draft.meanings, attributes: draft.attributes, tags };
 }
 
-/** An entry's page. Pass the same object while the entry stays the same, because each new one is laid out again. */
-export function useEntryPage(workbook: WorkbookRow, entry: EntryRow | null, tagTypes: TagType[], width: number): EntryPage | null {
+/** An entry's page. Pass the same objects while the entry stays the same, because each new one is laid out again. */
+export function useEntryPage(workbook: WorkbookRow, entry: EntryRow | null, tagTypes: TagType[], width: number, types?: TypeResult[]): EntryPage | null {
   // Looked up again only for other words, so that typing in a draft stays quick.
   const words = entry ? namedWords(workbook, entry).join("\n") : "";
   const related = useMemo(() => entry?.id ? backend.listRelatedEntries(entry.id, words ? words.split("\n") : []) : [], [workbook, entry?.id, words]);
-  return useMemo(() => entry && buildEntryPage({ workbook, entry, tagTypes, related, width }), [workbook, entry, tagTypes, related, width]);
+  return useMemo(() => entry && buildEntryPage({ workbook, entry, tagTypes, related, types, width }), [workbook, entry, tagTypes, related, types, width]);
 }
