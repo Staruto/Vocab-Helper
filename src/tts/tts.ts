@@ -23,6 +23,10 @@ export interface TtsProvider {
   /** Whether the host can run this provider. Providers may omit this when always available. */
   isAvailable?(): boolean;
   getConfigurationError?(): string | undefined;
+  /** What the settings of the engine for a language still need. */
+  configurationErrorForLanguage?(languageCode: string): string | undefined;
+  /** Why this computer cannot play any sound. */
+  readonly playbackUnavailable?: string;
 }
 
 /** A generation-bound cancellation token shared by synthesis, cache, and playback. */
@@ -87,7 +91,7 @@ export class TtsRouter implements TtsProvider {
   private readonly cacheEnabled: boolean;
   private readonly getEngineStatus: TtsRouterOptions["getEngineStatus"];
   private readonly observeSynthesis: TtsRouterOptions["observeSynthesis"];
-  private readonly playbackUnavailable?: string;
+  readonly playbackUnavailable?: string;
   private generation = 0;
   private session: { token: TtsSessionToken; controller: AbortController } | null = null;
 

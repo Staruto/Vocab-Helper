@@ -7,7 +7,7 @@ import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/languag
 import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.js";
 import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
-import { isEveryTypeRight, nextQuestion, TEST_TYPES, typeResults, type Question, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
+import { isEveryTypeRight, planQuestions, TEST_TYPES, typeResults, type Question, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
 import type { SavedWord } from "../domain/saved-words.js";
 import { knownStreak, LIKELY_KNOWN_STREAK, nextStreak } from "../domain/streak.js";
 export { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
@@ -753,7 +753,7 @@ export class VocabularyRepository {
   /** One question for each of these words, in random order. */
   listPracticeQuestions(workbookId: number, entryIds: number[], types: TestType[]): Question[] {
     const workbook = this.requireWorkbook(workbookId);
-    return shuffled(entryIds).map((id) => nextQuestion(workbook, this.requireEntry(id), this.typeHistory(id), types));
+    return planQuestions(workbook, shuffled(entryIds).map((id) => ({ entry: this.requireEntry(id), history: this.typeHistory(id) })), types);
   }
   /** The questions of a test with these settings. */
   selectPracticeQuestions(workbookId: number, { types, words }: TestSettings): Question[] {

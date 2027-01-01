@@ -358,3 +358,45 @@ test("a review-soon mark can be toggled after a correct first answer, at any err
   const wrong = answer(start(0), "wrong");
   assert.equal(toggle(wrong), wrong);
 });
+
+test("a Listening question takes an answer once its word was heard, and shows the word at once", () => {
+  const questions = [1, 2, 3].map((id): Question => ({ ...meaningQuestion(entry(id)), type: "listening" }));
+  let state = apply(createPracticeSessionState(), { type: "started", questions }).state;
+  const choose = (entryId: number | null) => { state = apply(state, { type: "meaningChosen", entryId }).state; return [state.feedback, state.answerShown, state.chosen]; };
+  assert.deepEqual(choose(1), [null, false, null]);
+  assert.equal(apply(state, { type: "meaningSelected", entryId: 2 }).state, state);
+
+  state = apply(state, { type: "wordHeard" }).state;
+  state = apply(state, { type: "meaningSelected", entryId: 2 }).state;
+  assert.deepEqual([state.heard, state.chosen, state.feedback], [true, 2, null]);
+  assert.deepEqual(choose(1), ["Correct!", true, 1]);
+  assert.equal(practiceStreak(state), 1);
+  state = apply(state, { type: "continued" }).state;
+  assert.deepEqual([state.heard, state.chosen], [false, null]);
+
+  state = apply(state, { type: "wordHeard" }).state;
+  assert.deepEqual(choose(1), ["Incorrect!", true, 1]);
+  assert.equal(apply(state, { type: "answerRetried" }).state, state); // There is nothing that could be a typing mistake.
+  assert.deepEqual(choose(2), ["Incorrect!", true, 1]);
+  state = apply(apply(state, { type: "continued" }).state, { type: "wordHeard" }).state;
+  assert.deepEqual(choose(null), ["Incorrect!", true, null]);
+  state = apply(state, { type: "continued" }).state;
+  assert.deepEqual([state.phase, state.retryRound.map((question) => question.entry.id), state.score], ["retry", [2, 3], 1]);
+  assert.deepEqual(state.results.map(({ type, answers }) => [type, answers]), [["listening", [true]], ["listening", [false]], ["listening", [false]]]);
+});
+
+test("a Listening question that cannot be heard asks for the word by its meaning, for this round only", () => {
+  const questions = [1, 2].map((id): Question => ({ ...meaningQuestion(entry(id)), type: "listening" }));
+  let state = apply(apply(createPracticeSessionState(), { type: "started", questions }).state, { type: "listeningSkipped" }).state;
+  assert.deepEqual([state.current?.type, state.questions.map(({ type }) => type)], ["meaning", ["meaning", "listening"]]);
+  assert.equal(apply(state, { type: "listeningSkipped" }).state, state);
+  state = advance(answer(state, "wrong"));
+  // The second word is missed by ear, so its first answer stays a Listening answer when the retry round asks in another way.
+  state = apply(apply(state, { type: "wordHeard" }).state, { type: "meaningChosen", entryId: null }).state;
+  assert.equal(apply(state, { type: "listeningSkipped" }).state, state);
+  state = advance(answer(advance(state), "word1"));
+  state = apply(state, { type: "listeningSkipped" }).state;
+  assert.deepEqual([state.current?.type, state.retryRound.map(({ type }) => type), state.questions.map(({ type }) => type)], ["meaning", ["meaning", "meaning"], ["meaning", "listening"]]);
+  state = advance(answer(state, "word2"));
+  assert.deepEqual([state.phase, state.results], ["saving", [{ entryId: 1, type: "meaning", answers: [false, true] }, { entryId: 2, type: "listening", answers: [false, true] }]]);
+});

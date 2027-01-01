@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import type { WorkbookRow } from "../../data/db.js";
+import type { EntryRow, WorkbookRow } from "../../data/db.js";
 import { correctReviewDays, REVIEW_SOON_DAYS, STARRED_REVIEW_DAYS } from "../../domain/calendar.js";
+import { meaningChoices } from "../../domain/listening.js";
 import { TEST_TYPE_NAMES, type Question, type TestSettings, type TestType } from "../../domain/questions.js";
 import { groupSavedWords } from "../../domain/saved-words.js";
 import { starAdvice, type StarAdvice } from "../../domain/streak.js";
@@ -41,7 +42,9 @@ function wordMessage(practice: PracticeState, longerWaits: boolean): string {
   if (starred) return `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.`;
   if (starred === false && practice.current?.entry.starred) return "Star removed.";
   const streak = practiceStreak(practice);
-  return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits, practice.current?.openTypes ?? []);
+  // The type that was just right is not open anymore.
+  const openTypes = practice.current?.openTypes.filter((type) => type !== practice.current!.type) ?? [];
+  return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits, openTypes);
 }
 
 /** What Tab does before the answer. A sentence that has a translation starts without a meaning, so Tab can also hide it again. */
@@ -53,10 +56,13 @@ function meaningHints(practice: PracticeState, meaningCount: number): KeyHint[] 
 }
 
 /** The keys that work right now. This is the only place the page lists them. */
-function buildKeyHints(practice: PracticeState, workbook: WorkbookRow, tts: TtsProvider): KeyHint[] {
+function buildKeyHints(practice: PracticeState, choiceCount: number, workbook: WorkbookRow, tts: TtsProvider): KeyHint[] {
   const { phase, current, feedback, answerShown } = practice;
   if (phase === "saveFailed") return ["Enter retry saving", "Esc discard results"];
   if (phase === "empty" || !current) return ["Enter/Esc back"];
+  if (!feedback && current.type === "listening") return [
+    ...(practice.heard ? [[`1-${choiceCount} or ↑↓ Enter choose`, `1-${choiceCount} choose`] as const, "0 don't know"] : []), ["P play again", "P play"], ["Tab can't listen", "Tab skip"], "Esc cancel",
+  ];
   if (!feedback) return [...meaningHints(practice, workbook.meaningAttributes.length), "Enter submit", "Esc cancel"];
   if (!answerShown) return ["Tab/Backspace retry", "Enter show answer", "Esc cancel"];
   return [
@@ -72,7 +78,8 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
   tts: TtsProvider; onCancel: () => void; onQuit: () => void;
 }): JSX.Element {
   const { width, height } = useTerminalSize();
-  const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id), undefined, groupSavedWords(backend.listSavedWords(workbook.id))));
+  const [savedWords] = useState(() => backend.listSavedWords(workbook.id));
+  const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id), undefined, groupSavedWords(savedWords)));
   const [orchestration, setOrchestration] = useState(initialState);
   const controller = useRef<ReturnType<typeof createOrchestrationController> | null>(null);
   const { practice, tagTypes } = orchestration;
@@ -85,6 +92,9 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
     else startTest();
     return () => { nextController.dispose(); };
   }, []);
+  const choices = useMemo(() => current?.type === "listening" ? meaningChoices(current.entry, workbook.metadataAttributes, savedWords, practice.retryNumber) : [], [current, practice.retryNumber]);
+  const isListening = choices.length > 0 && practice.feedback === null;
+  useEffect(() => { if (isListening) listen(current!.entry); }, [isListening, choices]);
 
   const starred = practiceStar(practice);
   const streak = practiceStreak(practice);
@@ -98,6 +108,15 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
 
   function startTest(): void {
     dispatch({ type: "practiceQuestionsRequested", workbookId: workbook.id, settings });
+  }
+
+  /** Plays the word of a Listening question. Its meanings appear after the sound. Without a sound, or without other meanings, the question asks for the word instead. */
+  function listen(entry: EntryRow): void {
+    const end = (played: boolean): void => {
+      if (played) dispatch({ type: "practiceWordHeard" });
+      else if (!controller.current?.getState().practice.heard) dispatch({ type: "practiceListeningSkipped" });
+    };
+    if (choices.length < 2 || !playback.pressKey(workbook, entry, "p", end)) end(false);
   }
 
   function leave(callback: () => void): void {
@@ -129,16 +148,36 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
     } else if (feedback) {
       if (key.return) dispatch({ type: "practiceAnswerRevealed" });
       else if (key.backspace || key.delete || (key.tab && !key.shift)) dispatch({ type: "practiceAnswerRetried" });
-    } else if (key.return) dispatch({ type: "practiceAnswerSubmitted", answer: latest.commandBuffer });
+    } else if (current.type === "listening") {
+      const { heard, chosen } = latest.practice;
+      const typed = input.normalize("NFKC").toLowerCase(); // A Japanese input method can type full-width numbers.
+      const selected = choices.findIndex(({ entryId }) => entryId === chosen);
+      if (key.tab && !key.shift) {
+        playback.stop();
+        dispatch({ type: "practiceListeningSkipped" });
+      }
+      else if (typed === "p") listen(current.entry);
+      else if (!heard) return;
+      else if (key.downArrow) dispatch({ type: "practiceMeaningSelected", entryId: choices[(selected + 1) % choices.length].entryId });
+      else if (key.upArrow) dispatch({ type: "practiceMeaningSelected", entryId: choices.at(Math.max(selected, 0) - 1)!.entryId });
+      else if (key.return && selected >= 0) dispatch({ type: "practiceMeaningChosen", entryId: chosen });
+      else if (typed === "0") dispatch({ type: "practiceMeaningChosen", entryId: null });
+      else if (/^[1-9]$/.test(typed) && choices[Number(typed) - 1]) dispatch({ type: "practiceMeaningChosen", entryId: choices[Number(typed) - 1].entryId });
+    } else if (key.return) {
+      playback.stop(); // Clears the message about a word that could not be played.
+      dispatch({ type: "practiceAnswerSubmitted", answer: latest.commandBuffer });
+    }
     else if (key.tab && !key.shift) dispatch({ type: "practiceMeaningCycled" });
   }, { isActive: practice.phase !== "done" }); // The results have their own keys.
 
   if (practice.phase === "done") return <PracticeResults practice={practice} workbook={workbook} tagTypes={tagTypes} tts={tts} playback={playback} onAnotherTest={startTest} onClose={() => leave(onCancel)} onQuit={() => leave(onQuit)} />;
-  const hints = buildKeyHints(practice, workbook, tts);
+  const hints = buildKeyHints(practice, choices.length, workbook, tts);
+  // Before the answer, only Listening plays something.
+  const soundMessage = playback.message && current?.type === "meaning" && !practice.feedback ? `No sound: ${playback.message.replace(/\.?$/, ".")} This word is asked by its meaning instead.` : playback.message;
   const message = wordMessage(practice, workbook.longerWaits);
   if (shownEntry) return <PracticeDetails workbook={workbook} entry={shownEntry} tagTypes={tagTypes} message={message} audioMessage={playback.message} hints={hints} />;
-  if (current) return <PracticeQuestion practice={practice} question={current} workbook={workbook} tagTypes={tagTypes} answer={orchestration.commandBuffer} onAnswerChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })}
-    message={playback.message ? { text: playback.message, color: ERROR_COLOR } : { text: message, color: SUCCESS_COLOR }} hints={hints} />;
+  if (current) return <PracticeQuestion practice={practice} question={current} choices={choices} workbook={workbook} tagTypes={tagTypes} answer={orchestration.commandBuffer} onAnswerChange={(answer) => dispatch({ type: "practiceAnswerChanged", answer })}
+    message={soundMessage ? { text: soundMessage, color: ERROR_COLOR } : { text: message, color: SUCCESS_COLOR }} hints={hints} />;
   const boxWidth = Math.max(1, Math.min(QUESTION_WIDTH, width - 4));
   return <Box flexDirection="column">
     <BlankRows count={questionLayout(height, 1, 1).topRows} />

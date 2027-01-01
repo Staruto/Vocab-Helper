@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { VocabularyRepository } from "../../src/data/db.js";
+import type { TestType } from "../../src/domain/questions.js";
 import { presetAttributes } from "../support/questions.js";
-import { DOWN, ENTER, ESC, LEFT, RIGHT, UP, withTui } from "../support/tui.js";
+import { DOWN, ENTER, ESC, fakeVoice, LEFT, RIGHT, UP, withTui } from "../support/tui.js";
 
 const TYPES = ["Meaning", "Sentence"];
 
 /** Two new words, and words that were right in a Meaning test long ago. Every second one of these has a sentence, so its next test uses that. */
-function seed(repository: VocabularyRepository, testedWords: number): void {
+function seed(repository: VocabularyRepository, testedWords: number, types: TestType[] = ["meaning", "sentence"]): void {
   const workbook = repository.createWorkbook("N4", "日本語", "JP", [{ position: 1, label: "English", languageCode: "EN" }]);
   for (let index = 0; index < testedWords; index++) {
     const sentence: Record<string, string> = index % 2 ? { example_sentence_1: `これは単語${index}です。` } : {};
@@ -15,12 +16,12 @@ function seed(repository: VocabularyRepository, testedWords: number): void {
     repository.completePracticeSession(workbook.id, [{ entryId: id, answers: [true] }], "2020-01-01");
   }
   for (const word of ["机", "本"]) repository.addEntry(workbook.id, word, "new word");
-  repository.updateWorkbookSettingsSections(workbook.id, { test: { types: ["meaning", "sentence"], words: 5 } });
+  repository.updateWorkbookSettingsSections(workbook.id, { test: { types, words: 5 } });
 }
 
 /** What the page says about a type: whether it is on, and how many words of this test get it. */
-function typeRows(page: string): Array<[state: string, words: number]> {
-  return TYPES.map((name) => {
+function typeRows(page: string, types = TYPES): Array<[state: string, words: number]> {
+  return types.map((name) => {
     const [, state, words] = page.match(new RegExp(`^ +(?:> )?${name} +‹ (On|Off) › *(?:(\\d+) words?)?`, "m")) ?? assert.fail(`No ${name} row:\n${page}`);
     return [state, Number(words ?? 0)];
   });
@@ -42,6 +43,8 @@ test("/test shows the choices from Settings, which can be changed for one test",
   await key(LEFT, /‹ 5 ›/);
   await key(RIGHT, /‹ 6 ›/);
 
+  page = await key(UP, /> Listening +‹ Off › +needs a voice/);
+  assert.match(page, /Listening needs a voice\. Set one up in Settings, Text-to-speech\./);
   page = await key(UP, /> Sentence/);
   assert.match(page, /Each word gets the type it missed, has not had yet, or had longest ago\./);
   page = await key(LEFT, /Sentence +‹ Off ›/);
@@ -82,6 +85,31 @@ test("the test asks as many words of each type as the start page showed", { time
     page = await key(ENTER, question < 5 ? new RegExp(`Question ${question + 1} of 5`) : /Retry round 1/);
   }
   assert.deepEqual(asked, shown);
+}));
+
+test("with a voice, Listening takes its share of the words", { timeout: 30_000 }, () => withTui(24, (repository) => seed(repository, 4, ["sentence", "listening"]), async ({ key }) => {
+  const types = [...TYPES, "Listening"];
+  await key(ENTER, /Page 1\//);
+  await key("/test", /\/test/);
+  await key(ENTER, /Enter start/);
+  await key(UP, /> Words/);
+  let page = await key(RIGHT, /‹ 6 ›/);
+  assert.deepEqual(typeRows(page, types), [["Off", 0], ["On", 2], ["On", 4]]); // Two words have a sentence, and every word can be heard.
+  assert.match(page, /hear the word, choose its meaning/);
+  await key(UP, /> Listening/);
+  page = await key(LEFT, /Listening +‹ Off ›/);
+  assert.deepEqual(typeRows(page, types), [["Off", 4], ["On", 2], ["Off", 0]]);
+  await key(RIGHT, /Listening +‹ On ›/);
+  await key(ENTER, /Question 1 of 6/);
+}, 100, fakeVoice(50)));
+
+test("without a voice, a test that only listens asks for the words by their meanings", { timeout: 30_000 }, () => withTui(24, (repository) => seed(repository, 4, ["listening"]), async ({ key }) => {
+  await key(ENTER, /Page 1\//);
+  await key("/test", /\/test/);
+  assert.deepEqual(typeRows(await key(ENTER, /Enter start/), [...TYPES, "Listening"]), [["On", 5], ["Off", 0], ["Off", 0]]);
+  await key(ESC, /Page 1\//);
+  await key("/test 3", /\/test 3/);
+  assert.doesNotMatch(await key(ENTER, /Enter submit/), /No sound/);
 }));
 
 test("a workbook without words has nothing to choose", { timeout: 30_000 }, () => withTui(24, (repository) => { repository.createWorkbook("Empty"); }, async ({ key }) => {

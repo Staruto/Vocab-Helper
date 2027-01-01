@@ -3,7 +3,7 @@ import { Box, Text, useInput } from "ink";
 import type { VocabularyBackend } from "../../../data/backend.js";
 import { type AppearanceSettings as Appearance, type MetadataAttribute, TagDataLossError, type TagTypeDraft, type TtsSettings, WorkbookDataLossError, type WorkbookAttributesDraft, type WorkbookRow, type WorkbookSettingsChanges } from "../../../data/db.js";
 import { loadLabeledTextFile } from "../../../domain/import.js";
-import type { TestSettings as TestSettingsValues } from "../../../domain/questions.js";
+import { workbookTestTypes, type TestSettings as TestSettingsValues } from "../../../domain/questions.js";
 import { providerIdForEditor } from "../../../tts/tts-catalog.js";
 import type { ConfigurableEngine } from "../../../tts/tts-engine-config.js";
 import { ScrollRows } from "../../components/scroll-rows.js";
@@ -225,7 +225,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
       case "Attributes": return <AttributeSettings panel={panel} draft={draft.attributes} wordsWithField={wordsWithField} onChange={(attributes) => change({ attributes })} />;
       case "Tags": return <TagSettings panel={panel} types={draft.types} wordsWithTags={wordsWithTags} onChange={(types) => change({ types })} />;
       case "Import": return <ImportSettings panel={panel} draft={draft.import} saved={saved.import} onChange={(value) => change({ import: value })} />;
-      case "Test": return <TestSettings panel={panel} draft={draft.test} saved={saved.test} onChange={(test) => change({ test })} />;
+      case "Test": return <TestSettings panel={panel} types={workbookTestTypes(workbook)} draft={draft.test} saved={saved.test} onChange={(test) => change({ test })} />;
       case "Appearance": return <AppearanceSettings panel={panel} draft={draft.appearance} saved={saved.appearance} onChange={(appearance) => change({ appearance })} />;
       case "TTS": return <TtsSettingsPanel panel={panel} draft={draft.tts} saved={saved.tts} changed={changed.TTS} ttsStatus={ttsStatus}
         engineEditing={ttsEngineEditing} onChange={(tts) => change({ tts })} onConfigure={setEditingEngine} />;

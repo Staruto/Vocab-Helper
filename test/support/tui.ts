@@ -19,8 +19,24 @@ export type Tui = {
   resize(rows: number, expected: RegExp): Promise<string>;
 };
 
-/** Runs the real app on a temporary database. */
-export async function withTui(rows: number, seed: (repository: VocabularyRepository, directory: string) => void, run: (tui: Tui) => Promise<void>, columns = 80): Promise<void> {
+/** Code for `setup` that gives the app a voice. Every sound has a number and its text on the page, and takes `milliseconds`. Words that match `broken` cannot be played. */
+export function fakeVoice(milliseconds: number, broken = /$^/): string {
+  return `
+    const { TtsRouter } = await import(${JSON.stringify(new URL("../../src/tts/tts.ts", import.meta.url).href)});
+    const { TtsEngineStatusStore } = await import(${JSON.stringify(new URL("../../src/tts/tts-status.ts", import.meta.url).href)});
+    let sounds = 0;
+    TtsRouter.prototype.supports = (language) => language === "JP";
+    Object.defineProperty(TtsEngineStatusStore.prototype, "playbackNotice", { value: undefined }); // Otherwise only Windows can play sounds.
+    TtsRouter.prototype.speak = async ({ text, onStatus }) => {
+      if (${broken}.test(text)) throw new Error("Connection refused");
+      onStatus?.("Sound " + ++sounds + ": " + text);
+      await new Promise((resolve) => setTimeout(resolve, ${milliseconds}));
+    };
+  `;
+}
+
+/** Runs the real app on a temporary database. `setup` is code that runs in its process first. */
+export async function withTui(rows: number, seed: (repository: VocabularyRepository, directory: string) => void, run: (tui: Tui) => Promise<void>, columns = 80, setup = ""): Promise<void> {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-tui-"));
   const path = join(directory, "vocab.db");
   const repository = new VocabularyRepository(path);
@@ -29,6 +45,7 @@ export async function withTui(rows: number, seed: (repository: VocabularyReposit
     process.stdin.isTTY = true; process.stdin.setRawMode = () => {};
     process.stdout.isTTY = true; process.stdout.columns = ${columns}; process.stdout.rows = ${rows};
     process.on("message", (rows) => { process.stdout.rows = rows; process.stdout.emit("resize"); });
+    ${setup}
     await import(${JSON.stringify(new URL("../../src/index.tsx", import.meta.url).href)});
   `;
   const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", source], {

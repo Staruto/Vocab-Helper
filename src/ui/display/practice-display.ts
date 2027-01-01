@@ -1,11 +1,12 @@
 import type { EntryRow, WorkbookRow } from "../../data/db.js";
 import { exampleValues, presetValue } from "../../domain/attributes.js";
 import { calendarDay, daysBetween, localCalendarDay } from "../../domain/calendar.js";
+import type { MeaningChoice } from "../../domain/listening.js";
 import { TEST_TYPES, type Question, type TestType, type TypeScore } from "../../domain/questions.js";
 import { parseCollocations, shownReading } from "../../domain/related-words.js";
 import type { ExampleSentence } from "../../domain/styled-text.js";
-import { displayWidth, truncate, wrapSpans } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, SHOWN_TEXT_COLOR, TABLE_LINE_COLOR, TAG_BADGE_COLOR } from "../theme.js";
+import { displayWidth, padLine, rightLine, truncate, wrapSpans } from "../text-layout.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, SHOWN_TEXT_COLOR, TABLE_LINE_COLOR, TAG_BADGE_COLOR } from "../theme.js";
 import { usableRows } from "../viewport.js";
 import { exampleLines, type EntrySpan } from "./entry-rows.js";
 import { WORKBOOK_MENU_WIDTH } from "./workbook-display.js";
@@ -51,7 +52,7 @@ export type QuestionLayout = {
 };
 
 const MIN_FULL_HEIGHT = 20;
-const FULL_FIXED_ROWS = 8; // Title, progress line, question number, kind, two rules, answer line, and message.
+const FULL_FIXED_ROWS = 7; // Title, progress line, question number, kind, two rules, and message.
 const PROMPT_ROWS = 3;
 const MIN_ANSWER_ROWS = 3; // The word, an example, and its translation.
 const MAX_ANSWER_ROWS = 6;
@@ -60,11 +61,12 @@ const MAX_TOP_ROWS = 4;
 /**
  * Shares out the rows of the question page. The rows of the answer are kept free before there is one, so nothing jumps. The question
  * comes first, then the answer, and blank rows take what is left. A short terminal has one row for the hints, whatever is asked for.
+ * `inputRows` are the rows between the two rules: one to type in, or the meanings to choose from.
  */
-export function questionLayout(terminalRows: number, promptRows: number, wantedHintRows: number): QuestionLayout {
+export function questionLayout(terminalRows: number, promptRows: number, wantedHintRows: number, inputRows = 1): QuestionLayout {
   const compact = terminalRows < MIN_FULL_HEIGHT;
   const hintRows = compact ? 1 : wantedHintRows;
-  let left = Math.max(0, usableRows(terminalRows) - FULL_FIXED_ROWS + (compact ? 1 : 0) - hintRows);
+  let left = Math.max(0, usableRows(terminalRows) - FULL_FIXED_ROWS - inputRows + (compact ? 1 : 0) - hintRows);
   const take = (wanted: number): number => {
     const rows = Math.max(0, Math.min(wanted, left));
     left -= rows;
@@ -150,18 +152,70 @@ export function questionRows(view: QuestionView, maxRows: number): number {
   return Math.max(...views.map((state) => questionLines(state, maxRows).length));
 }
 
+/** The word with its reading, and with its tags where they are not on the page yet. */
+function wordLine({ workbook, entry }: QuestionView, tags: string): EntrySpan[] {
+  const reading = shownReading(entry.vocabulary, presetValue(workbook.metadataAttributes, entry, "kana"));
+  return [
+    { text: entry.vocabulary, color: "white", bold: true }, ...(reading ? [{ text: `   ${reading}`, color: AUXILIARY_TEXT_COLOR }] : []),
+    ...(tags ? [{ text: `   ${tags}`, color: TAG_BADGE_COLOR }] : []),
+  ];
+}
+
+const SOUND_WAVE = "▁▂▃▅▇▆▃▂▄▆▇▅▃▂▄▅▃▂▁";
+/** Rows for the sound of a Listening question and a line below it, and for its meanings. */
+export const LISTENING_ROWS = 2;
+export const CHOICE_ROWS = 4;
+
+/** The middle of a Listening question: the sound, and the word itself once the answer is out. */
+export function listeningLines(view: QuestionView, heard: boolean, maxRows: number): EntrySpan[][] {
+  if (view.answerShown) return centeredLines(wordLine(view, view.tags), maxRows, view.width);
+  const sound: EntrySpan[][] = [[{ text: SOUND_WAVE, color: heard ? AUXILIARY_TEXT_COLOR : ACCENT_COLOR }], ...(heard ? [] : [[{ text: "listen", color: AUXILIARY_TEXT_COLOR }]])];
+  return sound.slice(0, maxRows);
+}
+
+const CHOICE_LEAD_WIDTH = 7; // Marker, number, and gap.
+const MAX_CHOICE_WORD_WIDTH = 16;
+/** The readings are left out where they would leave the meanings less than this. */
+const MIN_CHOICE_MEANING_WIDTH = 24;
+export const VERDICT_WIDTH = 12;
+
+/**
+ * The meanings of a Listening question, one in each row. After the answer, each one also shows its word, because these words sound alike.
+ * `right` and `chosen` are entries.
+ */
+export function choiceLines(choices: readonly MeaningChoice[], { right, chosen, answerShown, width }: { right: number; chosen: number | null; answerShown: boolean; width: number }): EntrySpan[][] {
+  const lead = (index: number, marked: boolean): string => `${marked ? "  > " : "    "}${index + 1}  `;
+  if (!answerShown) return choices.map(({ entryId, meaning }, index) => entryId === chosen
+    ? [{ text: padLine(lead(index, true) + meaning, width), color: SELECTED_TEXT_COLOR, background: SELECTED_ROW_COLOR, bold: true }]
+    : [{ text: lead(index, false), color: AUXILIARY_TEXT_COLOR }, { text: truncate(meaning, Math.max(1, width - CHOICE_LEAD_WIDTH)), color: "white" }]);
+  const readings = choices.map(({ vocabulary, kana }) => shownReading(vocabulary, kana));
+  const columnWidth = (texts: string[]): number => Math.min(MAX_CHOICE_WORD_WIDTH, Math.max(...texts.map(displayWidth))) + 2;
+  const wordWidth = columnWidth(choices.map(({ vocabulary }) => vocabulary));
+  const room = width - CHOICE_LEAD_WIDTH - wordWidth - VERDICT_WIDTH;
+  const readingWidth = readings.some(Boolean) && room - columnWidth(readings) >= MIN_CHOICE_MEANING_WIDTH ? columnWidth(readings) : 0;
+  return choices.map(({ entryId, vocabulary, meaning }, index) => {
+    const isRight = entryId === right, isChosen = entryId === chosen;
+    const word = { color: isRight ? RIGHT_COLOR : isChosen ? WRONG_COLOR : "white", bold: isRight || isChosen };
+    const verdict = isChosen ? (isRight ? "Correct!" : "Incorrect!") : !isRight ? "" : chosen === null ? "Missed" : "Right answer";
+    return [
+      { text: lead(index, false), color: AUXILIARY_TEXT_COLOR },
+      { ...word, text: `${padLine(meaning, Math.max(1, room - readingWidth - 2))}  ` },
+      { ...word, text: padLine(vocabulary, wordWidth) },
+      ...(readingWidth ? [{ text: padLine(readings[index], readingWidth), color: AUXILIARY_TEXT_COLOR }] : []),
+      { text: rightLine(verdict, VERDICT_WIDTH), color: isRight && chosen !== null ? RIGHT_COLOR : WRONG_COLOR, bold: true },
+    ];
+  });
+}
+
 /**
  * What the page shows once the answer is out. After a meaning: the word, another of its meanings, and an example, or its collocations when it
  * has none. When rows are short, the meaning goes first. After a sentence: the word with its tags, and the meanings that are not on the page.
  */
-export function answerLines({ workbook, entry, tags, sentence, meaningIndex, width }: QuestionView, maxRows: number): EntrySpan[][] {
+export function answerLines(view: QuestionView, maxRows: number): EntrySpan[][] {
+  const { workbook, entry, tags, sentence, meaningIndex, width } = view;
   if (maxRows <= 0) return [];
   const fields = workbook.metadataAttributes;
-  const reading = shownReading(entry.vocabulary, presetValue(fields, entry, "kana"));
-  const word: EntrySpan[] = [
-    { text: entry.vocabulary, color: "white", bold: true }, ...(reading ? [{ text: `   ${reading}`, color: AUXILIARY_TEXT_COLOR }] : []),
-    ...(sentence && tags ? [{ text: `   ${tags}`, color: TAG_BADGE_COLOR }] : []),
-  ];
+  const word = wordLine(view, sentence ? tags : "");
   const others = meaningIndex === null ? entry.meanings : [...entry.meanings.slice(meaningIndex + 1), ...entry.meanings.slice(0, meaningIndex)];
   const meanings = others.filter((text) => text.trim()).map((text) => cutLines(wrapSpans([{ text: text.trim(), color: "white" }], width), MAX_MEANING_ROWS, width));
   if (sentence) return [word, ...cutLines(meanings.flat(), maxRows - 1, width)];
