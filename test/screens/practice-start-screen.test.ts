@@ -3,7 +3,7 @@ import test from "node:test";
 import type { VocabularyRepository } from "../../src/data/db.js";
 import type { TestType } from "../../src/domain/questions.js";
 import { presetAttributes } from "../support/questions.js";
-import { DOWN, ENTER, ESC, fakeVoice, LEFT, RIGHT, UP, withTui } from "../support/tui.js";
+import { DOWN, ENTER, ESC, fakeVoice, leaveTest, LEFT, RIGHT, UP, withTui } from "../support/tui.js";
 
 const TYPES = ["Meaning", "Sentence"];
 
@@ -61,7 +61,7 @@ test("/test shows the choices from Settings, which can be changed for one test",
   await key(LEFT, /Meaning +‹ Off ›/);
 
   await key(ENTER, /Question 1 of 4/); // Enter starts from every row.
-  await key(ESC, /Page 1\/1/);
+  await leaveTest(key);
   await key("/test", /\/test/);
   page = await key(ENTER, /> Start +5 words, 5 questions/);
   assert.deepEqual(typeRows(page).map(([state]) => state), ["On", "On"]);

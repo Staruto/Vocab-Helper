@@ -8,6 +8,7 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { VocabularyRepository } from "../../src/data/db.js";
+import { leaveTest } from "../support/tui.js";
 
 test("primary meaning visibility toggles in settings and blank meanings remain usable in practice", { timeout: 30_000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-meaning-screen-"));
@@ -68,7 +69,7 @@ test("primary meaning visibility toggles in settings and blank meanings remain u
     try { assert.equal(verify.getWorkbook(workbook.id)?.meaningAttributes[0].visible, false); }
     finally { verify.close(); }
     await command("/test 1", /^ +Primary Meaning\s+-\s*$/m);
-    await key("\x1b", /Page 1\/1/);
+    await leaveTest(key);
     await command("/setting", /General +Attributes +Tags/);
     await key("\x1b[C", /Fields that every word/);
     await key("\x1b[B", /> +(?:Vocabulary|Word)/);

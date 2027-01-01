@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DOWN, ENTER, ESC, LEFT, RIGHT, withTui } from "../support/tui.js";
+import { DOWN, ENTER, ESC, leaveTest, LEFT, RIGHT, withTui } from "../support/tui.js";
 
 const CTRL_T = "\x14";
 
@@ -40,7 +40,7 @@ test("Ctrl+T stars a word during practice, and only a finished session saves it"
       assert.match(await key(CTRL_T, /★ Starred\. Next test in 60 days/), /Correct![\s\S]*Ctrl\+T unstar/);
     };
     await answerAndStar();
-    assert.doesNotMatch(await key(ESC, /Page 1\/1/), /★/);
+    assert.doesNotMatch(await leaveTest(key), /★/);
     await answerAndStar();
     assert.match(await key("\t", /Enter continue · Esc back/), /★ Starred\./);
     assert.doesNotMatch(await key(CTRL_T, /Ctrl\+T star/), /★/);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addCalendarDays, localCalendarDay } from "../../src/domain/calendar.js";
-import { DOWN, ENTER, ESC, LEFT, RIGHT, withTui } from "../support/tui.js";
+import { DOWN, ENTER, ESC, leaveTest, LEFT, RIGHT, withTui } from "../support/tui.js";
 
 const CTRL_R = "\x12";
 const CTRL_T = "\x14";
@@ -45,7 +45,7 @@ test("Ctrl+R marks a word during practice, and only a finished session saves it"
       await key(CTRL_R, /△ Marked\. Next test in 2 days, before other words\.[\s\S]*Ctrl\+R unmark/);
     };
     await answerAndMark();
-    assert.doesNotMatch(await key(ESC, /Page 1\/1/), /△/);
+    assert.doesNotMatch(await leaveTest(key), /△/);
     await answerAndMark();
     assert.match(await key("\t", /Enter continue · Esc back/), /△ Marked\./);
     assert.doesNotMatch(await key(CTRL_R, /Ctrl\+R review soon/), /△/);

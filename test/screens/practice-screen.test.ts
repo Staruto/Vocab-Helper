@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { VocabularyRepository } from "../../src/data/db.js";
 import { defaultTtsConfigDirectory, DEFAULT_VOICEVOX_ENDPOINT, TtsEngineConfigStore } from "../../src/tts/tts-engine-config.js";
-import { DOWN, ENTER, ESC, UP, withTui } from "../support/tui.js";
+import { DOWN, ENTER, ESC, leaveTest, UP, withTui } from "../support/tui.js";
 
 test("vocabulary and practice details report a saved VOICEVOX voice reset and support normal navigation", { timeout: 30_000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-practice-screen-"));
@@ -192,5 +192,5 @@ test("the results show today's goal, open a missed word, and start another test"
   await key(ESC, new RegExp(`> ${last}`));
   await key(DOWN, /> \+ Another test/);
   await key(ENTER, /Question 1 of 7/);
-  assert.match(await key(ESC, /Page 1\//), /Today 7\/4/);
+  assert.match(await leaveTest(key), /Today 7\/4/);
 }));

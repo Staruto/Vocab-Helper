@@ -12,6 +12,7 @@ import type { TtsProvider } from "../../tts/tts.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
 import { PracticeDetails } from "../components/practice-details.js";
+import { PracticeExit } from "../components/practice-exit.js";
 import { BlankRows, PracticeQuestion } from "../components/practice-question.js";
 import { PracticeResults } from "../components/practice-results.js";
 import { ONLY_NEW_WORDS, questionLayout, QUESTION_WIDTH } from "../display/practice-display.js";
@@ -57,14 +58,14 @@ function buildKeyHints(practice: PracticeState, choiceCount: number, workbook: W
   if (phase === "saveFailed") return ["Enter retry saving", "Esc discard results"];
   if (phase === "empty" || !current) return ["Enter/Esc back"];
   if (!feedback && current.type === "listening") return [
-    ...(practice.heard ? [[`1-${choiceCount} or ↑↓ Enter choose`, `1-${choiceCount} choose`] as const, "0 don't know"] : []), ["P play again", "P play"], ["Tab can't listen", "Tab skip"], "Esc cancel",
+    ...(practice.heard ? [[`1-${choiceCount} or ↑↓ Enter choose`, `1-${choiceCount} choose`] as const, "0 don't know"] : []), ["P play again", "P play"], ["Tab can't listen", "Tab skip"], "Esc leave",
   ];
-  if (!feedback) return [...meaningHints(practice, workbook.meaningAttributes.length), "Enter submit", "Esc cancel"];
-  if (!answerShown) return ["Tab/Backspace retry", "Enter show answer", "Esc cancel"];
+  if (!feedback) return [...meaningHints(practice, workbook.meaningAttributes.length), "Enter submit", "Esc leave"];
+  if (!answerShown) return ["Tab/Backspace retry", "Enter show answer", "Esc leave"];
   return [
     ...playHints(workbook, current.entry, tts),
     ...markHints({ starred: practiceStar(practice), reviewSoon: practiceReviewSoon(practice) }),
-    ...(phase === "detail" ? ["Enter continue", "Esc back"] : [["Tab view details", "Tab details"] as const, "Enter continue", "Esc cancel"]),
+    ...(phase === "detail" ? ["Enter continue", "Esc back"] : [["Tab view details", "Tab details"] as const, "Enter continue", "Esc leave"]),
   ];
 }
 
@@ -77,6 +78,8 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
   const [savedWords] = useState(() => backend.listSavedWords(workbook.id));
   const [initialState] = useState(() => createInitialState(workbook, [], orchestrationCapabilities.reads.listTagTypes(workbook.id)));
   const [orchestration, setOrchestration] = useState(initialState);
+  /** The way out of an unfinished test that was asked for, until it is confirmed. */
+  const [exit, setExit] = useState<"leave" | "quit" | null>(null);
   const controller = useRef<ReturnType<typeof createOrchestrationController> | null>(null);
   const { practice, tagTypes } = orchestration;
   const { current } = practice;
@@ -126,11 +129,12 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
     const latest = controller.current?.getState();
     if (!latest || latest.practice.phase === "saving") return;
     const { phase, feedback, answerShown, current } = latest.practice;
-    if (key.ctrl && input === "c") return leave(onQuit);
+    const isUnfinished = current !== null || phase === "saveFailed";
+    if (key.ctrl && input === "c") return isUnfinished ? setExit("quit") : leave(onQuit);
     if (key.ctrl && input === "t") return dispatch({ type: "practiceStarToggled" });
     if (key.ctrl && input === "r") return dispatch({ type: "practiceReviewSoonToggled" });
     if (phase === "detail" && key.escape) return dispatch({ type: "practiceDetailClosed" });
-    if (key.escape) return leave(onCancel);
+    if (key.escape) return isUnfinished ? setExit("leave") : leave(onCancel);
     if (phase === "saveFailed") { if (key.return) dispatch({ type: "practiceSaveRetried" }); return; }
     if (phase === "empty") { if (key.return) leave(onCancel); return; }
     if (!current) return;
@@ -164,9 +168,10 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
       dispatch({ type: "practiceAnswerSubmitted", answer: latest.commandBuffer });
     }
     else if (key.tab && !key.shift) dispatch({ type: "practiceMeaningCycled" });
-  }, { isActive: practice.phase !== "done" }); // The results have their own keys.
+  }, { isActive: practice.phase !== "done" && !exit }); // The results and the question about leaving have their own keys.
 
   if (practice.phase === "done") return <PracticeResults practice={practice} workbook={workbook} tagTypes={tagTypes} tts={tts} playback={playback} onAnotherTest={startTest} onClose={() => leave(onCancel)} onQuit={() => leave(onQuit)} />;
+  if (exit) return <PracticeExit practice={practice} workbook={workbook} quits={exit === "quit"} onContinue={() => setExit(null)} onLeave={() => leave(exit === "quit" ? onQuit : onCancel)} onQuit={() => leave(onQuit)} />;
   const hints = buildKeyHints(practice, choices.length, workbook, tts);
   // Before the answer, only Listening plays something.
   const soundMessage = playback.message && current?.type === "meaning" && !practice.feedback ? `No sound: ${playback.message.replace(/\.?$/, ".")} This word is asked by its meaning instead.` : playback.message;

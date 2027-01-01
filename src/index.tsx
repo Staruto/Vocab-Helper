@@ -14,7 +14,7 @@ function run(): void {
   }
 
   enterAlternateScreen();
-  render(<App />);
+  render(<App />, { exitOnCtrlC: false }); // Every page handles Ctrl+C itself, because a test asks first.
 }
 
 run();

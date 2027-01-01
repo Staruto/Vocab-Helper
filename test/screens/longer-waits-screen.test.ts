@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { presetAttributes } from "../support/questions.js";
-import { DOWN, ENTER, ESC, LEFT, UP, withTui } from "../support/tui.js";
+import { DOWN, ENTER, ESC, leaveTest, LEFT, UP, withTui } from "../support/tui.js";
 
 test("turning off longer waits in Settings brings a word back to 15 days", { timeout: 30_000 }, async () => {
   await withTui(40, (repository) => {
@@ -49,7 +49,7 @@ test("a word right 5 times in a row waits 60 days, although this test had no sen
     assert.match(await key(ENTER, /Correct!/), /^ +5 in a row\. You know this word well\. Next test in 60 days\.\s*$/m);
     await key(ENTER, /Test finished/);
     assert.match(await key(ENTER, /Question 1 of 1/), /Primary Meaning\s+desk/); // Another test keeps the choices of the first one.
-    await key(ESC, /Page 1\/1/);
+    await leaveTest(key);
     await key("/view 1", /\/view 1/);
     await key(ENTER, /next test [^]*in 60 days/);
   });

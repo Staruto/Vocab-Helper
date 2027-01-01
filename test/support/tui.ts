@@ -19,6 +19,13 @@ export type Tui = {
   resize(rows: number, expected: RegExp): Promise<string>;
 };
 
+/** Leaves an unfinished test, and returns the word list. */
+export async function leaveTest(key: Tui["key"]): Promise<string> {
+  await key(ESC, /> Continue the test/);
+  await key(DOWN, /> Leave/);
+  return key(ENTER, /Page 1\//);
+}
+
 /** Code for `setup` that gives the app a voice. Every sound has a number and its text on the page, and takes `milliseconds`. Words that match `broken` cannot be played. */
 export function fakeVoice(milliseconds: number, broken = /$^/): string {
   return `
