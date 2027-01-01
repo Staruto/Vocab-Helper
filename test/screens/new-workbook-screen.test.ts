@@ -73,7 +73,8 @@ test("another language skips the Copy page, and changes to each setup are kept",
   let text = await key(ENTER, /Which meanings does each word have\?/);
   assert.match(text, /Copy – ── Meanings/);
   assert.match(text, /Filled in for you\./);
-  await key("a", /New meaning: type a name/);
+  await key(DOWN, /> \+ Add meaning/);
+  await key(ENTER, /New meaning: type a name/);
   await key("Chinese", /> 2 +Chinese +○ hidden +new/);
   await key(ENTER, /> 2 +Chinese +○ hidden +\n/);
   await key("p", /Chinese is the primary meaning now\./);
@@ -91,12 +92,13 @@ test("another language skips the Copy page, and changes to each setup are kept",
 
   text = await key(RIGHT, /> English +● shown +the word/);
   assert.doesNotMatch(text, /Meaning {2}/); // Those have their own page.
-  await key("a", /New optional attribute: type a name/);
+  for (let index = 0; index < 30 && !/> \+ Add optional/.test(text); index++) text = await key(DOWN, /Esc leave/);
+  await key(ENTER, /New optional attribute: type a name/);
   await key("Note", /> Note/);
   await key(SAVE, /Press Enter to keep this edit/);
   await key(ENTER, /> Note +○ hidden/);
   await key("d", /Delete Note\?/);
-  await key("n", /A add/);
+  await key("n", /Enter rename/);
   await key(SAVE, /Create Travel\?/);
   for (const row of [/> Daily goal/, /> Tags/, /> Fields +Example Sentence 1-5, \+3/, /> Meanings +Chinese, Meaning/, /> Copy setup +Nothing to copy yet/]) await key(UP, row);
   await key(ENTER, /You have no English workbook to copy yet\./);
