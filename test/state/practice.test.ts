@@ -10,7 +10,7 @@ import { meaningQuestion } from "../support/questions.js";
 const workbook: WorkbookRow = {
   id: 1, name: "Practice", wordCount: 0, createdAt: "",
   vocabularyLabel: "Vocabulary", vocabularyLanguageCode: null,
-  vocabularyKind: "non_language", importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, longerWaits: true, testSettings: { types: ["meaning"], words: 15 },
+  vocabularyKind: "non_language", importFilePath: null, importDefaults: { source: "file", preserveTestData: true }, listOrder: "add_asc", dailyGoal: null, todayPracticeCount: 0, longerWaits: true, testSettings: { mode: "learn", types: ["meaning"], words: 15 },
   meaningAttributes: [{ position: 1, label: "Meaning", languageCode: null }],
   metadataAttributes: [],
 };
@@ -68,7 +68,7 @@ function session(count: number, sessionWorkbook = workbook) {
     get state() { return state; },
     records, entries, capabilities, dispatch,
     get saves() { return saves; },
-    async start() { await dispatch({ type: "practiceQuestionsRequested", workbookId: 1, settings: { types: ["meaning"], words: count } }); },
+    async start() { await dispatch({ type: "practiceQuestionsRequested", workbookId: 1, settings: { mode: "learn", types: ["meaning"], words: count } }); },
     async answer(value: string) {
       await dispatch({ type: "practiceAnswerSubmitted", answer: value });
     },
@@ -80,7 +80,7 @@ function session(count: number, sessionWorkbook = workbook) {
 }
 
 test("candidate loading ignores older results, including after cancellation", () => {
-  const intent: Intent = { type: "practiceQuestionsRequested", workbookId: 1, settings: { types: ["meaning"], words: 1 } };
+  const intent: Intent = { type: "practiceQuestionsRequested", workbookId: 1, settings: { mode: "learn", types: ["meaning"], words: 1 } };
   const first = update(createInitialState(workbook), intent).state;
   const second = update(first, intent).state;
   const result: Intent = { type: "practiceStarted", questions: [entry(1)].map(meaningQuestion), requestId: first.practice.requestId };
@@ -148,7 +148,7 @@ test("practice loading and saving stay internal while results and failures remai
   const controller = createOrchestrationController(createInitialState(workbook), s.capabilities, (state) => {
     visible.push(state.practice.phase);
   });
-  const loading = controller.dispatch({ type: "practiceQuestionsRequested", workbookId: 1, settings: { types: ["meaning"], words: 1 } });
+  const loading = controller.dispatch({ type: "practiceQuestionsRequested", workbookId: 1, settings: { mode: "learn", types: ["meaning"], words: 1 } });
   assert.equal(controller.getState().practice.phase, "loading");
   assert.equal(visible.length, 0);
   await loading;

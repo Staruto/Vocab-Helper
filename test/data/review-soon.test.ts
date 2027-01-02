@@ -82,15 +82,15 @@ test("marked words wait behind everything else, then come first with the oldest 
     add("future", "2026-10-19");
     add("future-star", "2026-10-19", [true], true);
     const names = () => repository.listPracticeOrder(workbookId).map(({ id }) => repository.getEntry(id)!.vocabulary);
-    const others = ["new", "due-errors", "due-green", "future", "future-star"];
+    const others = ["due-errors", "due-green", "future", "future-star"];
     repository.setReviewSoon(older, true);
     setToday(t, 21);
     repository.setReviewSoon(newer, true);
-    assert.deepEqual(names(), [...others, "marked-older", "marked-newer"]);
+    assert.deepEqual(names(), ["new", ...others, "marked-older", "marked-newer"]);
     setToday(t, 22);
-    assert.deepEqual(names(), ["marked-older", ...others, "marked-newer"]);
+    assert.deepEqual(names(), ["new", "marked-older", ...others, "marked-newer"]);
     setToday(t, 23);
-    assert.deepEqual(names(), ["marked-older", "marked-newer", ...others]);
+    assert.deepEqual(names(), ["new", "marked-older", "marked-newer", ...others]);
   });
 });
 

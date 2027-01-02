@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { WorkbookRow } from "../../data/db.js";
-import { TEST_TYPES, TEST_TYPE_DETAILS, TEST_TYPE_NAMES, TEST_TYPE_TASKS, wordsForTypes, workbookTestTypes, type Question, type TestSettings, type TestType } from "../../domain/questions.js";
+import { TEST_MODE_DETAILS, TEST_MODE_NAMES, TEST_MODE_TASKS, TEST_TYPES, TEST_TYPE_DETAILS, TEST_TYPE_NAMES, TEST_TYPE_TASKS, wordsForMode, workbookTestTypes, type Question, type TestSettings, type TestType } from "../../domain/questions.js";
 import type { TtsProvider } from "../../tts/tts.js";
 import { EntryPageRow } from "../components/entry-details.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
@@ -16,6 +16,8 @@ import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, TABLE_LINE_COLOR } from "../theme.j
 import { useTerminalSize } from "../use-terminal-size.js";
 
 const BOX_WIDTH = 92;
+/** Up to this height, one blank row fewer leaves room for a detail of two lines. */
+const TIGHT_HEIGHT = 20;
 const MARKER_WIDTH = rowMarker(false).length;
 const TASK_WIDTH = Math.max(...TEST_TYPES.map((type) => TEST_TYPE_TASKS[type].length));
 
@@ -24,12 +26,13 @@ const WIDE_COLUMNS: Columns = { name: 14, value: 12, words: 15 };
 const NARROW_COLUMNS: Columns = { name: 12, value: 10, words: 12 };
 
 const TYPE_RULE = "Each word gets new types first, then missed ones, then its oldest one.";
-const NEW_LEFT_OUT = "New words start with Meaning, so this test leaves them out.";
+const NEW_BY_MEANING = "New words start with Meaning, also when it is off.";
+const NO_NEW_WORDS = "No new words are left, so Learn and Review ask the same words.";
 const DETAILS = {
   words: "One question for each word. /test 30 starts with 30 words at once.",
   start: "These come from Settings, Test. Changes here are for this test only.",
 };
-const LONGEST_DETAIL = Math.max(...[TYPE_RULE, NEW_LEFT_OUT, ONLY_NEW_WORDS, DETAILS.words, DETAILS.start].map(displayWidth));
+const LONGEST_DETAIL = Math.max(...[...Object.values(TEST_MODE_DETAILS), TYPE_RULE, NEW_BY_MEANING, NO_NEW_WORDS, ONLY_NEW_WORDS, DETAILS.words, DETAILS.start].map(displayWidth));
 
 /** Why Listening cannot be used right now, or undefined when it can. */
 function listeningProblem(tts: TtsProvider): string | undefined {
@@ -43,6 +46,11 @@ export function askableTypes(workbook: WorkbookRow, tts: TtsProvider): TestType[
   return askable.length ? askable : ["meaning"];
 }
 
+/** Which words Meaning asks for while it is off: new ones, and those that the other types cannot ask for. */
+function meaningStepsIn(newWords: number, words: number): string {
+  return !newWords ? "only for words without a sentence" : newWords === words ? "only for new words" : "new words and ones without a sentence";
+}
+
 /** What `/test` opens: the choices from Settings, to change for one test, and how many of its words get each type. */
 export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }: {
   workbook: WorkbookRow; tts: TtsProvider; onStart: (settings: TestSettings, questions: Question[]) => void; onCancel: () => void; onQuit: () => void;
@@ -51,11 +59,12 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
   // The words and their draws stay the same while the settings change, and the test asks exactly these questions.
   const [order] = useState(() => backend.listPracticeOrder(workbook.id));
   const [{ due, rest }] = useState(() => workbookDetail(backend.listWorkbooks().find(({ id }) => id === workbook.id)!));
-  const [settings, setSettings] = useState<TestSettings>({ types: askableTypes(workbook, tts), words: workbook.testSettings.words });
-  const available = wordsForTypes(order, settings.types).length;
-  const questions = useMemo(() => backend.listPracticeQuestions(workbook.id, wordsForTypes(order, settings.types).slice(0, settings.words), settings.types), [workbook.id, order, settings]);
+  const [settings, setSettings] = useState<TestSettings>({ ...workbook.testSettings, types: askableTypes(workbook, tts) });
+  const available = wordsForMode(order, settings.mode).length;
+  const questions = useMemo(() => backend.listPracticeQuestions(workbook.id, wordsForMode(order, settings.mode).slice(0, settings.words), settings.types), [workbook.id, order, settings]);
+  const newWords = questions.filter(({ entry }) => entry.lastTested === null).length;
   const types = workbookTestTypes(workbook);
-  const rows = [...types, "words", "start"] as const;
+  const rows = ["mode", ...types, "words", "start"] as const;
   const [selected, setSelected] = useState(rows.length - 1);
   const [notice, setNotice] = useState("");
   const row = rows[selected];
@@ -64,6 +73,7 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
   function change(step: 1 | -1): void {
     setNotice("");
     if (row === "start" || (row === "listening" && problem) || (row === "words" && !available)) return;
+    if (row === "mode") return setSettings({ ...settings, mode: settings.mode === "learn" ? "review" : "learn" });
     if (row === "words") return setSettings({ ...settings, words: stepWords(questions.length, step, available) });
     const next = types.filter((type) => (type === row) !== settings.types.includes(type));
     if (next.length) setSettings({ ...settings, types: next });
@@ -86,7 +96,8 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
   const blank = <BlankRows count={compact ? 0 : 1} />;
   const today = `today ${workbook.todayPracticeCount}${workbook.dailyGoal === null ? "" : `/${workbook.dailyGoal}`}`;
   const detail = row === "listening" && problem ? problem : !available ? ONLY_NEW_WORDS : row === "words" || row === "start" ? DETAILS[row]
-    : !hasTasks(columns) ? TEST_TYPE_DETAILS[row] : available < order.length ? NEW_LEFT_OUT : TYPE_RULE;
+    : row === "mode" ? order.some(({ isNew }) => isNew) ? TEST_MODE_DETAILS[settings.mode] : NO_NEW_WORDS
+    : !hasTasks(columns) ? TEST_TYPE_DETAILS[row] : newWords && !settings.types.includes("meaning") ? NEW_BY_MEANING : TYPE_RULE;
   const detailWidth = Math.max(1, boxWidth - MARKER_WIDTH);
   const detailLines = wrapSpans([{ text: notice || detail, color: notice ? undefined : AUXILIARY_TEXT_COLOR }], detailWidth);
   const hints: KeyHint[] = [["↑↓ choose", "↑↓"], ...(row === "start" ? [] : [["←→ change", "←→"] as const]), ...(available ? ["Enter start"] : []), "Esc back"];
@@ -96,8 +107,15 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
     <PageTitle text={`Test - ${workbook.name}`} width={width} />
     {blank}
     <CenteredRow spans={[{ text: due, color: "white" }, { text: `${due ? " · " : ""}${rest ? `${rest} · ` : ""}${today}`, color: AUXILIARY_TEXT_COLOR }]} width={width} />
-    {blank}{blank}
+    {blank}{height > TIGHT_HEIGHT ? blank : null}
     <Box width={width} justifyContent="center"><Box width={boxWidth} flexDirection="column">
+      <SettingRow focused={row === "mode"} width={boxWidth} cells={[
+        { text: rowMarker(row === "mode") + "Mode".padEnd(columns.name) },
+        { text: `‹ ${TEST_MODE_NAMES[settings.mode]} ›`.padEnd(columns.value) },
+        { text: (settings.mode === "learn" ? `${newWords} new` : "").padEnd(columns.words), color: newWords ? undefined : AUXILIARY_TEXT_COLOR },
+        { text: hasTasks(columns) ? TEST_MODE_TASKS[settings.mode] : "", color: AUXILIARY_TEXT_COLOR },
+      ]} />
+      {blank}
       <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{rowMarker(false)}{"Test type".padEnd(columns.name + columns.value)}In this test</Text>
       {types.map((type) => {
         const on = settings.types.includes(type), focused = row === type;
@@ -106,8 +124,7 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
           { text: rowMarker(focused) + TEST_TYPE_NAMES[type].padEnd(columns.name) },
           { text: `‹ ${on ? "On" : "Off"} ›`.padEnd(columns.value) },
           { text: (on || count ? countWords(count) : "").padEnd(columns.words), color: count ? undefined : AUXILIARY_TEXT_COLOR },
-          // The meaning steps in for words that the other types cannot ask for.
-          { text: !hasTasks(columns) ? "" : !on && count ? "only for words without a sentence" : type === "listening" && problem ? "needs a voice" : TEST_TYPE_TASKS[type], color: AUXILIARY_TEXT_COLOR },
+          { text: !hasTasks(columns) ? "" : !on && count ? meaningStepsIn(newWords, count) : type === "listening" && problem ? "needs a voice" : TEST_TYPE_TASKS[type], color: AUXILIARY_TEXT_COLOR },
         ]} />;
       })}
       {blank}

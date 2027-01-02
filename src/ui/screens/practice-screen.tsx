@@ -37,7 +37,7 @@ function streakMessage(streak: number, advice: StarAdvice | null, longerWaits: b
 /** What the last answer or mark means for the word. */
 function wordMessage(practice: PracticeState, longerWaits: boolean): string {
   const starred = practiceStar(practice);
-  if (practiceReviewSoon(practice)) return `△ Marked. Next test in ${REVIEW_SOON_DAYS} days, before other words.`;
+  if (practiceReviewSoon(practice)) return `△ Marked. Next test in ${REVIEW_SOON_DAYS} days, before other reviews.`;
   if (starred) return `★ Starred. Next test in ${STARRED_REVIEW_DAYS} days. A mistake removes the star.`;
   if (starred === false && practice.current?.entry.starred) return "Star removed.";
   const streak = practiceStreak(practice);

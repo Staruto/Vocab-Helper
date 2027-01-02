@@ -26,8 +26,8 @@ export function toggleStar(entry: EntryRow): MarkChange {
 
 export function toggleReviewSoon(entry: EntryRow): MarkChange {
   return changeMark(entry, () => backend.setReviewSoon(entry.id, !entry.reviewSoon),
-    (saved, nextTest) => saved.reviewSoon ? `Marked to review soon. ${nextTest}, before other words.` : `Mark removed. ${nextTest}.`,
-    (saved, nextTest) => saved.reviewSoon ? `marked △. ${nextTest}, before other words.` : `unmarked. ${nextTest}.`);
+    (saved, nextTest) => saved.reviewSoon ? `Marked to review soon. ${nextTest}, before other reviews.` : `Mark removed. ${nextTest}.`,
+    (saved, nextTest) => saved.reviewSoon ? `marked △. ${nextTest}, before other reviews.` : `unmarked. ${nextTest}.`);
 }
 
 /** Hints for the mark keys that work on this entry. */

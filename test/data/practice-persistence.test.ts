@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { VocabularyRepository } from "../../src/data/db.js";
+import type { TestMode } from "../../src/domain/questions.js";
 import { createOrchestrationController } from "../../src/state/ink-orchestration.js";
 import { createOrchestrationCapabilities } from "../../src/state/orchestration-runner.js";
 import { createInitialState } from "../../src/state/orchestration.js";
@@ -128,8 +129,9 @@ test("selection compares calendar days, supports legacy timestamps, and keeps pr
     assert.deepEqual(repository.listPracticeOrder(workbook.id).map(({ id }) => repository.getEntry(id)!.vocabulary), [
       "new", "due-high", "due-today-legacy", "tested-zero-count", "due-today-low", "future-high", "future-low",
     ]);
-    const names = (words: number) => repository.selectPracticeQuestions(workbook.id, { types: ["meaning"], words }).map(({ entry }) => entry.vocabulary).sort();
+    const names = (words: number, mode: TestMode = "learn") => repository.selectPracticeQuestions(workbook.id, { mode, types: ["meaning"], words }).map(({ entry }) => entry.vocabulary).sort();
     assert.deepEqual([names(3), names(0)], [["due-high", "due-today-legacy", "new"], []]);
+    assert.deepEqual([names(3, "review"), names(9, "review").length], [["due-high", "due-today-legacy", "tested-zero-count"], 6]);
     assert.equal(repository.getEntry(legacy.id)?.nextTestDeadline, legacyDeadline);
   } finally { db.close(); repository.close(); rmSync(directory, { recursive: true, force: true }); }
 });

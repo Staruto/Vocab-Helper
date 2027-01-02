@@ -136,7 +136,7 @@ export function App(): JSX.Element {
   /** Without a number of words, the settings come first, unless there are no words to ask. */
   function startPractice(workbook: WorkbookRow, count?: number): void {
     if (count === undefined && workbook.wordCount) setScreen({ kind: "practice-start", workbook });
-    else setScreen({ kind: "practice", workbook, settings: { types: askableTypes(workbook, tts), words: count ?? workbook.testSettings.words } });
+    else setScreen({ kind: "practice", workbook, settings: { mode: workbook.testSettings.mode, types: askableTypes(workbook, tts), words: count ?? workbook.testSettings.words } });
   }
 
   if (screen.kind === "vocab") {

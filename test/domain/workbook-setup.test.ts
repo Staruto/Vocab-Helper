@@ -43,6 +43,7 @@ test("a copied setup has everything of the first workbook, but shares nothing wi
       attributes: { vocabularyLabel: "言葉", fields }, tagTypes: [{ name: "Level", visible: false, tags: [{ name: "N4" }, { name: "N3" }] }], goal: "",
     }), { dailyGoal: 30 });
 
+    repository.updateWorkbookSettingsSections(first.id, { test: { mode: "review", types: ["sentence"], words: 20 } });
     const copy = copiedSetup(first, repository.listTagTypes(first.id));
     assert.equal(copy.goal, "30");
     assert.doesNotMatch(JSON.stringify(copy), /"(id|attributeId|workbookId|tagTypeId)"/);
@@ -51,6 +52,7 @@ test("a copied setup has everything of the first workbook, but shares nothing wi
     const tagsOf = (workbook: typeof first) => repository.listTagTypes(workbook.id).map(({ name, visible, tags }) => [name, visible, tags.map((tag) => tag.name)]);
     assert.deepEqual(fieldsOf(second), fieldsOf(first));
     assert.deepEqual(tagsOf(second), tagsOf(first));
+    assert.deepEqual(second.testSettings, { mode: "review", types: ["sentence"], words: 20 });
 
     // Changing the new workbook leaves the first one alone.
     repository.updateWorkbookSettingsSections(second.id, { name: "N3 words", tags: { types: [] } }, true);

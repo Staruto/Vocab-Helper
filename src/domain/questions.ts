@@ -14,13 +14,24 @@ export const TEST_TYPE_TASKS: Record<TestType, string> = {
   listening: "hear the word, choose its meaning",
 };
 export const TEST_TYPE_DETAILS: Record<TestType, string> = {
-  meaning: "See the meaning, write the word. When this is off, tests leave new words out.",
+  meaning: "See the meaning, write the word. New words start with this, also when it is off.",
   sentence: "Fill the blank in an example sentence. Words without one use a collocation.",
   listening: "Hear the word, choose its meaning out of four. This needs a voice from Text-to-speech.",
 };
 
-/** What the tests of a workbook ask: the types that are on, in the order of `TEST_TYPES`, and how many words. */
-export type TestSettings = { types: TestType[]; words: number };
+/** Which words a test takes: new ones before the others, or only those that were tested before. */
+export const TEST_MODES = ["learn", "review"] as const;
+export type TestMode = typeof TEST_MODES[number];
+export const TEST_MODE_NAMES: Record<TestMode, string> = { learn: "Learn", review: "Review" };
+/** What a mode asks, in a few words and in full. */
+export const TEST_MODE_TASKS: Record<TestMode, string> = { learn: "new words first, then reviews", review: "reviews only, no new words" };
+export const TEST_MODE_DETAILS: Record<TestMode, string> = {
+  learn: "New words come first. Words to review fill up the rest of the test.",
+  review: "Words that you have tested before. New words wait for a Learn test.",
+};
+
+/** What the tests of a workbook ask: which words, the types that are on, in the order of `TEST_TYPES`, and how many words. */
+export type TestSettings = { mode: TestMode; types: TestType[]; words: number };
 
 /** A word's earlier tests of one type, and whether the last one was right the first time. */
 export type TypeHistory = { type: TestType; tests: number; right: boolean };
@@ -73,16 +84,16 @@ export function typeResults(workbook: TestedWorkbook, entry: EntryRow, history: 
 /** A word that a test can take. Its `draw`, a random number from 0 up to 1, chooses between several types that it has not had yet. */
 export type PracticeWord = { id: number; isNew: boolean; draw: number };
 
-/** The words that a test with these types can take. A new word starts with its meaning, so a test without Meaning leaves it out. */
-export function wordsForTypes(words: PracticeWord[], types: TestType[]): PracticeWord[] {
-  return types.includes("meaning") ? words : words.filter(({ isNew }) => !isNew);
+/** The words that a test in this mode can take, in the same order. */
+export function wordsForMode(words: PracticeWord[], mode: TestMode): PracticeWord[] {
+  return mode === "learn" ? words : words.filter(({ isNew }) => !isNew);
 }
 
 /** A word of a test, with its draw and its earlier tests, beginning with the type that was asked longest ago. */
 export type TestedWord = { entry: EntryRow; draw: number; history: TypeHistory[] };
 
 /**
- * How the next test asks for a word. A new word starts with its meaning. After that come the types that it has not had yet, then a type that
+ * How the next test asks for a word. A new word starts with its meaning, also when Meaning is off. After that come the types that it has not had yet, then a type that
  * was missed, until it is right, and then the one that the word has gone longest without.
  */
 function nextType(possible: TestType[], { entry, draw, history }: TestedWord): TestType {

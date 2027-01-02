@@ -7,7 +7,7 @@ import test from "node:test";
 import { VocabularyRepository, type WorkbookRow } from "../../src/data/db.js";
 import { runSchemaMigrations, SCHEMA_MIGRATIONS } from "../../src/data/schema.js";
 import { addCalendarDays } from "../../src/domain/calendar.js";
-import type { TestType } from "../../src/domain/questions.js";
+import type { TestMode, TestType } from "../../src/domain/questions.js";
 import { presetAttributes } from "../support/questions.js";
 
 const DAY = "2026-10-20";
@@ -64,7 +64,7 @@ test("earlier tests become Meaning tests with the last result that is known, and
       [words.timestamp, "meaning", "2026-10-17", 0], [words.rightAfterMistakes, "meaning", "2026-10-18", 0], [words.missed, "meaning", "2026-10-19", 1],
       [words.right, "meaning", "2026-10-20", 0], [words.damaged, "meaning", "no date", 0],
     ]);
-    assert.deepEqual({ ...db.prepare("SELECT test_types, test_words FROM workbooks").get() }, { test_types: "meaning,sentence", test_words: 15 });
+    assert.deepEqual({ ...db.prepare("SELECT test_mode, test_types, test_words FROM workbooks").get() }, { test_mode: "learn", test_types: "meaning,sentence", test_words: 15 });
   } finally { db.close(); rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -92,24 +92,25 @@ test("each test is saved with its type, and the saved ones decide the type of th
 test("a test asks its words in random order, once each", () => {
   withRepository(({ repository, workbook, add }) => {
     const ids = Array.from({ length: 12 }, (_, index) => add(`word-${index}`));
-    const orders = Array.from({ length: 5 }, () => repository.selectPracticeQuestions(workbook.id, { types: ["meaning"], words: 12 }).map(({ entry }) => entry.id));
+    const orders = Array.from({ length: 5 }, () => repository.selectPracticeQuestions(workbook.id, { mode: "learn", types: ["meaning"], words: 12 }).map(({ entry }) => entry.id));
     for (const order of orders) assert.deepEqual([...order].sort((a, b) => a - b), ids);
     assert.ok(new Set(orders.map(String)).size > 1);
-    assert.equal(repository.selectPracticeQuestions(workbook.id, { types: ["meaning"], words: 5 }).length, 5);
+    assert.equal(repository.selectPracticeQuestions(workbook.id, { mode: "learn", types: ["meaning"], words: 5 }).length, 5);
   });
 });
 
-test("the types of one test can be others than the saved ones, and new words wait for one with Meaning", () => {
+test("the types of one test can be others than the saved ones, and only its mode leaves new words out", () => {
   withRepository(({ repository, workbook, add, practice }) => {
     const [tested, other, fresh] = ["机", "椅子", "本"].map(add);
     for (const id of [tested, other]) practice(id, "meaning", true);
-    const asked = (words: number, ...types: TestType[]) => Object.fromEntries(repository.selectPracticeQuestions(workbook.id, { types, words }).map(({ entry, type }) => [entry.id, type]));
-    assert.deepEqual(asked(3, "meaning"), { [tested]: "meaning", [other]: "meaning", [fresh]: "meaning" });
-    assert.deepEqual(asked(1, "meaning", "sentence"), { [fresh]: "meaning" }); // New words come first.
-    assert.deepEqual(asked(3, "sentence"), { [tested]: "sentence", [other]: "sentence" });
-    assert.equal(Object.keys(asked(1, "sentence")).length, 1);
+    const asked = (mode: TestMode, words: number, ...types: TestType[]) => Object.fromEntries(repository.selectPracticeQuestions(workbook.id, { mode, types, words }).map(({ entry, type }) => [entry.id, type]));
+    assert.deepEqual(asked("learn", 3, "meaning"), { [tested]: "meaning", [other]: "meaning", [fresh]: "meaning" });
+    assert.deepEqual(asked("learn", 1, "meaning", "sentence"), { [fresh]: "meaning" }); // New words come first.
+    assert.deepEqual(asked("learn", 3, "sentence"), { [tested]: "sentence", [other]: "sentence", [fresh]: "meaning" }); // They start with their meaning in any case.
+    assert.deepEqual(asked("review", 3, "sentence"), { [tested]: "sentence", [other]: "sentence" });
+    assert.deepEqual(asked("review", 3, "meaning"), { [tested]: "meaning", [other]: "meaning" });
     assert.deepEqual(repository.listPracticeOrder(workbook.id).map(({ id, isNew }) => [id, isNew]).sort(([a], [b]) => Number(a) - Number(b)), [[tested, false], [other, false], [fresh, true]]);
-    assert.deepEqual(repository.getWorkbook(workbook.id)!.testSettings.types, ["meaning", "sentence"]);
+    assert.deepEqual(repository.getWorkbook(workbook.id)!.testSettings, { mode: "learn", types: ["meaning", "sentence"], words: 15 });
   });
 });
 
@@ -149,14 +150,15 @@ test("the test settings are saved for one workbook, and must leave something to 
   withRepository(({ repository, workbook }) => {
     const other = repository.createWorkbook("Other").id;
     const settings = (id: number) => repository.getWorkbook(id)!.testSettings;
-    const save = (types: string[], words: number) => repository.updateWorkbookSettingsSections(workbook.id, { test: { types: types as TestType[], words } });
-    assert.deepEqual(settings(workbook.id), { types: ["meaning", "sentence"], words: 15 });
-    save(["sentence"], 30);
-    assert.deepEqual([settings(workbook.id), settings(other)], [{ types: ["sentence"], words: 30 }, { types: ["meaning", "sentence"], words: 15 }]);
-    save(["sentence", "meaning"], 5);
-    assert.deepEqual(settings(workbook.id), { types: ["meaning", "sentence"], words: 5 });
-    for (const types of [[], ["meaning", "singing"]]) assert.throws(() => save(types, 15), /At least one test type/);
-    for (const words of [0, -1, 1.5, Number.NaN]) assert.throws(() => save(["meaning"], words), /positive whole number/);
-    assert.deepEqual(settings(workbook.id), { types: ["meaning", "sentence"], words: 5 });
+    const save = (mode: string, types: string[], words: number) => repository.updateWorkbookSettingsSections(workbook.id, { test: { mode: mode as TestMode, types: types as TestType[], words } });
+    assert.deepEqual(settings(workbook.id), { mode: "learn", types: ["meaning", "sentence"], words: 15 });
+    save("review", ["sentence"], 30);
+    assert.deepEqual([settings(workbook.id), settings(other)], [{ mode: "review", types: ["sentence"], words: 30 }, { mode: "learn", types: ["meaning", "sentence"], words: 15 }]);
+    save("learn", ["sentence", "meaning"], 5);
+    assert.deepEqual(settings(workbook.id), { mode: "learn", types: ["meaning", "sentence"], words: 5 });
+    for (const types of [[], ["meaning", "singing"]]) assert.throws(() => save("learn", types, 15), /At least one test type/);
+    for (const words of [0, -1, 1.5, Number.NaN]) assert.throws(() => save("learn", ["meaning"], words), /positive whole number/);
+    assert.throws(() => save("relax", ["meaning"], 15), /Learn or Review/);
+    assert.deepEqual(settings(workbook.id), { mode: "learn", types: ["meaning", "sentence"], words: 5 });
   });
 });

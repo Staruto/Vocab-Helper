@@ -1,4 +1,4 @@
-import { TEST_TYPE_DETAILS, TEST_TYPE_NAMES, type TestSettings as TestSettingsValues, type TestType } from "../../../domain/questions.js";
+import { TEST_MODE_DETAILS, TEST_MODE_NAMES, TEST_TYPE_DETAILS, TEST_TYPE_NAMES, type TestSettings as TestSettingsValues, type TestType } from "../../../domain/questions.js";
 import { SettingRowsPanel, type SettingRowDefinition, type SettingsPanel } from "./settings-panel.js";
 
 function parseWords(value: string): number {
@@ -15,6 +15,11 @@ export function TestSettings({ panel, types, draft, saved, onChange }: { panel: 
     else panel.setNotice({ text: "At least one type of question stays on.", tone: "hint" });
   }
   return <SettingRowsPanel panel={panel} rows={[
+    {
+      kind: "toggle", label: "Mode", value: draft.mode === "learn", names: [TEST_MODE_NAMES.learn, TEST_MODE_NAMES.review], changed: draft.mode !== saved.mode,
+      detail: TEST_MODE_DETAILS[draft.mode],
+      onChange: (learn) => onChange({ ...draft, mode: learn ? "learn" : "review" }),
+    },
     ...types.map((type): SettingRowDefinition => ({
       kind: "toggle", label: `${TEST_TYPE_NAMES[type]} questions`, value: draft.types.includes(type), changed: draft.types.includes(type) !== saved.types.includes(type),
       detail: TEST_TYPE_DETAILS[type],
