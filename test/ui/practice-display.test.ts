@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow } from "../../src/data/db.js";
 import { questionSentences } from "../../src/domain/questions.js";
-import { answerLines, choiceLines, comesBack, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, stepWords, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
+import { answerLines, answerRows, choiceLines, comesBack, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, stepWords, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
 import type { ListeningAnswer, MeaningChoice } from "../../src/domain/listening.js";
 import type { EntrySpan } from "../../src/ui/display/entry-rows.js";
 import { displayWidth } from "../../src/ui/text-layout.js";
@@ -45,6 +45,14 @@ test("a question fits every terminal, and keeps the rows of its answer free", ()
   assert.deepEqual(questionLayout(14, 2, 2), { topRows: 0, compact: true, gaps: { title: 0, progress: 0, kind: 0, beforeAnswer: 0, afterAnswer: 0 }, promptRows: 2, answerRows: 3, hintRows: 1 });
   const tall = questionLayout(48, 2, 1);
   assert.deepEqual([tall.topRows, tall.compact, tall.promptRows, tall.answerRows], [4, false, 3, 6]);
+  // A long answer takes free rows at the bottom, and moves nothing above it.
+  for (let rows = 14; rows <= 60; rows++) {
+    const usual = questionLayout(rows, 2, 2);
+    const long = questionLayout(rows, 2, 2, 1, 10);
+    assert.ok(usedRows(long) <= rows - 1, `${rows} rows: ${JSON.stringify(long)}`);
+    assert.deepEqual({ ...long, answerRows: usual.answerRows }, usual);
+    assert.ok(rows < 36 || long.answerRows === 10);
+  }
   // Four meanings to choose from take three rows more than a line to type in, which a short terminal takes from the answer.
   for (let rows = 14; rows <= 60; rows++) {
     const layout = questionLayout(rows, 2, 2, 4);
@@ -99,11 +107,20 @@ test("a sentence has a blank for its word until the answer is shown, and keeps t
     assert.deepEqual(answerLines({ ...view, answerShown: true }, 6).map(text), ["閉まる   しまる   [動詞]", "to close", "ひらいていたものが、とじる。"]);
     assert.deepEqual(answerLines({ ...view, meaningIndex: 0, answerShown: true }, 2).map(text), ["閉まる   しまる   [動詞]", "ひらいていたものが、とじる。"]);
   });
+  // A meaning that was cut as a hint is there in full after the answer.
+  withQuestion(["to close, as a door or a shop does", "", ""], { example_sentence_1: "ドアが{閉まる}。 (It closes.)" }, (meaning) => {
+    const view: QuestionView = { ...meaning, sentence: questionSentences(meaning.workbook.metadataAttributes, meaning.entry)[0], meaningIndex: 0, answerShown: true, width: 30 };
+    assert.deepEqual(questionLines(view, 5).map(text), ["ドアが閉まる。", "It closes.", "English: to close, as a door …"]);
+    assert.deepEqual(answerLines(view, 6).map(text), ["閉まる", "to close, as a door or a shop ", "does"]);
+    assert.deepEqual(answerLines({ ...view, width: 60 }, 6).map(text), ["閉まる"]);
+  });
 });
 
 test("the answer shows the word, a meaning that was not asked, and an example, as far as the rows go", () => {
   withEntry(["to close", "ひらいていたものが、とじる。", "关上"], { kana: "しまる", example_sentence_2: "ドアが{閉まり}ます。 (The door closes.)", common_collocations: "店が閉まる" }, (lines) => {
-    assert.deepEqual(lines(0, 6), ["閉まる   しまる", "ひらいていたものが、とじる。", "ドアが閉まります。", "The door closes."]);
+    assert.deepEqual(lines(0, 6), ["閉まる   しまる", "ひらいていたものが、とじる。", "", "ドアが閉まります。", "The door closes."]);
+    // The blank row goes before any text does.
+    assert.deepEqual(lines(0, 4), ["閉まる   しまる", "ひらいていたものが、とじる。", "ドアが閉まります。", "The door closes."]);
     assert.equal(lines(1, 6)[1], "关上");
     assert.equal(lines(2, 6)[1], "to close");
     assert.deepEqual(lines(0, 3), ["閉まる   しまる", "ドアが閉まります。", "The door closes."]);
@@ -113,10 +130,23 @@ test("the answer shows the word, a meaning that was not asked, and an example, a
   });
 });
 
+test("a long answer goes on in the next lines, and is only cut when the page has no rows for it", () => {
+  withQuestion(["to close", "ひらいていたものが、とじる。", "关上"], { example_sentence_1: "ドアが{閉まり}ます。 (The door closes by itself. / 门自己关上了。)" }, (question) => {
+    const view: QuestionView = { ...question, width: 16 };
+    const full = ["閉まる", "ひらいていたもの", "が、とじる。", "", "ドアが閉まりま", "す。", "The door closes ", "by itself. / 门", "自己关上了。"];
+    assert.equal(answerRows(view), full.length);
+    assert.deepEqual(answerLines(view, full.length).map(text), full);
+    assert.deepEqual(answerLines(view, 6).map(text), ["閉まる", "ひらいていたもの", "が、とじる。", "ドアが閉まりま", "す。", "The door closes…"]);
+    // Another meaning on the page needs fewer rows, but nothing may move when it changes.
+    assert.equal(answerLines({ ...view, meaningIndex: 1 }, 20).length, full.length - 1);
+    assert.equal(answerRows({ ...view, meaningIndex: 1 }), full.length);
+  });
+});
+
 test("the answer of a word without examples shows its collocations, and leaves out what is empty", () => {
   withEntry(["to close", "", ""], { common_collocations: "店が閉まる(the shop closes); ドアが閉まる" }, (lines) => {
     assert.deepEqual(lines(0, 6), ["閉まる", "店が閉まる · ドアが閉まる"]);
-    assert.deepEqual(lines(1, 6), ["閉まる", "to close", "店が閉まる · ドアが閉まる"]);
+    assert.deepEqual(lines(1, 6), ["閉まる", "to close", "", "店が閉まる · ドアが閉まる"]);
   });
   withEntry(["", "", ""], {}, (lines) => assert.deepEqual(lines(0, 6), ["閉まる"]));
 });

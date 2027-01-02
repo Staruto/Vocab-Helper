@@ -6,7 +6,7 @@ import { TEST_TYPE_NAMES, type Question, type TestType } from "../../domain/ques
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import type { PracticeState } from "../../state/orchestration.js";
 import { firstAnswers, shownMeaning, shownSentence } from "../../state/practice-session.js";
-import { answerLines, CHOICE_ROWS, choiceLines, LISTENING_ROWS, listeningLines, practiceStrip, questionLayout, questionLines, questionRows, TEST_WIDTH, RIGHT_COLOR, VERDICT_WIDTH, WRONG_COLOR, type QuestionView } from "../display/practice-display.js";
+import { answerLines, answerRows, CHOICE_ROWS, choiceLines, LISTENING_ROWS, listeningLines, practiceStrip, questionLayout, questionLines, questionRows, TEST_WIDTH, RIGHT_COLOR, VERDICT_WIDTH, WRONG_COLOR, type QuestionView } from "../display/practice-display.js";
 import type { EntrySpan } from "../display/entry-rows.js";
 import { displayWidth, padLine, rightLine, wrapSpans } from "../text-layout.js";
 import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_TEXT_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
@@ -65,11 +65,11 @@ export function PracticeQuestion({ practice, question, choices, workbook, tagTyp
     workbook, entry, answerShown, width: boxWidth, sentence: shownSentence(practice), meaningIndex: shownMeaning(practice),
     tags: fitTagBadges(visibleAssignedTagGroups(entry, tagTypes).flatMap(({ tagNames }) => tagNames), boxWidth, displayWidth).join(" "),
   };
-  const layout = questionLayout(height, isListening ? LISTENING_ROWS : questionRows(view, height), hintRows, isListening ? CHOICE_ROWS : 1);
+  // The word of a Listening question, which is the first line of the answer, is in the middle of the page instead.
+  const layout = isListening ? questionLayout(height, LISTENING_ROWS, hintRows, CHOICE_ROWS, answerRows(view) - 1) : questionLayout(height, questionRows(view, height), hintRows, 1, answerRows(view));
   const { compact, gaps } = layout;
   const prompt = isListening ? listeningLines(view, heard, layout.promptRows) : questionLines(view, layout.promptRows);
   const meanings = heard ? choiceLines(choices, { right: entry.id, chosen, answerShown, width: boxWidth }) : [];
-  // The word of a Listening question, which is the first line of the answer, is in the middle of the page instead.
   const shown = answerShown ? (isListening ? answerLines(view, layout.answerRows + 1).slice(1) : answerLines(view, layout.answerRows))
     : notCounted ? wrapSpans([{ text: notCounted, color: YELLOW_TIER_COLOR }], boxWidth).slice(0, layout.answerRows) : [];
   const [verdict, verdictColor] = feedback ? [feedback, feedback === "Correct!" ? RIGHT_COLOR : WRONG_COLOR] : [notCounted ? "Not counted" : "", YELLOW_TIER_COLOR];
