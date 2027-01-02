@@ -89,7 +89,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     await a.press("\x15"); await a.press("20"); await a.press("\r", /> Words per test \* +20/);
     await a.press(up); await a.press(up); await a.press(up); selectedTab(await a.press(up, /←→ tabs/), "Test*", true);
     await a.press(right, /Tier colors/); await a.press(right, /Text-to-speech/);
-    await a.press(down, /> Text-to-speech/); await a.press(left, /‹ Disabled ›/);
+    await a.press(down, /> Text-to-speech/); await a.press(left, /Text-to-speech \* +‹ Off ›/);
     await a.press(up, /←→ tabs/); await a.press(right, /Daily goal/);
     assert.match(plain(await a.press(down)), /Daily goal \* +23/);
     await a.leave(/Unsaved settings changes/);

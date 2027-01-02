@@ -82,10 +82,10 @@ export function providerIdForEditor(editor: ConfigurableEngine): TtsEngineId { r
 
 export function createTtsProviderCatalog(preferences: EnginePreferences = NO_ENGINE_PREFERENCES, platform = process.platform): TtsProviderRegistration[] {
   return [
-    ...supportedTtsEngines(platform).map(({ id, label, modelName, hosting, automatic, create }) => ({
-      id, label, modelName, hosting, automatic, provider: create(preferences, platform),
+    ...supportedTtsEngines(platform).map(({ id, label, automatic, create }) => ({
+      id, label, automatic, provider: create(preferences, platform),
     })),
-    { id: NULL_TTS_PROVIDER_ID, label: "Disabled (NullTTS)", modelName: "Disabled", provider: new NullTtsProvider() },
+    { id: NULL_TTS_PROVIDER_ID, label: "Disabled (NullTTS)", provider: new NullTtsProvider() },
   ];
 }
 

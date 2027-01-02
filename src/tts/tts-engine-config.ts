@@ -84,6 +84,12 @@ export function effectivePhonon(preferences: EnginePreferences["phonon"]) {
   return { program: preferences.program ?? DEFAULT_PHONON_PROGRAM, voice: preferences.voice ?? DEFAULT_PHONON_VOICE };
 }
 
+/** The settings that an engine uses, with its defaults. */
+export function effectiveEngine(engine: ConfigurableEngine, preferences: Readonly<EnginePreferences>) {
+  if (isVoicevoxEngine(engine)) return effectiveVoicevox(preferences[engine], engine);
+  return engine === "azure" ? effectiveAzure(preferences.azure) : effectivePhonon(preferences.phonon);
+}
+
 /** A path as it was pasted. Windows copies paths with quotes around them. */
 export function normalizePhononProgram(value: string): string {
   const program = value.trim().replace(/^"(.*)"$/, "$1").trim();

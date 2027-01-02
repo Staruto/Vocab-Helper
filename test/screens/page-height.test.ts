@@ -109,13 +109,12 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       let text = await key(RIGHT, /Text-to-speech/);
       assert.match(text, /Settings - Height/);
       await key(DOWN, /> Text-to-speech/);
-      await key(DOWN, /Enter use|configure/);
-      text = await key(DOWN, /R recheck/);
-      assert.match(text, /Azure/);
-      if (/C configure/.test(text)) {
-        assert.match(await key("c", /settings +/), /Test voice[\s\S]*Esc back/);
-        await key(ESC, /Text-to-speech/);
+      for (const row of ["Engine +‹ Azure Speech ›", "Status", "Region", "Voice", "Test voice", "Status", "Program", "Voice"]) {
+        assert.match(await key(DOWN, new RegExp(`> ${row}`)), /Esc back to tabs|· Esc/);
       }
+      assert.match(await key(ENTER, /Enter try again|Enter use/), /Settings - Height[\s\S]*Phonon voices[\s\S]*Esc back/);
+      await key(ESC, /> Voice/);
+      await key(DOWN, /> Test voice/);
       await key(ESC, /←→ tabs/);
       await key(ESC, /Page 1\//);
       await key("/tag", /tag/);

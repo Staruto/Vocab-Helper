@@ -95,13 +95,19 @@ export class TtsEngineStatusStore {
     if (!engine) return;
     const { slot, fingerprint, configurationError } = this.resolve(engine);
     if (configurationError) {
-      return { status: statusRecord("not-configured", fingerprint, configurationError, "Press C to configure."), rechecking: false };
+      return { status: statusRecord("not-configured", fingerprint, configurationError), rechecking: false };
     }
     if (slot.result) return { status: slot.result.status, rechecking: Boolean(slot.pending) };
     const status = slot.pending
       ? statusRecord("checking", fingerprint)
-      : statusRecord("configured", fingerprint, "Setup complete.", "Press R to check.");
+      : statusRecord("configured", fingerprint, "Setup complete.");
     return { status, rechecking: false };
+  }
+
+  /** What an engine would still need with these settings. */
+  setupError(id: string, preferences: EnginePreferences): string | undefined {
+    const engine = this.engines.find((item) => item.id === id);
+    return engine && setupError(engine.create(preferences, this.platform, this.options.fetch));
   }
 
   checkLocalEngines(): void {
@@ -165,7 +171,7 @@ export class TtsEngineStatusStore {
     const fingerprint = fingerprintFor(engine, preferences, Boolean(key));
     const configurationError = engine.editor && this.config.hasLoadError(engine.editor)
       ? "Could not read saved engine settings."
-      : "getConfigurationError" in provider ? provider.getConfigurationError() : undefined;
+      : setupError(provider);
     const configuration = JSON.stringify([fingerprint, configurationError]);
     const slot = this.slots.get(engine.id)!;
     if (slot.configuration !== configuration || keyChanged) {
@@ -189,6 +195,10 @@ export class TtsEngineStatusStore {
     this.revision++;
     for (const listener of this.listeners) listener();
   }
+}
+
+function setupError(provider: ReturnType<Engine["create"]>): string | undefined {
+  return "getConfigurationError" in provider ? provider.getConfigurationError() : undefined;
 }
 
 function fingerprintFor({ id, editor }: Engine, preferences: EnginePreferences, keyPresent: boolean): string {

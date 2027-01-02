@@ -152,18 +152,13 @@ export function App(): JSX.Element {
   if (screen.kind === "settings") {
     return <SettingsScreen workbook={screen.workbook} backend={backend} initialSection={screen.section} onCancel={() => screen.fromMenu ? backToMenu(screen.workbook.id) : setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}
     ttsStatus={ttsStatus} savedTtsSettings={backend.getTtsSettings()}
-    onTtsSettingsSaved={({ enabled, providerId }, previous) => {
-      tts.setSelectedProviderId(enabled ? providerId : NULL_TTS_PROVIDER_ID);
-      if (enabled && !previous.enabled) ttsStatus.checkLocalEngines();
-    }}
-    ttsEngineEditing={{
-      store: ttsEngineConfig,
-      onSaved: (engine) => {
-        tts.stop();
-        tts = createTtsRouter();
-        void ttsStatus.recheck(providerIdForEditor(engine));
-      },
-      createPreview: (engine, draft) => createTtsVoicePreview(engine, draft, undefined, ttsStatus),
+    ttsEngines={{ store: ttsEngineConfig, createPreview: (engine, preferences) => createTtsVoicePreview(engine, preferences, undefined, ttsStatus) }}
+    onTtsSettingsSaved={({ enabled }, previous, engines) => {
+      tts.stop();
+      tts = createTtsRouter();
+      if (!enabled) return;
+      for (const engine of engines) void ttsStatus.recheck(providerIdForEditor(engine));
+      if (!previous.enabled) ttsStatus.checkLocalEngines();
     }} />;
   }
   if (screen.kind === "add") {

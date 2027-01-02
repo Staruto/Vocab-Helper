@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { NullTtsProvider, RecordingTtsProvider, TtsRouter } from "../../src/tts/tts.js";
+import { NullTtsProvider, TtsRouter } from "../../src/tts/tts.js";
 import { ttsTargetForKey } from "../../src/tts/tts-target.js";
 import type { EntryRow, WorkbookRow } from "../../src/data/db.js";
-import { createTtsProviderCatalog } from "../../src/tts/tts-catalog.js";
+import { createTtsProviderCatalog, supportedTtsEngines } from "../../src/tts/tts-catalog.js";
+import { RecordingTtsProvider } from "../support/tts.js";
 
 const workbook = {
   vocabularyLanguageCode: "JP",
@@ -35,10 +36,10 @@ test("TTS targets tell where the word is and how it is read there", () => {
   assert.deepEqual(target("開く", "あく", "窓が開きます。", "1"), { kind: "example", text: "窓が開きます。", words: [] });
 });
 
-test("TTS router selects providers and stops active playback", async () => {
+test("the automatic engine speaks its language, and a new request stops the engine that spoke before", async () => {
   const japanese = new RecordingTtsProvider(["JP"]);
   const english = new RecordingTtsProvider(["EN"]);
-  const router = new TtsRouter([japanese, english]);
+  const router = new TtsRouter([{ id: "ja", label: "Japanese", provider: japanese }, { id: "en", label: "English", automatic: true, provider: english }], "ja");
   assert.equal(router.supports("JP"), true);
   assert.equal(router.supports("FR"), false);
   await router.speak({ languageCode: "JP", text: "猫" });
@@ -64,13 +65,11 @@ test("registered TTS catalog uses only the selected provider and resolves unknow
   await router.speak({ languageCode: "JP", text: "猫" });
   assert.equal(japanese.requests.length, 0);
   assert.deepEqual(english.requests, [{ languageCode: "JP", text: "猫" }]);
-  assert.deepEqual(router.getProviderOptions().map((option) => option.id), ["ja", "en", "null"]);
 });
 
-test("unavailable registered providers remain listed but do not support languages", () => {
+test("unavailable registered providers do not support languages", () => {
   const provider = new RecordingTtsProvider(["JP"]);
   const router = new TtsRouter([{ id: "host", label: "Host", provider, available: false }, { id: "null", label: "Disabled", provider: new NullTtsProvider() }], "host");
-  assert.deepEqual(router.getProviderOptions(), [{ id: "host", label: "Host", available: false }, { id: "null", label: "Disabled", available: true }]);
   assert.equal(router.supports("JP"), false);
 });
 
@@ -89,26 +88,15 @@ test("unavailable selections fall back to Disabled and cannot replace the active
   assert.equal(router.setSelectedProviderId("unavailable"), "available");
 });
 
-test("provider options expose model hosting metadata", () => {
-  const router = new TtsRouter([
-    { id: "local", label: "Local", modelName: "Local model", hosting: "local", provider: new RecordingTtsProvider(["JP"]) },
-    { id: "cloud", label: "Cloud", modelName: "Cloud model", hosting: "cloud", provider: new RecordingTtsProvider(["JP"]) },
-  ]);
-  assert.deepEqual(router.getProviderOptions(), [
-    { id: "local", label: "Local", modelName: "Local model", hosting: "local", available: true },
-    { id: "cloud", label: "Cloud", modelName: "Cloud model", hosting: "cloud", available: true },
-  ]);
-});
-
 test("the application catalog lists supported engines and their hosting", () => {
-  assert.deepEqual(createTtsProviderCatalog(undefined, "win32").map(({ id, modelName, hosting }) => ({ id, modelName, hosting })), [
+  assert.deepEqual(supportedTtsEngines("win32").map(({ id, modelName, hosting }) => ({ id, modelName, hosting })), [
     { id: "voicevox-ja", modelName: "VOICEVOX", hosting: "local" },
     { id: "aivisspeech-ja", modelName: "AivisSpeech", hosting: "local" },
     { id: "windows-sapi-ja", modelName: "Windows SAPI", hosting: "local" },
     { id: "azure-speech-ja", modelName: "Azure Speech", hosting: "cloud" },
     { id: "phonon-en", modelName: "Phonon", hosting: "local" },
-    { id: "null", modelName: "Disabled", hosting: undefined },
   ]);
+  assert.deepEqual(createTtsProviderCatalog(undefined, "win32").at(-1)?.id, "null");
   assert.deepEqual(createTtsProviderCatalog(undefined, "linux").map(({ id }) => id), ["voicevox-ja", "aivisspeech-ja", "azure-speech-ja", "phonon-en", "null"]);
 });
 

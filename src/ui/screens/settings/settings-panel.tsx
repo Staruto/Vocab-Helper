@@ -3,6 +3,7 @@ import { useInput, type Key } from "ink";
 import type { KeyHint } from "../../components/hint-bar.js";
 import { rowMarker, SETTING_TABLE_WIDTH, SettingEditRow, SettingList, SettingRow, type SettingLine } from "../../components/setting-rows.js";
 import { displayWidth, padLine, truncate } from "../../text-layout.js";
+import { AUXILIARY_TEXT_COLOR } from "../../theme.js";
 
 /** A section's list, for the page of a new workbook to draw. */
 export type SettingsStepList = { lines: SettingLine[]; /** About the edit or the delete in progress, or a message. */ note: string; danger?: boolean; hints: readonly KeyHint[] };
@@ -81,22 +82,63 @@ export function errorText(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-type BaseRow = { label: string; detail: string; changed: boolean };
+/** Whether two values of a setting are different. */
+export function differs(left: unknown, right: unknown): boolean { return JSON.stringify(left) !== JSON.stringify(right); }
+
+type BaseRow = {
+  /** Heading above the first row of a group. Rows of a group follow each other. */
+  group?: string;
+  label: string;
+  detail: string;
+  /** Shows the detail as an error. */
+  danger?: boolean;
+  changed?: boolean;
+  /** Gray, and skipped by the arrow keys, because another setting turns it off. */
+  inactive?: boolean;
+};
 export type SettingRowDefinition = BaseRow & (
   | { kind: "toggle"; value: boolean; /** Names for on and off. */ names?: readonly [on: string, off: string]; onChange: (value: boolean) => void }
   /** `normalize` may throw to reject the edited text. */
   | { kind: "text"; value: string; display: string; normalize: (value: string) => string; onChange: (value: string) => void }
+  /** One of several values. */
+  | { kind: "choice"; value: string; onStep: (step: -1 | 1) => void }
+  /** Something to look at, and what Enter does with it. */
+  | { kind: "action"; value: string; /** Beside the value, or before the detail where it does not fit. */ note?: string; color?: string; action?: { hint: string; run: () => void } }
 );
+
+function rowValue(row: SettingRowDefinition, width: number): string {
+  if (row.kind === "toggle") return `‹ ${(row.names ?? ["On", "Off"])[row.value ? 0 : 1]} ›`;
+  if (row.kind === "choice") return `‹ ${row.value} ›`;
+  if (row.kind === "text") return truncate(row.display, width, "middle");
+  return truncate(noteFits(row, width) ? `${row.value} · ${row.note}` : row.value, width);
+}
+
+function noteFits({ value, note }: Extract<SettingRowDefinition, { kind: "action" }>, width: number): boolean {
+  return note !== undefined && displayWidth(`${value} · ${note}`) <= width;
+}
+
+function rowDetail(row: SettingRowDefinition, width: number): string {
+  return row.kind === "action" && row.note && !noteFits(row, width) ? `${row.note} ${row.detail}` : row.detail;
+}
+
+function rowHints(row: SettingRowDefinition): KeyHint[] {
+  if (row.kind === "toggle") return [row.names ? "Space change" : "Space toggle"];
+  if (row.kind === "choice") return ["←→ change"];
+  if (row.kind === "text") return ["Enter edit"];
+  return row.action ? [`Enter ${row.action.hint}`] : [];
+}
 
 /** A section made of labeled rows. Add a setting by adding a row definition. */
 export function SettingRowsPanel({ panel, rows }: { panel: SettingsPanel; rows: SettingRowDefinition[] }): JSX.Element {
-  const [index, setIndex] = useState(0);
+  const [selectedIndex, setIndex] = useState(0);
   const [buffer, setBuffer] = useState<string>();
   const [message, setMessage] = useState<PanelMessage>();
   const { width, focused } = panel;
+  const index = Math.min(selectedIndex, rows.length - 1);
   const selected = rows[index];
   const editing = buffer !== undefined;
   const labelWidth = Math.max(...rows.map(({ label }) => displayWidth(label))) + 3;
+  const valueWidth = Math.max(1, width - labelWidth - 4);
 
   useInput((input, key) => {
     if (!focused) return;
@@ -117,25 +159,42 @@ export function SettingRowsPanel({ panel, rows }: { panel: SettingsPanel; rows: 
     if (handlePanelKey(panel, input, key)) return;
     if (key.upArrow || key.downArrow) {
       panel.setNotice();
-      if (key.upArrow && index === 0) panel.onTop();
-      else setIndex(Math.min(rows.length - 1, index + (key.upArrow ? -1 : 1)));
-    } else if (selected.kind === "toggle") {
-      if (input === " " || key.return || key.leftArrow || key.rightArrow) { panel.setNotice(); selected.onChange(!selected.value); }
-    } else if (key.return) { panel.setNotice(); setBuffer(selected.value); }
+      const step = key.upArrow ? -1 : 1;
+      let next = index + step;
+      while (rows[next]?.inactive) next += step;
+      if (rows[next]) setIndex(next);
+      else if (key.upArrow) panel.onTop();
+    } else if (selected.kind === "toggle" || selected.kind === "choice") {
+      if (input !== " " && !key.return && !key.leftArrow && !key.rightArrow) return;
+      panel.setNotice();
+      if (selected.kind === "toggle") selected.onChange(!selected.value);
+      else selected.onStep(key.leftArrow ? -1 : 1);
+    } else if (key.return) {
+      panel.setNotice();
+      if (selected.kind === "text") setBuffer(selected.value);
+      else selected.action?.run();
+    }
   });
 
-  const lines = rows.map((row, rowIndex): SettingLine => {
+  const tableWidth = Math.min(width, SETTING_TABLE_WIDTH);
+  const lines = rows.flatMap((row, rowIndex): SettingLine[] => {
     const active = focused && rowIndex === index;
+    const id = `${row.group ?? ""}/${row.label}`;
+    const heading: SettingLine[] = row.group !== undefined && row.group !== rows[rowIndex - 1]?.group ? [
+      { id: `space-${row.group}`, spacer: true },
+      { id: `heading-${row.group}`, element: <SettingRow width={tableWidth} cells={[{ text: `  ${row.group}`, color: AUXILIARY_TEXT_COLOR }]} /> },
+    ] : [];
     const label = padLine(row.label + (row.changed ? " *" : ""), labelWidth);
-    const valueWidth = Math.max(1, width - labelWidth - 4);
     if (active && editing) {
-      return { id: row.label, focused: true, element: <SettingEditRow before={label} value={buffer} inputWidth={valueWidth} width={width} inputKey={row.label}
-        onChange={(value) => { setBuffer(value); setMessage(undefined); }} /> };
+      return [...heading, { id, focused: true, element: <SettingEditRow before={label} value={buffer} inputWidth={valueWidth} width={width} inputKey={id}
+        onChange={(value) => { setBuffer(value); setMessage(undefined); }} /> }];
     }
-    const value = row.kind === "toggle" ? `‹ ${(row.names ?? ["On", "Off"])[row.value ? 0 : 1]} ›` : truncate(row.display, valueWidth, "middle");
-    return { id: row.label, focused: active, element: <SettingRow focused={active} width={Math.min(width, SETTING_TABLE_WIDTH)} cells={[{ text: rowMarker(active) + label }, { text: value }]} /> };
+    const color = row.inactive ? AUXILIARY_TEXT_COLOR : undefined;
+    return [...heading, { id, focused: active, element: <SettingRow focused={active} width={tableWidth} cells={[
+      { text: rowMarker(active) + label, color }, { text: rowValue(row, valueWidth), color: color ?? (row.kind === "action" ? row.color : undefined) },
+    ]} /> }];
   });
-  const hints: KeyHint[] = [...(rows.length > 1 ? [["↑↓ choose", "↑↓"] as const] : []), selected.kind === "toggle" ? selected.names ? "Space change" : "Space toggle" : "Enter edit"];
-  return <SettingList lines={lines} detail={message?.text ?? (focused ? selected.detail : "")} danger={message?.error} hints={panelHints(panel, hints, editing)}
+  const hints: KeyHint[] = [...(rows.length > 1 ? [["↑↓ choose", "↑↓"] as const] : []), ...rowHints(selected)];
+  return <SettingList lines={lines} detail={message?.text ?? (focused ? rowDetail(selected, valueWidth) : "")} danger={message?.error ?? (focused && selected.danger)} hints={panelHints(panel, hints, editing)}
     width={width} height={panel.height} maxRows={panel.maxRows} />;
 }
