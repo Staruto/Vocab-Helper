@@ -124,6 +124,22 @@ test("homepage progress defaults on after upgrade and persists independently of 
   } finally { temp.cleanup(); }
 });
 
+test("the profile's review chart is on after an upgrade, and stays off once hidden", () => {
+  const temp = temporaryDatabase();
+  try {
+    const db = new DatabaseSync(temp.path);
+    runSchemaMigrations(db, SCHEMA_MIGRATIONS.filter((migration) => migration.version <= 23));
+    db.close();
+    for (const shown of [true, false]) {
+      const backend = new VocabularyBackend(temp.path);
+      try {
+        assert.equal(backend.getProfileChartEnabled(), shown);
+        assert.equal(backend.setProfileChartEnabled(false), false);
+      } finally { backend.close(); }
+    }
+  } finally { temp.cleanup(); }
+});
+
 test("TTS defaults to Windows SAPI and saves the enabled flag and engine together", () => {
   const temp = temporaryDatabase();
   try {

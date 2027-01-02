@@ -89,6 +89,8 @@ export class VocabularyBackend {
   getTierSelectionEnabled(): boolean { return this.repository.getTierSelectionEnabled(); }
   getListStarsEnabled(): boolean { return this.repository.getListStarsEnabled(); }
   getListReviewMarksEnabled(): boolean { return this.repository.getListReviewMarksEnabled(); }
+  getProfileChartEnabled(): boolean { return this.repository.getProfileChartEnabled(); }
+  setProfileChartEnabled(enabled: boolean): boolean { return this.repository.setProfileChartEnabled(enabled); }
   getWorkbookProgressEnabled(): boolean { return this.repository.getWorkbookProgressEnabled(); }
   getTtsSettings() { return this.repository.getTtsSettings(); }
   setWorkbookProgressEnabled(enabled: boolean): boolean { return this.repository.setWorkbookProgressEnabled(enabled); }

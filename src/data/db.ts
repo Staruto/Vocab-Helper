@@ -372,6 +372,14 @@ export class VocabularyRepository {
     this.db.prepare("UPDATE app_settings SET list_review_marks_enabled = ? WHERE singleton_id = 1").run(enabled ? 1 : 0);
     return enabled;
   }
+  /** Whether the practice profile shows the chart of coming reviews. Without it, the calendar is longer. */
+  getProfileChartEnabled(): boolean {
+    return Number((this.db.prepare("SELECT profile_chart_enabled FROM app_settings WHERE singleton_id = 1").get() as { profile_chart_enabled: number }).profile_chart_enabled) === 1;
+  }
+  setProfileChartEnabled(enabled: boolean): boolean {
+    this.db.prepare("UPDATE app_settings SET profile_chart_enabled = ? WHERE singleton_id = 1").run(enabled ? 1 : 0);
+    return enabled;
+  }
   getTtsSettings(): TtsSettings {
     const row = this.db.prepare("SELECT tts_enabled, tts_provider_id FROM app_settings WHERE singleton_id = 1")
       .get() as { tts_enabled: number; tts_provider_id: string };

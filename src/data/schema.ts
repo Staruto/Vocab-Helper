@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "../domain/calendar.js";
 import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 23;
+export const CURRENT_SCHEMA_VERSION = 24;
 
 export type SchemaMigration = {
   version: number;
@@ -451,6 +451,14 @@ SCHEMA_MIGRATIONS.push({
       ALTER TABLE workbooks ADD COLUMN test_types TEXT NOT NULL DEFAULT 'meaning,sentence' CHECK (test_types <> '');
       ALTER TABLE workbooks ADD COLUMN test_words INTEGER NOT NULL DEFAULT 15 CHECK (test_words > 0);
     `);
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 24,
+  apply(db) {
+    db.exec(`ALTER TABLE app_settings ADD COLUMN profile_chart_enabled INTEGER NOT NULL DEFAULT 1
+      CHECK (profile_chart_enabled IN (0, 1));`);
   },
 });
 

@@ -34,7 +34,7 @@ for (const [rows, columns] of [[24, 120], [24, 80], [14, 80]]) {
     assert.match(page, /2 days in a row · your longest so far/);
     assert.match(page, /Right the first time, last 30 days *\n.*Meaning +1 of 2 +━+─+ +50%\n.*Sentence +1 of 1 +━+ +100%\n/);
     assert.equal(/Sun( [·■ ])+/.test(page), rows === 24);
-    assert.match(page, /\n *Esc back$/); // There is no other workbook to go to.
+    assert.match(page, columns === 120 ? /\n *Space hide review chart · Esc back$/ : /\n *Esc back$/); // There is no other workbook to go to, and one column has the same calendar without the chart.
     await key(ESC, /Page 1\/1/);
     await key("/view 1", /\/view 1/);
     assert.match(await key(ENTER, /Test types/), /Review +Green[^]*\n *Test types +Meaning ✗ · Sentence ✓\n/);
@@ -50,3 +50,17 @@ test("Tab shows the next workbook's profile, and Esc goes back to the open one",
   await key("\x1b[Z", /Profile - N5/); // Shift+Tab
   assert.match(await key(ESC, /Page 1\/1/), /机/);
 }));
+
+test("Space switches between the review chart and a longer calendar, and the page remembers it", { timeout: 30_000 }, () => withTui(24, seedTwo, async ({ key }) => {
+  const weeks = (page: string): number => page.match(/Sun( [·■ ])+/)![0].match(/[·■]/g)!.length;
+  await key(ENTER, /机/);
+  await key("/profile", /\/profile/);
+  const withChart = await key(ENTER, /Space hide review chart/);
+  const without = await key(" ", /Space show review chart/);
+  assert.ok(weeks(withChart) < 30 && weeks(without) >= 52, `${weeks(withChart)} and ${weeks(without)} weeks`);
+  await key("\t", /Profile - N5[^]*Space show review chart/); // For every workbook.
+  await key(ESC, /Page 1\/1/);
+  await key("/profile", /\/profile/);
+  await key(ENTER, /Profile - N4[^]*Space show review chart/);
+  await key("\u3000", /Space hide review chart/); // The space of a Japanese keyboard.
+}, 120));
