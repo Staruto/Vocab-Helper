@@ -60,7 +60,7 @@ test("/test shows the choices from Settings, which can be changed for one test",
   assert.deepEqual(typeRows(await key(LEFT, /Meaning +‹ On ›[^]*Words +‹ 6 ›/)), all);
 
   page = await key(UP, /> Mode +‹ Learn ›/);
-  assert.match(page, /New words come first, oldest first\. Words to review fill up the rest\./);
+  assert.match(page, /New words come first, △ before the others\. Reviews fill up the rest\./);
   page = await key(RIGHT, /> Mode +‹ Review › +reviews only, no new words/);
   assert.match(page, /Words +‹ 4 ›[^]*Words that you have tested before\. New words wait for a Learn test\./);
   assert.deepEqual(typeRows(page), [["On", 2], ["On", 2]]);

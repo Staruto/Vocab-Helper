@@ -21,8 +21,9 @@ test("Ctrl+R marks a tested word in entry details and removes the mark", { timeo
     const nextTest = /Marked to review soon\. Next test: (\S+), before other reviews\./.exec(marked)?.[1];
     assert.ok([before, localCalendarDay()].some((day) => addCalendarDays(day, 2) === nextTest));
     assert.match(marked, /Ctrl\+R unmark/);
-    assert.doesNotMatch(await key(RIGHT, /Review +New · not tested yet/), /Ctrl\+R/);
-    await key(CTRL_R, /Only tested words can be marked/);
+    assert.match(await key(RIGHT, /Review +New · not tested yet/), /Ctrl\+R learn first · Ctrl\+E edit/);
+    assert.match(await key(CTRL_R, /Marked to learn first, before other new words\./), /Review +New △ · not tested yet[\s\S]*Ctrl\+R unmark/);
+    assert.match(await key(CTRL_R, /Mark removed\. New words come in the order you added them\./), /Review +New · not tested yet/);
     assert.match(await key(ESC, /Page 1\/1/), /#1 +│ tested-word △/);
     await key("/view 1", /\/view 1/);
     await key(ENTER, /Review +Green △ · /);

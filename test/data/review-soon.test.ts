@@ -21,7 +21,6 @@ test("marking a tested word schedules it 2 days later, and unmarking restores th
   withRepository((repository, workbookId) => {
     const entry = repository.addEntry(workbookId, "word", "meaning");
     const practice = (answers: boolean[], day: string) => repository.completePracticeSession(workbookId, [{ entryId: entry.id, answers }], day)[0];
-    assert.throws(() => repository.setReviewSoon(entry.id, true), /Only tested words/);
     practice([false, true], "2026-10-01");
     const marked = repository.setReviewSoon(entry.id, true);
     assert.deepEqual([marked.tier, marked.reviewSoon, marked.nextTestDeadline], ["yellow", true, "2026-10-07"]);
@@ -91,6 +90,41 @@ test("marked words wait behind everything else, then come first with the oldest 
     assert.deepEqual(names(), ["new", "marked-older", ...others, "marked-newer"]);
     setToday(t, 23);
     assert.deepEqual(names(), ["new", "marked-older", "marked-newer", ...others]);
+  });
+});
+
+test("marked new words come before the other new words, and the first test removes the mark", () => {
+  withRepository((repository, workbookId) => {
+    const ids = ["first", "second", "third", "fourth"].map((name) => repository.addEntry(workbookId, name, "meaning").id);
+    const tested = repository.addEntry(workbookId, "tested", "meaning").id;
+    repository.completePracticeSession(workbookId, [{ entryId: tested, answers: [true], reviewSoon: true }], "2026-10-01");
+    const names = () => repository.listPracticeOrder(workbookId).map(({ id }) => repository.getEntry(id)!.vocabulary);
+    const marked = repository.setReviewSoon(ids[3], true);
+    assert.deepEqual([marked.tier, marked.reviewSoon, marked.nextTestDeadline], ["gray", true, null]);
+    repository.setReviewSoon(ids[2], true);
+    assert.deepEqual(names(), ["third", "fourth", "first", "second", "tested"]);
+    // A test that is shorter than the queue takes the marked words.
+    const asked = (mode: "learn" | "review" | "auto") => repository.selectPracticeQuestions(workbookId, { mode, types: ["meaning"], words: 2 }).map(({ entry }) => entry.vocabulary).sort();
+    assert.deepEqual([asked("learn"), asked("auto"), asked("review")], [["fourth", "third"], ["fourth", "third"], ["tested"]]);
+    repository.setWorkbookDailyGoal(workbookId, 1);
+    assert.deepEqual(asked("auto"), ["tested", "third"]);
+
+    const unmarked = repository.setReviewSoon(ids[2], false);
+    assert.deepEqual([unmarked.reviewSoon, unmarked.nextTestDeadline], [false, null]);
+    assert.deepEqual(names(), ["fourth", "first", "second", "third", "tested"]);
+    const learned = repository.completePracticeSession(workbookId, [{ entryId: ids[3], answers: [true] }], "2026-10-02")[0];
+    assert.deepEqual([learned.reviewSoon, learned.correctStreak, learned.nextTestDeadline], [false, 1, "2026-10-17"]);
+  });
+});
+
+test("a new word keeps its mark when it is edited or imported again, since it has no test data to reset", () => {
+  withRepository((repository, workbookId) => {
+    const entry = repository.addEntry(workbookId, "word", "meaning");
+    repository.setReviewSoon(entry.id, true);
+    assert.equal(repository.updateEntry(entry.id, "word", "edited").reviewSoon, true);
+    repository.importEntries(workbookId, [{ vocabulary: "word", meanings: ["imported"], attributes: {}, tagIds: [] }], { preserveTestData: false });
+    const imported = repository.getEntry(entry.id)!;
+    assert.deepEqual([imported.meaning, imported.reviewSoon], ["imported", true]);
   });
 });
 

@@ -4,10 +4,11 @@ import { ttsTargetForKey } from "../tts/tts-target.js";
 import { HINT_SEPARATOR, type KeyHint } from "./components/hint-bar.js";
 
 /** Hints for the mark keys. A mark that cannot change right now is null. */
-export function markHints({ starred, reviewSoon }: { starred: boolean | null; reviewSoon: boolean | null }): KeyHint[] {
+export function markHints({ starred, reviewSoon, isNew = false }: { starred: boolean | null; reviewSoon: boolean | null; isNew?: boolean }): KeyHint[] {
+  const mark: KeyHint = isNew ? ["Ctrl+R learn first", "Ctrl+R first"] : ["Ctrl+R review soon", "Ctrl+R soon"];
   return [
     ...(starred === null ? [] : [`Ctrl+T ${starred ? "unstar" : "star"}`]),
-    ...(reviewSoon === null ? [] : [reviewSoon ? "Ctrl+R unmark" : ["Ctrl+R review soon", "Ctrl+R soon"] as const]),
+    ...(reviewSoon === null ? [] : [reviewSoon ? "Ctrl+R unmark" : mark]),
   ];
 }
 

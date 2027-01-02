@@ -141,7 +141,7 @@ test("detail page keyboard flow preserves carets and drafts, owns navigation, an
     await key("?", /Word: 猫!\?/);
     await key("\x13", /Unsaved vocabulary changes/);
     await key(down, /> Save Changes \(Reset Test Data\)/);
-    rendered = await key("\r", /Ctrl\+E edit/);
+    rendered = await key("\r", /Ctrl\+R first · Esc back/); // The reset word is new, so it can be marked to learn first.
     assert.match(stripVTControlCharacters(rendered).replace(/\s+/g, " "), /Review New · not tested yet/);
     // Creation uses the same editor and does not insert on blank exit or discard.
     await key("\x1b", /Page 1\/1/);
