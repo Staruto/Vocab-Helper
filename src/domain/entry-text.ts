@@ -17,10 +17,24 @@ function fieldValue(field: RecordField, entry: ImportEntryInput): string {
 const fieldLine = (field: RecordField, value: string): string => `${field.name}: ${value}`;
 const entryContent = ({ vocabulary, meanings, attributes, tags }: EntryRow): ImportEntryInput => ({ vocabulary, meanings, attributes, tagIds: tags.map((tag) => tag.id) });
 
-/** A word as the text that an import reads, with a line for every field, also the empty ones. */
-export function formatEntryText(entry: EntryRow | null, { workbook, tagTypes }: EntryTextContext): string {
+function fieldValues(entry: EntryRow | null, { workbook, tagTypes }: EntryTextContext): Array<{ field: RecordField; value: string }> {
   const content = entry && entryContent(entry);
-  return recordFields(workbook, tagTypes).map((field) => fieldLine(field, content ? fieldValue(field, content).trim().replace(/\s*[\r\n]+\s*/g, " ") : "")).join("\n");
+  return recordFields(workbook, tagTypes).map((field) => ({ field, value: content ? fieldValue(field, content).trim().replace(/\s*[\r\n]+\s*/g, " ") : "" }));
+}
+
+/** A word as the text that an import reads, with a line for every field, also the empty ones. */
+export function formatEntryText(entry: EntryRow | null, context: EntryTextContext): string {
+  return fieldValues(entry, context).map(({ field, value }) => fieldLine(field, value)).join("\n");
+}
+
+/**
+ * A word as the text that an import reads, for use outside its workbook. Empty fields are left out, which means the same to an import.
+ * Only fields that share a name all keep their line, because their order tells them apart.
+ */
+export function exportEntryText(entry: EntryRow, context: EntryTextContext): string {
+  const values = fieldValues(entry, context);
+  const sharesName = (field: RecordField) => values.some((other) => other.field !== field && other.field.name === field.name);
+  return values.filter(({ field, value }) => value || sharesName(field)).map(({ field, value }) => fieldLine(field, value)).join("\n");
 }
 
 const textLines = (text: string) => text.split("\n").map((line, index) => ({ number: index + 1, text: line.trim() })).filter((line) => line.text);

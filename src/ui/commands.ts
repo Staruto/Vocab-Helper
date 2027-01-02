@@ -12,6 +12,7 @@ const COMMANDS: CommandSpec[] = [
   { name: "add", hint: "Add a new entry" },
   { name: "import", hint: "Import from a file or pasted text; add a path or paste" },
   { name: "edit", hint: "Edit the selected word, or one by ID" },
+  { name: "export", hint: "Copy the selected word, or one by ID, as import text" },
   { name: "delete", hint: "Delete the selected word, or one by ID" },
   { name: "menu", hint: "Return to the workbook menu" },
   { name: "help", hint: "Show command help" },
@@ -33,9 +34,8 @@ export function normalizeCommand(input: string): string[] {
 
 export function buildHelpLines(): string[] {
   return [
-    "Commands:",
     ...COMMANDS.map((command) => `  ${`/${command.name}`.padEnd(10)}${command.hint}`),
-    "/edit, /view, and /delete use the selected word, or take an ID.",
+    "/edit, /view, /export, and /delete use the selected word, or take an ID.",
     "↑/↓ navigates rows, search, and command; Enter opens the selected word.",
     "On a selected word, / starts a command, Ctrl+T toggles ★, Ctrl+R toggles △, and Del deletes.",
     "←/→ changes pages. Tab also searches the other workbooks of the same language.",

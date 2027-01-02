@@ -1,8 +1,10 @@
 import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportResult, WorkbookRow } from "../data/db.js";
+import { exportEntryText } from "../domain/entry-text.js";
 import { loadLabeledTextFile, parseLabeledTextImport } from "../domain/import.js";
 import type { ListOrder } from "../domain/list-order.js";
 import type { OtherWords } from "../domain/other-words.js";
 import type { Question, TestSettings } from "../domain/questions.js";
+import { Clipboard } from "./clipboard.js";
 import type { Effect, Intent, OrchestrationCapabilities, OrchestrationState } from "./orchestration.js";
 
 function importResultMessage(result: ImportResult, state: OrchestrationState): string {
@@ -61,6 +63,18 @@ export async function executeEffect(effect: Effect, state: OrchestrationState, c
     case "deleteEntry":
       capabilities.writes.deleteEntry(effect.entryId);
       return { type: "entriesLoaded", entries: state.entries.filter((entry) => entry.id !== effect.entryId), message: "Entry deleted." };
+    case "exportEntry": {
+      // Read again, because the list shows a word of another workbook under the fields of the open one.
+      const entry = capabilities.reads.getEntry(effect.entryId);
+      const workbook = entry && capabilities.reads.getWorkbook(entry.workbookId);
+      if (!workbook) return { type: "entryExported", message: { text: `Entry #${effect.entryId} was not found.`, tone: "error" } };
+      try {
+        await capabilities.clipboard.write(exportEntryText(entry, { workbook, tagTypes: capabilities.reads.listTagTypes(workbook.id) }));
+        return { type: "entryExported", message: { text: `${entry.vocabulary} copied. Paste it into /add, /import paste, or another app.`, tone: "info" } };
+      } catch (error) {
+        return { type: "entryExported", message: { text: `Could not copy ${entry.vocabulary}: ${error instanceof Error ? error.message : "unknown error"}`, tone: "error" } };
+      }
+    }
     case "completePracticeSession": {
       try {
         const entries = capabilities.practice.completePracticeSession(effect.workbookId, effect.results, effect.completedDay);
@@ -78,5 +92,6 @@ export function createOrchestrationCapabilities(backend: {
   addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[]): EntryRow; updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[], options?: EntryUpdateOptions): EntryRow; deleteEntry(entryId: number): void;
   importEntries(workbookId: number, entries: import("../data/db.js").ImportEntryInput[], options?: EntryUpdateOptions): import("../data/db.js").ImportResult; setWorkbookImportFilePath(workbookId: number, path: string | null): WorkbookRow; selectPracticeQuestions(workbookId: number, settings: TestSettings): Question[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[];
 }): OrchestrationCapabilities {
-  return { list: { saveOrder: (id, order) => backend.setWorkbookListOrder(id, order) }, reads: { listEntries: (id) => backend.listEntries(id), getEntry: (id) => backend.getEntry(id), listTagTypes: (id) => backend.listTagTypes(id), getWorkbook: (id) => backend.getWorkbook(id), listOtherWorkbooks: (id) => backend.listOtherWorkbooks(id), listOtherWords: (id) => backend.listOtherWords(id) }, writes: { addEntry: (...args) => backend.addEntry(...args), updateEntry: (...args) => backend.updateEntry(...args), deleteEntry: (id) => backend.deleteEntry(id) }, import: { readLabeledTextFile: loadLabeledTextFile, importEntries: (id, entries, options) => backend.importEntries(id, entries, options), readWorkbookImportPath: (id) => backend.getWorkbook(id)?.importFilePath ?? null, saveWorkbookImportPath: (id, path) => backend.setWorkbookImportFilePath(id, path) }, practice: { selectPracticeQuestions: (id, settings) => backend.selectPracticeQuestions(id, settings), completePracticeSession: (id, results, day) => backend.completePracticeSession(id, results, day) } };
+  const clipboard = new Clipboard();
+  return { clipboard: { write: (text) => clipboard.write(text) }, list: { saveOrder: (id, order) => backend.setWorkbookListOrder(id, order) }, reads: { listEntries: (id) => backend.listEntries(id), getEntry: (id) => backend.getEntry(id), listTagTypes: (id) => backend.listTagTypes(id), getWorkbook: (id) => backend.getWorkbook(id), listOtherWorkbooks: (id) => backend.listOtherWorkbooks(id), listOtherWords: (id) => backend.listOtherWords(id) }, writes: { addEntry: (...args) => backend.addEntry(...args), updateEntry: (...args) => backend.updateEntry(...args), deleteEntry: (id) => backend.deleteEntry(id) }, import: { readLabeledTextFile: loadLabeledTextFile, importEntries: (id, entries, options) => backend.importEntries(id, entries, options), readWorkbookImportPath: (id) => backend.getWorkbook(id)?.importFilePath ?? null, saveWorkbookImportPath: (id, path) => backend.setWorkbookImportFilePath(id, path) }, practice: { selectPracticeQuestions: (id, settings) => backend.selectPracticeQuestions(id, settings), completePracticeSession: (id, results, day) => backend.completePracticeSession(id, results, day) } };
 }

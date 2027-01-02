@@ -60,6 +60,7 @@ export type OrchestrationCapabilities = {
   reads: { listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): TagType[]; getWorkbook(workbookId: number): WorkbookRow | null; listOtherWorkbooks(workbookId: number): WorkbookRow[]; listOtherWords(workbookId: number): OtherWords };
   writes: { addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[]): EntryRow; updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[], options?: EntryUpdateOptions): EntryRow; deleteEntry(entryId: number): void };
   import: { readLabeledTextFile(path: string): Promise<{ path: string; text: string }>; importEntries(workbookId: number, entries: ImportEntryInput[], options?: EntryUpdateOptions): ImportResult; readWorkbookImportPath(workbookId: number): string | null; saveWorkbookImportPath(workbookId: number, path: string | null): WorkbookRow };
+  clipboard: { write(text: string): Promise<void> };
   practice: { selectPracticeQuestions(workbookId: number, settings: TestSettings): Question[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] };
 };
 
@@ -82,6 +83,7 @@ export type Intent =
   | { type: "pageChanged"; delta: number }
   | { type: "pageSizeChanged"; pageSize: number }
   | { type: "deleteConfirmed" }
+  | { type: "entryExported"; message: StatusMessage }
   | { type: "importPathLoadRequested"; path: string; alternate?: boolean }
   | { type: "importReloadRequested" }
   | { type: "importTextOpened" }
@@ -126,6 +128,7 @@ export type Effect =
   | { type: "loadImportPreview"; workbookId: number; path: string; requestId: number }
   | { type: "commitImport"; workbookId: number; path: string; entries: ImportEntryInput[]; options: EntryUpdateOptions; remember: boolean }
   | { type: "deleteEntry"; entryId: number }
+  | { type: "exportEntry"; entryId: number }
   | { type: "completePracticeSession"; requestId: number; workbookId: number; results: PracticeSessionResult[]; completedDay: string };
 
 export type Transition = { state: OrchestrationState; effects: Effect[] };
@@ -263,8 +266,15 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
       const question = other ? `Delete ${entry.vocabulary} and its test history from ${other.name}?` : `Delete #${entry.id} ${entry.vocabulary} and its test history?`;
       return { state: { ...state, mode: { kind: "delete", entryId: entry.id, vocabulary: entry.vocabulary }, commandBuffer: "", message: { text: question, tone: "question" } }, effects: [] };
     }
+    if (lower === "export") {
+      const entry = findListedEntry(state, Number(args[0]));
+      if (!entry) return { state: { ...state, message: failure(`Entry #${args[0] ?? ""} was not found.`) }, effects: [] };
+      return { state: { ...state, ...endCommand(state), message: info(`Copying ${entry.vocabulary}...`) }, effects: [{ type: "exportEntry", entryId: entry.id }] };
+    }
     return { state: { ...state, message: command ? failure(`Unknown command: /${command}`) : null }, effects: [] };
   }
+  // Copying takes a moment, so a question that was asked in the meantime stays.
+  if (intent.type === "entryExported") return { state: state.mode.kind === "command" ? { ...state, message: intent.message } : state, effects: [] };
   if (intent.type === "deleteConfirmed") {
     if (state.mode.kind !== "delete") return { state, effects: [] };
     const { entryId, vocabulary } = state.mode;
