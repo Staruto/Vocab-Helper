@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow } from "../../src/data/db.js";
 import { questionSentences } from "../../src/domain/questions.js";
-import { answerLines, answerRows, choiceLines, comesBack, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, stepWords, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
+import { answerLines, answerRows, choiceLines, comesBack, CORRECTED_COLOR, missedColumns, practiceStrip, questionLayout, questionLines, questionRows, resultsLayout, RIGHT_COLOR, stepWords, typeScores, WRONG_COLOR, type QuestionView } from "../../src/ui/display/practice-display.js";
 import type { ListeningAnswer, MeaningChoice } from "../../src/domain/listening.js";
 import type { EntrySpan } from "../../src/ui/display/entry-rows.js";
 import { displayWidth } from "../../src/ui/text-layout.js";
@@ -13,9 +13,10 @@ const text = (spans: EntrySpan[]): string => spans.map((span) => span.text).join
 const colors = (spans: EntrySpan[]): Array<string | undefined> => spans.map((span) => span.color);
 
 test("the progress line has a segment for every word, and shares cells only when there are more words than cells", () => {
-  const short = practiceStrip([true, false, null, null], 2, 40);
-  assert.equal(text(short), "━━━ ━━━ ━━━ ━━━");
-  assert.deepEqual(colors(short), [RIGHT_COLOR, WRONG_COLOR, ACCENT_COLOR, TABLE_LINE_COLOR]);
+  const short = practiceStrip(["right", "wrong", "corrected", null, null], 3, 40);
+  assert.equal(text(short), "━━━ ━━━ ━━━ ━━━ ━━━");
+  assert.deepEqual(colors(short), [RIGHT_COLOR, WRONG_COLOR, CORRECTED_COLOR, ACCENT_COLOR, TABLE_LINE_COLOR]);
+  assert.equal(new Set(colors(short)).size, 5);
 
   for (const [count, segment] of [[10, "━━━"], [13, "━━"], [20, "━"]] as const) {
     const strip = practiceStrip(Array<null>(count).fill(null), -1, 40);
@@ -24,9 +25,9 @@ test("the progress line has a segment for every word, and shares cells only when
   }
   assert.equal(text(practiceStrip(Array<null>(30).fill(null), 0, 40)), "━".repeat(30));
 
-  // Every cell stands for two words: a mistake shows first, then a word without an answer.
-  const shared = practiceStrip([true, true, true, false, true, null, null, null], 6, 4);
-  assert.deepEqual([text(shared), colors(shared)], ["━━━━", [RIGHT_COLOR, WRONG_COLOR, TABLE_LINE_COLOR, ACCENT_COLOR]]);
+  // Every cell stands for two words: a mistake shows first, then a word without an answer, and then a corrected one.
+  const shared = practiceStrip(["right", "right", "corrected", "right", "corrected", "wrong", "corrected", null, null, null], 8, 5);
+  assert.deepEqual([text(shared), colors(shared)], ["━━━━━", [RIGHT_COLOR, CORRECTED_COLOR, WRONG_COLOR, TABLE_LINE_COLOR, ACCENT_COLOR]]);
 });
 
 test("a question fits every terminal, and keeps the rows of its answer free", () => {

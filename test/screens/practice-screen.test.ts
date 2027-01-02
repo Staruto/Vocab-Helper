@@ -127,6 +127,10 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
       if (retry) {
         await key("\r", /0 of 1 right the first time/);
         assert.match(stripVTControlCharacters(output), /Missed words +Next test\s+> word +definition +in 7 days/);
+        // One mistake: the word has the yellow of its tier. Its part of the progress line is red, because its first answer was wrong.
+        // This terminal has full colors or only 16, depending on the system.
+        assert.match(output, /\x1b\[(?:38;2;229;198;95|33)mword /);
+        assert.match(output, /\x1b\[(?:38;2;255;138;128|97)m━━━/);
         await key("\r", /Review +Yellow/);
         await key("p", /Choose a voice first\./);
         await key("\x1b", /\+ Another test/);

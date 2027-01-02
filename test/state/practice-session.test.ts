@@ -3,7 +3,7 @@ import test from "node:test";
 import type { EntryRow, MetadataAttribute } from "../../src/data/db.js";
 import type { ListeningAnswer } from "../../src/domain/listening.js";
 import type { Question } from "../../src/domain/questions.js";
-import { createPracticeSessionState, firstAnswers, practiceReviewSoon, practiceStar, practiceStreak, shownMeaning, shownSentence, updatePracticeSession } from "../../src/state/practice-session.js";
+import { createPracticeSessionState, practiceReviewSoon, practiceStar, practiceStreak, shownMeaning, shownSentence, updatePracticeSession, wordProgress } from "../../src/state/practice-session.js";
 import { meaningQuestion } from "../support/questions.js";
 
 const context = { completedDay: "2026-11-07", workbook: { metadataAttributes: [] } };
@@ -171,21 +171,24 @@ test("Practice Session goes on after a mistake only once its answer was shown, a
   }
 });
 
-test("Practice Session keeps the first answer to every word, and the missed words for the results", () => {
+test("Practice Session tells words that were right the first time from corrected ones, and keeps the missed words for the results", () => {
   const words = [entry(1), entry(2), entry(3)];
   let state = apply(createPracticeSessionState(), { type: "started", questions: words.map(meaningQuestion) }).state;
-  assert.deepEqual(firstAnswers(state), [null, null, null]);
+  assert.deepEqual(wordProgress(state), [null, null, null]);
   state = answer(state, "wrong");
-  assert.deepEqual(firstAnswers(state), [false, null, null]);
-  assert.deepEqual(firstAnswers(apply(state, { type: "answerRetried" }).state), [null, null, null]);
+  assert.deepEqual(wordProgress(state), ["wrong", null, null]);
+  assert.deepEqual(wordProgress(apply(state, { type: "answerRetried" }).state), [null, null, null]);
   state = answer(advance(state), "word2");
   state = answer(advance(state), "word3");
-  state = answer(advance(state), "word1");
+  state = answer(advance(state), "wrong");
   assert.equal(state.phase, "retry");
-  assert.deepEqual(firstAnswers(state), [false, true, true]);
+  assert.deepEqual(wordProgress(state), ["wrong", "right", "right"]);
+  state = answer(advance(state), "word1");
+  assert.equal(state.retryNumber, 2);
+  assert.deepEqual(wordProgress(state), ["corrected", "right", "right"]);
   const saved = apply(advance(state), { type: "saveSucceeded", entries: words.map((word) => ({ ...word, testCount: 1 })) }).state;
   assert.deepEqual(saved.missed.map(({ entry: { id, testCount } }) => [id, testCount]), [[1, 1]]);
-  assert.deepEqual(firstAnswers(saved), [false, true, true]);
+  assert.deepEqual(wordProgress(saved), ["wrong", "right", "right"]);
   assert.deepEqual(apply(saved, { type: "started", questions: words.map(meaningQuestion) }).state.missed, []);
 });
 

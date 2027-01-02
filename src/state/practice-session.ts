@@ -133,11 +133,14 @@ export function practiceReviewSoon(state: Omit<PracticeSessionState, "phase"> & 
   return state.results.find((result) => result.entryId === entry.id)?.reviewSoon ?? false;
 }
 
-/** Whether each word was right the first time, or null for the words that have no answer yet. */
-export function firstAnswers(state: Pick<PracticeSessionState, "questions" | "results" | "missed"> & { phase: string }): Array<boolean | null> {
-  if (state.phase === "done") return state.questions.map((question) => !state.missed.includes(question));
-  const answers = new Map(state.results.map((result) => [result.entryId, result.answers[0]]));
-  return state.questions.map(({ entry }) => answers.get(entry.id) ?? null);
+/** How a word went so far: right the first time, wrong and then right in a retry round, or still wrong. */
+export type WordProgress = "right" | "corrected" | "wrong";
+
+/** The progress of each word, or null for the words that have no answer yet. Once the test is over, only the first answers count, so a corrected word is wrong again. */
+export function wordProgress(state: Pick<PracticeSessionState, "questions" | "results" | "missed"> & { phase: string }): Array<WordProgress | null> {
+  if (state.phase === "done") return state.questions.map((question) => state.missed.includes(question) ? "wrong" : "right");
+  const progress = new Map(state.results.map(({ entryId, answers }): [number, WordProgress] => [entryId, answers[0] ? "right" : answers.at(-1) ? "corrected" : "wrong"]));
+  return state.questions.map(({ entry }) => progress.get(entry.id) ?? null);
 }
 
 function requestSave(state: PracticeSessionState, completedDay: string): PracticeSessionTransition {
