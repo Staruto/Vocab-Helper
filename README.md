@@ -265,7 +265,7 @@ Last tested is the local calendar day of completion. The next deadline is that d
 
 Each test has a mode, which decides the words that it takes:
 
-- **Learn** takes new words first. When there are fewer than the test has room for, words to review fill it up.
+- **Learn** takes new words first, in the order you added them. When there are fewer than the test has room for, words to review fill it up.
 - **Review** takes only words that you have tested before. New words wait for a Learn test.
 
 `/setting` → **Test** holds the usual mode of a workbook, which is Learn at first. `/test` starts with it and can change it for one session, and `/test [count]` uses it as it is. In a Learn test, the first page also shows how many of its words are new. Without new words, both modes take the same words.
