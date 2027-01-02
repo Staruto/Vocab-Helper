@@ -6,12 +6,12 @@ import { TEST_TYPE_NAMES, type Question } from "../../domain/questions.js";
 import { shownReading } from "../../domain/related-words.js";
 import type { PracticeState } from "../../state/orchestration.js";
 import type { TtsProvider } from "../../tts/tts.js";
-import { comesBack, missedColumns, resultsLayout, TEST_WIDTH, typeScores, WRONG_COLOR } from "../display/practice-display.js";
+import { comesBack, missedColumns, resultsLayout, TEST_WIDTH, typeScores } from "../display/practice-display.js";
 import { buildWorkbookProgress, countWords } from "../display/workbook-display.js";
 import { playHints } from "../entry-hints.js";
 import { backend } from "../services.js";
 import { padLine, truncate } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, selectedRowTextColor, TABLE_LINE_COLOR } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, selectedRowTextColor, TABLE_LINE_COLOR, tierColor } from "../theme.js";
 import { useTerminalSize } from "../use-terminal-size.js";
 import type { TtsPlayback } from "../use-tts-playback.js";
 import { firstVisibleIndex, moreIndicator } from "../viewport.js";
@@ -26,10 +26,16 @@ const marker = (selected: boolean): string => selected ? " > " : "   ";
 /** Fits a column, with a space before the next one. */
 const cell = (text: string, width: number): string => padLine(truncate(text, width - 1), width);
 
-function MissedRow({ question: { entry, type }, reading, columns, selected }: { question: Question; reading: string; columns: ReturnType<typeof missedColumns>; selected: boolean }): JSX.Element {
+/** A missed word, in the color of the tier that it has after the test. */
+function MissedRow({ question: { entry, type }, reading, columns, selected, tierColors }: {
+  question: Question; reading: string; columns: ReturnType<typeof missedColumns>; selected: boolean; tierColors: boolean;
+}): JSX.Element {
+  const tier = tierColor(entry);
+  const wordColor = tierColors ? (selected ? selectedRowTextColor(tier) : tier) : selected ? SELECTED_TEXT_COLOR : "white";
   const gray = selected ? selectedRowTextColor(AUXILIARY_TEXT_COLOR) : AUXILIARY_TEXT_COLOR;
   return <Text backgroundColor={selected ? SELECTED_ROW_COLOR : undefined}>
-    <Text color={selected ? SELECTED_TEXT_COLOR : WRONG_COLOR} bold={selected}>{marker(selected)}{cell(entry.vocabulary, columns.word)}</Text>
+    <Text color={SELECTED_TEXT_COLOR} bold>{marker(selected)}</Text>
+    <Text color={wordColor} bold={selected}>{cell(entry.vocabulary, columns.word)}</Text>
     <Text color={gray}>{cell(reading, columns.reading)}</Text>
     <Text color="white">{padLine(entry.meanings.find((meaning) => meaning.trim())?.trim() ?? "-", columns.meaning)}{"  "}</Text>
     <Text color={gray}>{padLine(TEST_TYPE_NAMES[type], columns.type)}</Text>
@@ -45,6 +51,7 @@ export function PracticeResults({ practice, workbook, tagTypes, tts, playback, o
   const { width, height } = useTerminalSize();
   const { missed, score, questions } = practice;
   const [{ todayPracticeCount, dailyGoal }] = useState(() => backend.getWorkbook(workbook.id) ?? workbook); // Counts this test.
+  const [tierColors] = useState(() => backend.getTierColorsEnabled());
   const [selected, setSelected] = useState(0); // The row after the last missed word starts another test.
   const [opened, setOpened] = useState(false);
   const selectedEntry = missed.at(selected)?.entry;
@@ -85,7 +92,7 @@ export function PracticeResults({ practice, workbook, tagTypes, tts, playback, o
       {blank}
       {missed.length ? <>
         <Text color={AUXILIARY_TEXT_COLOR}>{marker(false)}{padLine("Missed words", columns.word + columns.reading + columns.meaning + 2)}{padLine("Type", columns.type)}{padLine("Next test", columns.nextTest)}</Text>
-        {missed.slice(first, first + layout.viewport).map((question, index) => <MissedRow key={question.entry.id} question={question} reading={readings[first + index]} columns={columns} selected={first + index === selected} />)}
+        {missed.slice(first, first + layout.viewport).map((question, index) => <MissedRow key={question.entry.id} question={question} reading={readings[first + index]} columns={columns} selected={first + index === selected} tierColors={tierColors} />)}
         {missed.length > layout.viewport ? <Text color={AUXILIARY_TEXT_COLOR}>{marker(false)}{moreIndicator(first, layout.viewport, missed.length)}</Text> : null}
       </> : <Text color={AUXILIARY_TEXT_COLOR}>{marker(false)}No missed words.</Text>}
       <Text color={TABLE_LINE_COLOR}>{"─".repeat(boxWidth)}</Text>

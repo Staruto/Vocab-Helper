@@ -5,8 +5,9 @@ import type { ListeningAnswer, MeaningChoice } from "../../domain/listening.js";
 import { TEST_TYPES, type Question, type TestType, type TypeScore } from "../../domain/questions.js";
 import { parseCollocations, shownReading } from "../../domain/related-words.js";
 import type { ExampleSentence } from "../../domain/styled-text.js";
+import type { WordProgress } from "../../state/practice-session.js";
 import { displayWidth, padLine, truncate, wrapSpans } from "../text-layout.js";
-import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, SHOWN_TEXT_COLOR, TABLE_LINE_COLOR, TAG_BADGE_COLOR } from "../theme.js";
+import { ACCENT_COLOR, AUXILIARY_TEXT_COLOR, DANGER_COLOR, HIGHLIGHT_COLOR, SELECTED_ROW_COLOR, SELECTED_TEXT_COLOR, SHOWN_TEXT_COLOR, TABLE_LINE_COLOR, TAG_BADGE_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { usableRows } from "../viewport.js";
 import { exampleLines, type EntrySpan } from "./entry-rows.js";
 
@@ -15,23 +16,25 @@ export const TEST_WIDTH = 124;
 
 export const RIGHT_COLOR = SHOWN_TEXT_COLOR;
 export const WRONG_COLOR = DANGER_COLOR;
+export const CORRECTED_COLOR = YELLOW_TIER_COLOR;
 
 const MAX_SEGMENT_WIDTH = 3;
 
 /**
- * A line with one segment per word: right or wrong the first time, being asked, or still to come. In a long test the segments
- * lose their gaps, and then share cells.
+ * A line with one segment per word: right the first time, corrected in a retry round, still wrong, being asked, or still to come.
+ * In a long test the segments lose their gaps, and then share cells. A shared cell shows what is left to do first.
  */
-export function practiceStrip(answers: ReadonlyArray<boolean | null>, current: number, width: number): EntrySpan[] {
-  const count = answers.length;
+export function practiceStrip(words: ReadonlyArray<WordProgress | null>, current: number, width: number): EntrySpan[] {
+  const count = words.length;
   const gap = count * 2 - 1 <= width ? " " : "";
   const segment = "━".repeat(gap ? Math.min(MAX_SEGMENT_WIDTH, Math.floor((width + 1) / count) - 1) : 1);
   const segments = Math.min(count, width);
   return Array.from({ length: segments }, (_, index) => {
     const from = Math.floor(index * count / segments);
     const to = Math.floor((index + 1) * count / segments);
-    const shared = answers.slice(from, to);
-    const color = current >= from && current < to ? ACCENT_COLOR : shared.includes(false) ? WRONG_COLOR : shared.includes(null) ? TABLE_LINE_COLOR : RIGHT_COLOR;
+    const shared = words.slice(from, to);
+    const color = current >= from && current < to ? ACCENT_COLOR : shared.includes("wrong") ? WRONG_COLOR
+      : shared.includes(null) ? TABLE_LINE_COLOR : shared.includes("corrected") ? CORRECTED_COLOR : RIGHT_COLOR;
     return { text: `${index ? gap : ""}${segment}`, color };
   });
 }

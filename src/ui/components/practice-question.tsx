@@ -5,7 +5,7 @@ import type { MeaningChoice } from "../../domain/listening.js";
 import { TEST_TYPE_NAMES, type Question, type TestType } from "../../domain/questions.js";
 import { fitTagBadges, visibleAssignedTagGroups } from "../../domain/tag-display.js";
 import type { PracticeState } from "../../state/orchestration.js";
-import { firstAnswers, shownMeaning, shownSentence } from "../../state/practice-session.js";
+import { shownMeaning, shownSentence, wordProgress } from "../../state/practice-session.js";
 import { answerLines, answerRows, CHOICE_ROWS, choiceLines, LISTENING_ROWS, listeningLines, practiceStrip, questionLayout, questionLines, questionRows, TEST_WIDTH, RIGHT_COLOR, VERDICT_WIDTH, WRONG_COLOR, type QuestionView } from "../display/practice-display.js";
 import type { EntrySpan } from "../display/entry-rows.js";
 import { displayWidth, padLine, rightLine, wrapSpans } from "../text-layout.js";
@@ -30,7 +30,7 @@ export function questionBox(width: number): { boxWidth: number; left: number; hi
 /** One segment for each word of the test, on the question page and on the results page. */
 export function PracticeStrip({ practice, width }: { practice: PracticeState; width: number }): JSX.Element {
   const asked = practice.answerShown ? -1 : practice.questions.findIndex(({ entry }) => entry.id === practice.current?.entry.id);
-  return <CenteredRow spans={practiceStrip(firstAnswers(practice), asked, Math.max(1, Math.min(TEST_WIDTH, width - 4)))} width={width} />;
+  return <CenteredRow spans={practiceStrip(wordProgress(practice), asked, Math.max(1, Math.min(TEST_WIDTH, width - 4)))} width={width} />;
 }
 
 export function CenteredRow({ spans, width }: { spans: EntrySpan[]; width: number }): JSX.Element {
