@@ -52,15 +52,16 @@ const MIN_FULL_HEIGHT = 20;
 const FULL_FIXED_ROWS = 7; // Title, progress line, question number, kind, two rules, and message.
 const PROMPT_ROWS = 3;
 const MIN_ANSWER_ROWS = 3; // The word, an example, and its translation.
-const MAX_ANSWER_ROWS = 6;
+const USUAL_ANSWER_ROWS = 6;
 const MAX_TOP_ROWS = 4;
 
 /**
  * Shares out the rows of the question page. The rows of the answer are kept free before there is one, so nothing jumps. The question
  * comes first, then the answer, and blank rows take what is left. A short terminal has one row for the hints, whatever is asked for.
- * `inputRows` are the rows between the two rules: one to type in, or the meanings to choose from.
+ * `inputRows` are the rows between the two rules: one to type in, or the meanings to choose from. An answer that needs more than the
+ * usual `answerRows` gets them from the free rows at the bottom, so the question stands in the same place for every word.
  */
-export function questionLayout(terminalRows: number, promptRows: number, wantedHintRows: number, inputRows = 1): QuestionLayout {
+export function questionLayout(terminalRows: number, promptRows: number, wantedHintRows: number, inputRows = 1, answerRows = USUAL_ANSWER_ROWS): QuestionLayout {
   const compact = terminalRows < MIN_FULL_HEIGHT;
   const hintRows = compact ? 1 : wantedHintRows;
   let left = Math.max(0, usableRows(terminalRows) - FULL_FIXED_ROWS - inputRows + (compact ? 1 : 0) - hintRows);
@@ -72,15 +73,17 @@ export function questionLayout(terminalRows: number, promptRows: number, wantedH
   const prompt = take(Math.max(1, Math.min(promptRows, left - MIN_ANSWER_ROWS)));
   const answer = take(MIN_ANSWER_ROWS);
   const [title, progress, kind] = [take(1), take(1), take(1)];
-  const moreAnswer = take(MAX_ANSWER_ROWS - MIN_ANSWER_ROWS);
+  const moreAnswer = take(USUAL_ANSWER_ROWS - MIN_ANSWER_ROWS);
   const spare = take(PROMPT_ROWS - prompt);
   const afterAnswer = take(1);
   const beforeAnswer = take(1);
   const moreProgress = take(2);
+  const topRows = take(Math.min(MAX_TOP_ROWS, Math.floor(left / 4)));
+  const longAnswer = take(answerRows - USUAL_ANSWER_ROWS);
   return {
-    topRows: Math.min(MAX_TOP_ROWS, Math.floor(left / 4)), compact,
+    topRows, compact,
     gaps: { title, progress: progress + moreProgress, kind, beforeAnswer, afterAnswer },
-    promptRows: prompt + spare, answerRows: answer + moreAnswer, hintRows,
+    promptRows: prompt + spare, answerRows: answer + moreAnswer + longAnswer, hintRows,
   };
 }
 
@@ -113,8 +116,9 @@ export type QuestionView = {
 
 /** The place of the word in a sentence. Lines do not break inside underscores. */
 const BLANK: EntrySpan = { text: "______", color: ACCENT_COLOR, background: SELECTED_ROW_COLOR, bold: true };
-/** Rows for one meaning below the answer line, and for the meaning that stands in for a missing translation. */
-const MAX_MEANING_ROWS = 2;
+/** Rows that each meaning below the answer line keeps when not all of them fit. */
+const SHORT_MEANING_ROWS = 2;
+/** Rows for the meaning that stands in for a missing translation. */
 const MAX_STAND_IN_ROWS = 3;
 
 /** Lines for the middle of the page, where a space at the end would move them to the left. */
@@ -123,11 +127,18 @@ function centeredLines(spans: EntrySpan[], maxRows: number, width: number): Entr
   return cutLines(lines, Math.max(0, maxRows), width);
 }
 
-/** Next to a translation, the meaning is a hint of one line, so that most questions have the same height. */
-function sentenceLines({ workbook, entry, meaningIndex, answerShown, width }: QuestionView, { sentence, translation }: ExampleSentence, maxRows: number): EntrySpan[][] {
-  const meaning = meaningIndex === null ? [] : centeredLines([
+/** The meaning below a sentence. Next to a translation it is a hint of one line, so that most questions have the same height. */
+function sentenceMeaning({ workbook, entry, width }: QuestionView, meaningIndex: number, translation: string): { lines: EntrySpan[][]; maxRows: number } {
+  const lines = centeredLines([
     { text: `${workbook.meaningAttributes[meaningIndex]?.label ?? "Meaning"}: `, color: AUXILIARY_TEXT_COLOR }, { text: entry.meanings[meaningIndex]?.trim() || "-", color: "white" },
-  ], Math.min(translation ? 1 : MAX_STAND_IN_ROWS, maxRows - 1), width);
+  ], Infinity, width);
+  return { lines, maxRows: translation ? 1 : MAX_STAND_IN_ROWS };
+}
+
+function sentenceLines(view: QuestionView, { sentence, translation }: ExampleSentence, maxRows: number): EntrySpan[][] {
+  const { meaningIndex, answerShown, width } = view;
+  const hint = meaningIndex === null ? null : sentenceMeaning(view, meaningIndex, translation);
+  const meaning = hint ? cutLines(hint.lines, Math.max(0, Math.min(hint.maxRows, maxRows - 1)), width) : [];
   const text = centeredLines(sentence.map((span): EntrySpan => {
     if (span.highlight) return answerShown ? { text: span.text, color: HIGHLIGHT_COLOR, bold: true } : BLANK;
     return span.translation ? { text: span.text, color: AUXILIARY_TEXT_COLOR, italic: true } : { text: span.text, color: "white", bold: true };
@@ -206,28 +217,46 @@ export function choiceLines(choices: readonly MeaningChoice[], { right, chosen, 
   }), unknown];
 }
 
+/** What gives up rows when the answer does not fit, in this order, and how many rows it keeps. */
+const ANSWER_CUTS = [["gap", 0], ["meaning", SHORT_MEANING_ROWS], ["translation", 1], ["sentence", 2], ["meaning", 0], ["sentence", 1], ["translation", 0], ["sentence", 0]] as const;
+
 /**
  * What the page shows once the answer is out. After a meaning: the word, another of its meanings, and an example, or its collocations when it
- * has none. When rows are short, the meaning goes first. After a sentence: the word with its tags, and the meanings that are not on the page.
+ * has none. When rows are short, the blank row goes first, and then the meaning. After a sentence: the word with its tags, and the meanings
+ * that the page does not show in full.
  */
 export function answerLines(view: QuestionView, maxRows: number): EntrySpan[][] {
   const { workbook, entry, tags, sentence, meaningIndex, width } = view;
   if (maxRows <= 0) return [];
   const fields = workbook.metadataAttributes;
   const word = wordLine(view, sentence ? tags : "");
-  const others = meaningIndex === null ? entry.meanings : [...entry.meanings.slice(meaningIndex + 1), ...entry.meanings.slice(0, meaningIndex)];
-  const meanings = others.filter((text) => text.trim()).map((text) => cutLines(wrapSpans([{ text: text.trim(), color: "white" }], width), MAX_MEANING_ROWS, width));
-  if (sentence) return [word, ...cutLines(meanings.flat(), maxRows - 1, width)];
+  const hint = sentence && meaningIndex !== null ? sentenceMeaning(view, meaningIndex, sentence.translation) : null;
+  const hintIsCut = hint !== null && hint.lines.length > hint.maxRows;
+  const others = meaningIndex === null || hintIsCut ? entry.meanings : [...entry.meanings.slice(meaningIndex + 1), ...entry.meanings.slice(0, meaningIndex)];
+  const meanings = others.filter((text) => text.trim()).map((text) => wrapSpans([{ text: text.trim(), color: "white" }], width));
+  if (sentence) {
+    const fits = 1 + meanings.flat().length <= maxRows;
+    return [word, ...cutLines((fits ? meanings : meanings.map((lines) => cutLines(lines, SHORT_MEANING_ROWS, width))).flat(), maxRows - 1, width)];
+  }
   const example = exampleValues(fields, entry).at(0);
   const parts = {
     meaning: meanings.at(0) ?? [],
     ...(example ? exampleLines(example, entry.vocabulary, width) : { sentence: collocationLines(presetValue(fields, entry, "common_collocations"), width), translation: [] }),
   };
-  const rows = { meaning: parts.meaning.length, sentence: Math.min(2, parts.sentence.length), translation: Math.min(1, parts.translation.length) };
-  for (const part of ["meaning", "meaning", "sentence", "translation", "sentence"] as const) {
-    if (1 + rows.meaning + rows.sentence + rows.translation > maxRows && rows[part]) rows[part]--;
+  const rows = { meaning: parts.meaning.length, gap: parts.meaning.length && parts.sentence.length ? 1 : 0, sentence: parts.sentence.length, translation: parts.translation.length };
+  let missing = 1 + rows.meaning + rows.gap + rows.sentence + rows.translation - maxRows;
+  for (const [part, kept] of ANSWER_CUTS) {
+    const cut = Math.max(0, Math.min(missing, rows[part] - kept));
+    rows[part] -= cut;
+    missing -= cut;
   }
-  return [word, ...(["meaning", "sentence", "translation"] as const).flatMap((part) => rows[part] ? cutLines(parts[part], rows[part], width) : [])];
+  const shown = (part: "meaning" | "sentence" | "translation"): EntrySpan[][] => rows[part] ? cutLines(parts[part], rows[part], width) : [];
+  return [word, ...shown("meaning"), ...(rows.gap ? [[]] : []), ...shown("sentence"), ...shown("translation")];
+}
+
+/** Rows that the answer needs for all of its text, whichever meaning is on the page, so that nothing moves when that changes. */
+export function answerRows(view: QuestionView): number {
+  return Math.max(...[null, ...view.entry.meanings.keys()].map((meaningIndex) => answerLines({ ...view, meaningIndex }, Infinity).length));
 }
 
 function collocationLines(value: string, width: number): EntrySpan[][] {

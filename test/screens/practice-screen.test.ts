@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { VocabularyRepository } from "../../src/data/db.js";
 import { defaultTtsConfigDirectory, DEFAULT_VOICEVOX_ENDPOINT, TtsEngineConfigStore } from "../../src/tts/tts-engine-config.js";
+import { presetAttributes } from "../support/questions.js";
 import { DOWN, ENTER, ESC, leaveTest, UP, withTui } from "../support/tui.js";
 
 test("vocabulary and practice details report a saved VOICEVOX voice reset and support normal navigation", { timeout: 30_000 }, async () => {
@@ -194,3 +195,17 @@ test("the results show today's goal, open a missed word, and start another test"
   await key(ENTER, /Question 1 of 7/);
   assert.match(await leaveTest(key), /Today 7\/4/);
 }));
+
+test("a long answer is shown in full below its question, and moves nothing when it appears", { timeout: 30_000 }, () => withTui(36, (repository) => {
+  const workbook = repository.createWorkbook("Long", "日本語", "JP", [{ position: 1, label: "English", languageCode: "EN" }, { position: 2, label: "Chinese", languageCode: "ZH" }]);
+  repository.addEntry(workbook.id, "閉まる", "to close", ["to close", "关上"], presetAttributes(workbook, { example_sentence_1: `ドアが{閉まり}ます。 (${"The door closes. ".repeat(40)}That is all.)` }));
+}, async ({ key }) => {
+  await key(ENTER, /Page 1\/1/);
+  await key("/test 1", /\/test 1/);
+  await key(ENTER, /Question 1 of 1/);
+  const asked = await key("閉まる", /> 閉まる/);
+  const answered = await key(ENTER, /Correct!/);
+  assert.match(answered, /\n +閉まる *\n +关上 *\n *\n +ドアが閉まります。 *\n +The door closes\. [^…]*That is all\./);
+  const rowOf = (page: string, text: RegExp) => page.split("\n").findIndex((line) => text.test(line));
+  for (const text of [/Question 1 of 1/, /to close/, /> 閉まる/, /Esc leave/]) assert.equal(rowOf(answered, text), rowOf(asked, text), String(text));
+}, 130));
