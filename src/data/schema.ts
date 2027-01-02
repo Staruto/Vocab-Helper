@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reviewDeadline } from "../domain/calendar.js";
 import { LANGUAGE_PRESET_DEFINITIONS, VERB_PAIR_PRESET } from "../domain/language-presets.js";
 
-export const CURRENT_SCHEMA_VERSION = 25;
+export const CURRENT_SCHEMA_VERSION = 26;
 
 export type SchemaMigration = {
   version: number;
@@ -466,6 +466,19 @@ SCHEMA_MIGRATIONS.push({
   version: 25,
   apply(db) {
     db.exec("ALTER TABLE workbooks ADD COLUMN test_mode TEXT NOT NULL DEFAULT 'learn' CHECK (test_mode IN ('learn', 'review'));");
+  },
+});
+
+SCHEMA_MIGRATIONS.push({
+  version: 26,
+  apply(db) {
+    // SQLite cannot change the check of a column, so a new column takes its place.
+    db.exec(`
+      ALTER TABLE workbooks RENAME COLUMN test_mode TO old_test_mode;
+      ALTER TABLE workbooks ADD COLUMN test_mode TEXT NOT NULL DEFAULT 'learn' CHECK (test_mode IN ('learn', 'review', 'auto'));
+      UPDATE workbooks SET test_mode = old_test_mode;
+      ALTER TABLE workbooks DROP COLUMN old_test_mode;
+    `);
   },
 });
 

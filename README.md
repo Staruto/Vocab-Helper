@@ -267,8 +267,11 @@ Each test has a mode, which decides the words that it takes:
 
 - **Learn** takes new words first, in the order you added them. When there are fewer than the test has room for, words to review fill it up.
 - **Review** takes only words that you have tested before. New words wait for a Learn test.
+- **Auto** takes as many new words a day as the workbook's daily goal, and then only words to review. With a goal of 30 and 15 words per test, the first two tests of the day ask new words, and the next ones are reviews. When the goal is reached within a test, reviews fill up the rest of it: with a goal of 40, the third test has 10 new words and 5 reviews.
 
-`/setting` → **Test** holds the usual mode of a workbook, which is Learn at first. `/test` starts with it and can change it for one session, and `/test [count]` uses it as it is. In a Learn test, the first page also shows how many of its words are new. Without new words, both modes take the same words.
+Auto counts the words that had their first test that day, in any mode. To learn more after that, change the test to Learn. Without a daily goal, Auto works like Learn.
+
+`/setting` → **Test** holds the usual mode of a workbook, which is Learn at first. `/test` starts with it and can change it for one session, and `/test [count]` uses it as it is. In a Learn or Auto test, the first page also shows how many of its words are new. Without new words, every mode takes the same words.
 
 Words to review come in this order: those [marked to review soon](#review-soon) whose day has come, then those due today or earlier, then future ones to fill the session, with future starred words and then marked words still waiting last. Higher Error Count takes priority within due and future groups, with random ties.
 
@@ -355,7 +358,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
-- Version 3.19.0 upgrades the database to schema 25, which stores the mode of each workbook's tests. It is Learn for existing workbooks. Databases upgraded to schema 25 require VocabHelper 3.19.0 or newer.
+- Version 3.19.0 upgrades the database to schema 26, which stores the mode of each workbook's tests. It is Learn for existing workbooks. Databases upgraded to schema 26 require VocabHelper 3.19.0 or newer.
 - Version 3.18.0 upgrades the database to schema 24, which stores whether the practice profile shows the chart of coming reviews. Databases upgraded to schema 24 require VocabHelper 3.18.0 or newer.
 - Version 3.16.0 upgrades the database to schema 23, which stores the type and result of every test, and the types and number of words of each workbook's tests. Earlier tests of a word count as Meaning tests; only the last one is known. Sentence questions are on for existing workbooks. Databases upgraded to schema 23 require VocabHelper 3.16.0 or newer.
 - Version 3.14.0 upgrades the database to schema 22, which stores whether each workbook uses longer waits. It is on for existing workbooks. Databases upgraded to schema 22 require VocabHelper 3.14.0 or newer.

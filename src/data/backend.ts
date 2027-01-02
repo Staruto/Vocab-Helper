@@ -103,6 +103,7 @@ export class VocabularyBackend {
   getEntryStats(entryId: number) { return this.repository.getEntryStats(entryId); }
   completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] { return this.repository.completePracticeSession(workbookId, results, completedDay); }
   listPracticeOrder(workbookId: number): PracticeWord[] { return this.repository.listPracticeOrder(workbookId); }
+  countLearnedToday(workbookId: number): number { return this.repository.countLearnedToday(workbookId); }
   listPracticeQuestions(workbookId: number, words: PracticeWord[], types: TestType[]): Question[] { return this.repository.listPracticeQuestions(workbookId, words, types); }
   selectPracticeQuestions(workbookId: number, settings: TestSettings): Question[] { return this.repository.selectPracticeQuestions(workbookId, settings); }
   listTypeResults(entryId: number): TypeResult[] { return this.repository.listTypeResults(entryId); }

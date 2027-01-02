@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { WorkbookRow } from "../../data/db.js";
-import { TEST_MODE_DETAILS, TEST_MODE_NAMES, TEST_MODE_TASKS, TEST_TYPES, TEST_TYPE_DETAILS, TEST_TYPE_NAMES, TEST_TYPE_TASKS, wordsForMode, workbookTestTypes, type Question, type TestSettings, type TestType } from "../../domain/questions.js";
+import { newWordsLeft, stepMode, TEST_MODE_DETAILS, TEST_MODE_NAMES, TEST_TYPES, TEST_TYPE_DETAILS, TEST_TYPE_NAMES, TEST_TYPE_TASKS, wordsForMode, workbookTestTypes, type Question, type TestMode, type TestSettings, type TestType } from "../../domain/questions.js";
 import type { TtsProvider } from "../../tts/tts.js";
 import { EntryPageRow } from "../components/entry-details.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
@@ -27,7 +27,7 @@ const NARROW_COLUMNS: Columns = { name: 12, value: 10, words: 12 };
 
 const TYPE_RULE = "Each word gets new types first, then missed ones, then its oldest one.";
 const NEW_BY_MEANING = "New words start with Meaning, also when it is off.";
-const NO_NEW_WORDS = "No new words are left, so Learn and Review ask the same words.";
+const NO_NEW_WORDS = "No new words are left, so every mode asks the same words.";
 const DETAILS = {
   words: "One question for each word. /test 30 starts with 30 words at once.",
   start: "These come from Settings, Test. Changes here are for this test only.",
@@ -46,6 +46,22 @@ export function askableTypes(workbook: WorkbookRow, tts: TtsProvider): TestType[
   return askable.length ? askable : ["meaning"];
 }
 
+function newWordsText(count: number): string { return `${count} new ${count === 1 ? "word" : "words"}`; }
+
+/** What a mode asks, in a few words. Without a daily goal, Auto is the same as Learn. */
+function modeTask(mode: TestMode, dailyGoal: number | null): string {
+  if (mode === "review") return "reviews only, no new words";
+  return mode === "learn" || dailyGoal === null ? "new words first, then reviews" : `${newWordsText(dailyGoal)} a day, then reviews`;
+}
+
+/** What a mode asks, in full. For Auto, this is how far today's new words are. */
+function modeDetail(mode: TestMode, dailyGoal: number | null, learnedToday: number): string {
+  if (mode !== "auto") return TEST_MODE_DETAILS[mode];
+  if (dailyGoal === null) return "Without a daily goal, Auto asks new words first, like Learn.";
+  return newWordsLeft(dailyGoal, learnedToday) ? `Up to ${newWordsText(dailyGoal)} a day, ${learnedToday} so far today. Reviews fill up the rest.`
+    : `Today's ${newWordsText(dailyGoal)} ${dailyGoal === 1 ? "is" : "are"} done, so Auto asks only reviews.`;
+}
+
 /** Which words Meaning asks for while it is off: new ones, and those that the other types cannot ask for. */
 function meaningStepsIn(newWords: number, words: number): string {
   return !newWords ? "only for words without a sentence" : newWords === words ? "only for new words" : "new words and ones without a sentence";
@@ -58,10 +74,12 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
   const { width, height } = useTerminalSize();
   // The words and their draws stay the same while the settings change, and the test asks exactly these questions.
   const [order] = useState(() => backend.listPracticeOrder(workbook.id));
+  const [learnedToday] = useState(() => backend.countLearnedToday(workbook.id));
   const [{ due, rest }] = useState(() => workbookDetail(backend.listWorkbooks().find(({ id }) => id === workbook.id)!));
   const [settings, setSettings] = useState<TestSettings>({ ...workbook.testSettings, types: askableTypes(workbook, tts) });
-  const available = wordsForMode(order, settings.mode).length;
-  const questions = useMemo(() => backend.listPracticeQuestions(workbook.id, wordsForMode(order, settings.mode).slice(0, settings.words), settings.types), [workbook.id, order, settings]);
+  const words = wordsForMode(order, settings.mode, newWordsLeft(workbook.dailyGoal, learnedToday));
+  const available = words.length;
+  const questions = useMemo(() => backend.listPracticeQuestions(workbook.id, words.slice(0, settings.words), settings.types), [workbook.id, order, settings]);
   const newWords = questions.filter(({ entry }) => entry.lastTested === null).length;
   const types = workbookTestTypes(workbook);
   const rows = ["mode", ...types, "words", "start"] as const;
@@ -73,7 +91,7 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
   function change(step: 1 | -1): void {
     setNotice("");
     if (row === "start" || (row === "listening" && problem) || (row === "words" && !available)) return;
-    if (row === "mode") return setSettings({ ...settings, mode: settings.mode === "learn" ? "review" : "learn" });
+    if (row === "mode") return setSettings({ ...settings, mode: stepMode(settings.mode, step) });
     if (row === "words") return setSettings({ ...settings, words: stepWords(questions.length, step, available) });
     const next = types.filter((type) => (type === row) !== settings.types.includes(type));
     if (next.length) setSettings({ ...settings, types: next });
@@ -96,7 +114,7 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
   const blank = <BlankRows count={compact ? 0 : 1} />;
   const today = `today ${workbook.todayPracticeCount}${workbook.dailyGoal === null ? "" : `/${workbook.dailyGoal}`}`;
   const detail = row === "listening" && problem ? problem : !available ? ONLY_NEW_WORDS : row === "words" || row === "start" ? DETAILS[row]
-    : row === "mode" ? order.some(({ isNew }) => isNew) ? TEST_MODE_DETAILS[settings.mode] : NO_NEW_WORDS
+    : row === "mode" ? order.some(({ isNew }) => isNew) ? modeDetail(settings.mode, workbook.dailyGoal, learnedToday) : NO_NEW_WORDS
     : !hasTasks(columns) ? TEST_TYPE_DETAILS[row] : newWords && !settings.types.includes("meaning") ? NEW_BY_MEANING : TYPE_RULE;
   const detailWidth = Math.max(1, boxWidth - MARKER_WIDTH);
   const detailLines = wrapSpans([{ text: notice || detail, color: notice ? undefined : AUXILIARY_TEXT_COLOR }], detailWidth);
@@ -112,8 +130,8 @@ export function PracticeStartScreen({ workbook, tts, onStart, onCancel, onQuit }
       <SettingRow focused={row === "mode"} width={boxWidth} cells={[
         { text: rowMarker(row === "mode") + "Mode".padEnd(columns.name) },
         { text: `‹ ${TEST_MODE_NAMES[settings.mode]} ›`.padEnd(columns.value) },
-        { text: (settings.mode === "learn" ? `${newWords} new` : "").padEnd(columns.words), color: newWords ? undefined : AUXILIARY_TEXT_COLOR },
-        { text: hasTasks(columns) ? TEST_MODE_TASKS[settings.mode] : "", color: AUXILIARY_TEXT_COLOR },
+        { text: (settings.mode === "review" ? "" : `${newWords} new`).padEnd(columns.words), color: newWords ? undefined : AUXILIARY_TEXT_COLOR },
+        { text: hasTasks(columns) ? modeTask(settings.mode, workbook.dailyGoal) : "", color: AUXILIARY_TEXT_COLOR },
       ]} />
       {blank}
       <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{rowMarker(false)}{"Test type".padEnd(columns.name + columns.value)}In this test</Text>

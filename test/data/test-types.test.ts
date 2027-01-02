@@ -111,6 +111,44 @@ test("a Learn test takes new words in the order they were added", () => {
   });
 });
 
+test("Auto takes as many new words a day as the daily goal, and then only reviews", (t) => {
+  const setToday = (day: number) => t.mock.timers.setTime(new Date(2026, 9, day, 12).getTime());
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 9, 20, 12) });
+  withRepository(({ repository, workbook, add }) => {
+    const old = ["a", "b", "c", "d"].map(add);
+    repository.completePracticeSession(workbook.id, old.map((entryId) => ({ entryId, answers: [true] })), "2026-10-01");
+    const fresh = Array.from({ length: 9 }, (_, index) => add(`new-${index}`));
+    /** Takes a whole test of 3 words, and tells which new words it had. */
+    const test = (mode: TestMode): number[] => {
+      const ids = repository.selectPracticeQuestions(workbook.id, { mode, types: ["meaning"], words: 3 }).map(({ entry }) => entry.id);
+      assert.equal(ids.length, 3); // Reviews fill up what the new words leave.
+      const taken = ids.filter((id) => repository.getEntry(id)!.lastTested === null).sort((a, b) => a - b);
+      repository.completePracticeSession(workbook.id, ids.map((entryId) => ({ entryId, answers: [false, true] })), `2026-10-${new Date().getDate()}`);
+      return taken.map((id) => fresh.indexOf(id));
+    };
+    repository.setWorkbookDailyGoal(workbook.id, 4);
+    assert.deepEqual([test("auto"), test("auto"), test("auto")], [[0, 1, 2], [3], []]);
+    assert.equal(repository.countLearnedToday(workbook.id), 4); // Not the reviews.
+    setToday(21);
+    assert.equal(repository.countLearnedToday(workbook.id), 0);
+    assert.deepEqual([test("review"), test("learn"), test("auto"), test("auto")], [[], [4, 5, 6], [7], []]); // New words of a Learn test count too.
+    repository.setWorkbookDailyGoal(workbook.id, null);
+    assert.deepEqual(test("auto"), [8]); // Without a goal, like Learn.
+  });
+});
+
+test("workbooks keep their mode when Auto is added", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    runSchemaMigrations(db, SCHEMA_MIGRATIONS.filter(({ version }) => version <= 25));
+    for (const mode of ["learn", "review"]) db.prepare("INSERT INTO workbooks (name, vocabulary_kind, vocabulary_label, preset_enabled, created_at, updated_at, test_mode) VALUES (?, 'non_language', 'Word', 0, '', '', ?)").run(mode, mode);
+    runSchemaMigrations(db);
+    assert.deepEqual(db.prepare("SELECT name, test_mode FROM workbooks ORDER BY id").all().map((row) => Object.values(row)), [["learn", "learn"], ["review", "review"]]);
+    db.exec("UPDATE workbooks SET test_mode = 'auto'");
+    assert.throws(() => db.exec("UPDATE workbooks SET test_mode = 'relax'"), /CHECK/);
+  } finally { db.close(); }
+});
+
 test("the types of one test can be others than the saved ones, and only its mode leaves new words out", () => {
   withRepository(({ repository, workbook, add, practice }) => {
     const [tested, other, fresh] = ["机", "椅子", "本"].map(add);
@@ -170,7 +208,7 @@ test("the test settings are saved for one workbook, and must leave something to 
     assert.deepEqual(settings(workbook.id), { mode: "learn", types: ["meaning", "sentence"], words: 5 });
     for (const types of [[], ["meaning", "singing"]]) assert.throws(() => save("learn", types, 15), /At least one test type/);
     for (const words of [0, -1, 1.5, Number.NaN]) assert.throws(() => save("learn", ["meaning"], words), /positive whole number/);
-    assert.throws(() => save("relax", ["meaning"], 15), /Learn or Review/);
+    assert.throws(() => save("relax", ["meaning"], 15), /Learn, Review, or Auto/);
     assert.deepEqual(settings(workbook.id), { mode: "learn", types: ["meaning", "sentence"], words: 5 });
   });
 });

@@ -8,7 +8,7 @@ import { createPresetAttributes, isActiveAttribute } from "../domain/attributes.
 import { entryContentMatches, planImport, preserveInactiveAttributes } from "../domain/import-plan.js";
 import { LIST_ORDER_OPTIONS, type ListOrder } from "../domain/list-order.js";
 import { alignEntries, type OtherWords } from "../domain/other-words.js";
-import { planQuestions, TEST_MODES, TEST_TYPES, typeResults, wordsForMode, type PracticeWord, type Question, type TestMode, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
+import { newWordsLeft, planQuestions, TEST_MODES, TEST_TYPES, typeResults, wordsForMode, type PracticeWord, type Question, type TestMode, type TestSettings, type TestType, type TypeHistory, type TypeResult, type TypeScore } from "../domain/questions.js";
 import type { SavedWord } from "../domain/saved-words.js";
 import { knownStreak, LIKELY_KNOWN_STREAK, nextStreak } from "../domain/streak.js";
 export { LANGUAGE_PRESET_DEFINITIONS } from "../domain/language-presets.js";
@@ -428,7 +428,7 @@ export class VocabularyRepository {
     if (tts?.providerId === "null") throw new ValidationError("TTS provider ID must identify an engine.");
     const name = changes.name === undefined ? undefined : trimRequired(changes.name, "Workbook name");
     assertDailyGoal(changes.dailyGoal ?? null);
-    if (changes.test && !TEST_MODES.includes(changes.test.mode)) throw new ValidationError("The test mode must be Learn or Review.");
+    if (changes.test && !TEST_MODES.includes(changes.test.mode)) throw new ValidationError("The test mode must be Learn, Review, or Auto.");
     if (changes.test && (!changes.test.types.length || changes.test.types.some((type) => !TEST_TYPES.includes(type)))) throw new ValidationError("At least one test type must be on.");
     if (changes.test && (!Number.isSafeInteger(changes.test.words) || changes.test.words <= 0)) throw new ValidationError("Words per test must be a positive whole number.");
     transaction(this.db, () => {
@@ -815,6 +815,12 @@ export class VocabularyRepository {
       CASE WHEN s.last_tested IS NULL THEN e.id END, CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM()`).all(workbookId, today, today) as Array<{ id: number; is_new: number }>;
     return rows.map((row) => ({ id: Number(row.id), isNew: Boolean(row.is_new), draw: Math.random() }));
   }
+  /** How many words of a workbook had their first test today. */
+  countLearnedToday(workbookId: number): number {
+    const row = this.db.prepare(`SELECT COUNT(*) AS learned FROM (SELECT h.entry_id FROM entry_test_history h JOIN entries e ON e.id = h.entry_id
+      WHERE e.workbook_id = ? GROUP BY h.entry_id HAVING MIN(h.practice_day) = ?)`).get(workbookId, localCalendarDay()) as { learned: number };
+    return Number(row.learned);
+  }
   /** One question for each of these words, in random order. */
   listPracticeQuestions(workbookId: number, words: PracticeWord[], types: TestType[]): Question[] {
     const workbook = this.requireWorkbook(workbookId);
@@ -822,7 +828,8 @@ export class VocabularyRepository {
   }
   /** The questions of a test with these settings. */
   selectPracticeQuestions(workbookId: number, { mode, types, words }: TestSettings): Question[] {
-    return this.listPracticeQuestions(workbookId, wordsForMode(this.listPracticeOrder(workbookId), mode).slice(0, words), types);
+    const newLeft = newWordsLeft(this.requireWorkbook(workbookId).dailyGoal, this.countLearnedToday(workbookId));
+    return this.listPracticeQuestions(workbookId, wordsForMode(this.listPracticeOrder(workbookId), mode, newLeft).slice(0, words), types);
   }
 
   private adjustPriority(entryId: number, increase: boolean): EntryRow {
