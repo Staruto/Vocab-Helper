@@ -7,7 +7,7 @@ import { localCalendarDay } from "../domain/calendar.js";
 import type { Question, TestSettings } from "../domain/questions.js";
 import { TtsRouter } from "../tts/tts.js";
 import { createTtsProviderCatalog, createTtsVoicePreview, NULL_TTS_PROVIDER_ID, providerIdForEditor } from "../tts/tts-catalog.js";
-import { backend, pictureTrialCapabilities, ttsEngineConfig, ttsStatus } from "./services.js";
+import { backend, ttsEngineConfig, ttsStatus } from "./services.js";
 import { leaveAlternateScreen } from "./terminal.js";
 import { VocabularyScreen } from "./screens/vocabulary-screen.js";
 import { PracticeProfileScreen } from "./screens/practice-profile-screen.js";
@@ -29,7 +29,7 @@ type AppScreen =
   | { kind: "view"; workbook: WorkbookRow; entryId: number; editing?: boolean; listContext?: VocabularyListContext; /** The workbook whose list is open. The entry can be from another one. */ home: WorkbookRow; /** The entries whose links led here, the first one opened from the list. */ trail?: TrailStop[] }
   | { kind: "profile"; workbook: WorkbookRow }
   | { kind: "practice-start"; workbook: WorkbookRow }
-  | { kind: "practice"; workbook: WorkbookRow; settings: TestSettings; questions?: Question[]; /** A test of the words with a picture, which is not saved. */ trial?: boolean }
+  | { kind: "practice"; workbook: WorkbookRow; settings: TestSettings; questions?: Question[] }
   | { kind: "vocab"; workbook: WorkbookRow; listContext?: VocabularyListContext };
 function createTtsRouter(): TtsRouter {
   const { enabled, providerId } = backend.getTtsSettings();
@@ -134,8 +134,7 @@ export function App(): JSX.Element {
   }
 
   /** Without a number of words, the settings come first, unless there are no words to ask. */
-  function startPractice(workbook: WorkbookRow, count?: number | "pictures"): void {
-    if (count === "pictures") return setScreen({ kind: "practice", workbook: { ...workbook, name: `${workbook.name} (pictures, not saved)` }, settings: workbook.testSettings, trial: true });
+  function startPractice(workbook: WorkbookRow, count?: number): void {
     if (count === undefined && workbook.wordCount) setScreen({ kind: "practice-start", workbook });
     else setScreen({ kind: "practice", workbook, settings: { mode: workbook.testSettings.mode, types: askableTypes(workbook, tts), words: count ?? workbook.testSettings.words } });
   }
@@ -148,7 +147,7 @@ export function App(): JSX.Element {
 
   if (screen.kind === "practice-start") return <PracticeStartScreen workbook={screen.workbook} tts={tts} onStart={(settings, questions) => setScreen({ kind: "practice", workbook: screen.workbook, settings, questions })} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
 
-  if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} settings={screen.settings} questions={screen.questions} tts={tts} capabilities={screen.trial ? pictureTrialCapabilities : undefined} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
+  if (screen.kind === "practice") return <PracticeScreen workbook={screen.workbook} settings={screen.settings} questions={screen.questions} tts={tts} onCancel={() => setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit} />;
 
   if (screen.kind === "settings") {
     return <SettingsScreen workbook={screen.workbook} backend={backend} initialSection={screen.section} onCancel={() => screen.fromMenu ? backToMenu(screen.workbook.id) : setScreen({ kind: "vocab", workbook: refreshWorkbook(screen.workbook.id) })} onQuit={quit}

@@ -6,7 +6,7 @@ import { meaningChoices, type ListeningAnswer } from "../../domain/listening.js"
 import type { Question, TestSettings } from "../../domain/questions.js";
 import { starAdvice, type StarAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
-import { createInitialState, type Intent, type OrchestrationCapabilities, type PracticeState } from "../../state/orchestration.js";
+import { createInitialState, type Intent, type PracticeState } from "../../state/orchestration.js";
 import { practiceReviewSoon, practiceStar, practiceStreak, shownMeaning, startsWithoutMeaning } from "../../state/practice-session.js";
 import type { TtsProvider } from "../../tts/tts.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
@@ -74,9 +74,9 @@ function buildKeyHints(practice: PracticeState, choiceCount: number, workbook: W
 }
 
 /** A test, from its first question to its results. Another test after it has the same settings. */
-export function PracticeScreen({ workbook, settings, questions, tts, capabilities = orchestrationCapabilities, onCancel, onQuit }: {
+export function PracticeScreen({ workbook, settings, questions, tts, onCancel, onQuit }: {
   workbook: WorkbookRow; settings: TestSettings; /** The questions of the first test, if they are already chosen. */ questions?: Question[];
-  tts: TtsProvider; /** Where the test gets its words and saves its results. */ capabilities?: OrchestrationCapabilities; onCancel: () => void; onQuit: () => void;
+  tts: TtsProvider; onCancel: () => void; onQuit: () => void;
 }): JSX.Element {
   const { width, height } = useTerminalSize();
   const [savedWords] = useState(() => backend.listSavedWords(workbook.id));
@@ -89,7 +89,7 @@ export function PracticeScreen({ workbook, settings, questions, tts, capabilitie
   const { current } = practice;
   const playback = useTtsPlayback(tts);
   useLayoutEffect(() => {
-    const nextController = createOrchestrationController(initialState, capabilities, setOrchestration);
+    const nextController = createOrchestrationController(initialState, orchestrationCapabilities, setOrchestration);
     controller.current = nextController;
     if (questions) dispatch({ type: "practiceStarted", questions: withPictures(workbook, questions) });
     else startTest();

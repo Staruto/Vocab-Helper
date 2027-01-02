@@ -11,7 +11,7 @@ A modern TypeScript TUI for vocabulary memorization.
 - Permanent language preset fields with independent activation and list visibility
 - Workbook tag types with optional list and practice badges
 - Prioritized practice with learning statistics
-- Pictures for a few words, as a trial
+- Pictures in place of the meaning for a few words
 - Normalized SQLite storage
 - Previewed labeled-text imports into the open workbook, from a UTF-8 file or pasted text
 - Exports of one word to the clipboard, or of a whole workbook to a file, as the same text
@@ -294,11 +294,9 @@ Writing the word only in kana is **Not counted**: the page says so, and you can 
 
 ### Pictures
 
-This is a trial with a few words. When a word has a picture, a Meaning question shows the picture in place of the meaning, and Tab shows the meaning below it. The answer always shows both. The picture is also beside the fields on the word's page, in windows at least 123 columns wide. **Ctrl+O** opens it in the system's photo viewer.
+A few words have a picture. When a word has one, a Meaning question shows the picture in place of the meaning, and Tab shows the meaning below it. The answer always shows both. The picture is also beside the fields on the word's page, in windows at least 123 columns wide. **Ctrl+O** opens it in the system's photo viewer.
 
-`/test pictures` asks all words of the workbook that have a picture. Nothing of this test is saved, so it can be tried at any time.
-
-The terminal draws the pictures as [Sixel](https://en.wikipedia.org/wiki/Sixel) images. Windows Terminal can do this since version 1.22. The app asks the terminal when it starts, and in one that cannot, or in a window with fewer than 35 rows, every question shows its meaning as usual. Set the environment variable `VOCAB_HELPER_PICTURES` to `off` to turn pictures off, or to `on` if your terminal shows Sixel but does not say so.
+The terminal draws the pictures as [Sixel](https://en.wikipedia.org/wiki/Sixel) images. Windows Terminal can do this since version 1.22. The app asks the terminal when it starts, and in one that cannot, or in a window with fewer than 35 rows, every question shows its meaning as usual. The same happens while the image library `sharp` is missing, which `npm install` adds. Set the environment variable `VOCAB_HELPER_PICTURES` to `off` to turn pictures off, or to `on` if your terminal shows Sixel but does not say so.
 
 The files are in `pictures/`, and `pictures/pictures.json` says which word each one belongs to. The database knows nothing about them. The photos come from [Open Images](https://storage.googleapis.com/openimages/web/index.html) under CC BY 2.0, were cropped, and have their author and source in that list. Words without a fitting photo have a drawing.
 
