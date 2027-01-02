@@ -100,9 +100,14 @@ export function shownSentence({ current, retryNumber }: Pick<PracticeSessionStat
   return current?.sentences.length ? current.sentences[retryNumber % current.sentences.length] : null;
 }
 
-/** The position of the meaning on the page, or null while there is none, because a sentence comes with its translation at first. */
+/** Whether the question can be answered without a meaning, which Tab shows then: a sentence with its translation, or a picture. */
+export function startsWithoutMeaning(state: Pick<PracticeSessionState, "current" | "retryNumber">): boolean {
+  return Boolean(shownSentence(state)?.translation || state.current?.picture);
+}
+
+/** The position of the meaning on the page, or null while there is none. */
 export function shownMeaning(state: Pick<PracticeSessionState, "current" | "retryNumber" | "meaningIndex">): number | null {
-  if (!shownSentence(state)?.translation) return state.meaningIndex;
+  if (!startsWithoutMeaning(state)) return state.meaningIndex;
   return state.meaningIndex ? state.meaningIndex - 1 : null;
 }
 
@@ -182,7 +187,7 @@ export function updatePracticeSession(
   const onQuestion = state.phase === "initial" || state.phase === "retry";
 
   if (intent.type === "meaningCycled") {
-    const steps = intent.meaningCount + (shownSentence(state)?.translation ? 1 : 0);
+    const steps = intent.meaningCount + (startsWithoutMeaning(state) ? 1 : 0);
     if (!onQuestion || state.feedback !== null || !state.current || steps < 2) return { state, effects: [] };
     return { state: { ...state, meaningIndex: (state.meaningIndex + 1) % steps }, effects: [] };
   }

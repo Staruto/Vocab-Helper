@@ -7,7 +7,7 @@ import type { Question, TestSettings } from "../../domain/questions.js";
 import { starAdvice, type StarAdvice } from "../../domain/streak.js";
 import { createOrchestrationController } from "../../state/ink-orchestration.js";
 import { createInitialState, type Intent, type PracticeState } from "../../state/orchestration.js";
-import { practiceReviewSoon, practiceStar, practiceStreak, shownMeaning, shownSentence } from "../../state/practice-session.js";
+import { practiceReviewSoon, practiceStar, practiceStreak, shownMeaning, startsWithoutMeaning } from "../../state/practice-session.js";
 import type { TtsProvider } from "../../tts/tts.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
@@ -17,6 +17,8 @@ import { BlankRows, PracticeQuestion } from "../components/practice-question.js"
 import { PracticeResults } from "../components/practice-results.js";
 import { ONLY_NEW_WORDS, questionLayout, TEST_WIDTH } from "../display/practice-display.js";
 import { markHints, playHints } from "../entry-hints.js";
+import { openPicture } from "../pictures/picture-viewer.js";
+import { withPictures } from "../pictures/pictures.js";
 import { backend, orchestrationCapabilities } from "../services.js";
 import { ERROR_COLOR, SUCCESS_COLOR } from "../theme.js";
 import { useTerminalSize } from "../use-terminal-size.js";
@@ -44,11 +46,11 @@ function wordMessage(practice: PracticeState, longerWaits: boolean): string {
   return streakMessage(streak, starred === false ? starAdvice(streak) : null, longerWaits);
 }
 
-/** What Tab does before the answer. A sentence that has a translation starts without a meaning, so Tab can also hide it again. */
+/** What Tab does before the answer. A question that starts without a meaning can also hide it again. */
 function meaningHints(practice: PracticeState, meaningCount: number): KeyHint[] {
   const meaning = shownMeaning(practice);
   if (meaning === null) return ["Tab show meaning"];
-  if (shownSentence(practice)?.translation && meaning === meaningCount - 1) return ["Tab hide meaning"];
+  if (startsWithoutMeaning(practice) && meaning === meaningCount - 1) return ["Tab hide meaning"];
   return meaningCount > 1 ? ["Tab cycle meanings"] : [];
 }
 
@@ -60,9 +62,11 @@ function buildKeyHints(practice: PracticeState, choiceCount: number, workbook: W
   if (!feedback && current.type === "listening") return [
     ...(practice.heard ? [[`0-${choiceCount} or ↑↓ Enter choose`, `0-${choiceCount} choose`] as const] : []), ["P play again", "P play"], ["Tab can't listen", "Tab skip"], "Esc leave",
   ];
-  if (!feedback) return [...meaningHints(practice, workbook.meaningAttributes.length), "Enter submit", "Esc leave"];
+  const pictureHints: KeyHint[] = current.picture ? [["Ctrl+O open picture", "Ctrl+O picture"]] : [];
+  if (!feedback) return [...meaningHints(practice, workbook.meaningAttributes.length), ...pictureHints, "Enter submit", "Esc leave"];
   if (!answerShown) return ["Tab/Backspace retry", "Enter show answer", "Esc leave"];
   return [
+    ...pictureHints,
     ...playHints(workbook, current.entry, tts),
     ...markHints({ starred: practiceStar(practice), reviewSoon: practiceReviewSoon(practice) }),
     ...(phase === "detail" ? ["Enter continue", "Esc back"] : [["Tab view details", "Tab details"] as const, "Enter continue", "Esc leave"]),
@@ -87,7 +91,7 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
   useLayoutEffect(() => {
     const nextController = createOrchestrationController(initialState, orchestrationCapabilities, setOrchestration);
     controller.current = nextController;
-    if (questions) dispatch({ type: "practiceStarted", questions });
+    if (questions) dispatch({ type: "practiceStarted", questions: withPictures(workbook, questions) });
     else startTest();
     return () => { nextController.dispose(); };
   }, []);
@@ -133,6 +137,7 @@ export function PracticeScreen({ workbook, settings, questions, tts, onCancel, o
     if (key.ctrl && input === "c") return isUnfinished ? setExit("quit") : leave(onQuit);
     if (key.ctrl && input === "t") return dispatch({ type: "practiceStarToggled" });
     if (key.ctrl && input === "r") return dispatch({ type: "practiceReviewSoonToggled" });
+    if (key.ctrl && input === "o") { if (current?.picture) void openPicture(current.picture.file); return; }
     if (phase === "detail" && key.escape) return dispatch({ type: "practiceDetailClosed" });
     if (key.escape) return isUnfinished ? setExit("leave") : leave(onCancel);
     if (phase === "saveFailed") { if (key.return) dispatch({ type: "practiceSaveRetried" }); return; }

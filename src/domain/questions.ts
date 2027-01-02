@@ -1,5 +1,6 @@
 import type { EntryRow, MetadataAttribute, WorkbookRow } from "../data/db.js";
 import { exampleValues, presetValue } from "./attributes.js";
+import type { Picture } from "./pictures.js";
 import { parseCollocations } from "./related-words.js";
 import { exampleSentence, highlightWord, type ExampleSentence } from "./styled-text.js";
 
@@ -53,6 +54,8 @@ export type Question = {
   type: TestType;
   /** What a Sentence question can show, beginning with the sentence for the first round. Each retry round shows the next one. */
   sentences: ExampleSentence[];
+  /** A Meaning question can start with a picture in place of the meaning. */
+  picture?: Picture;
 };
 
 type TestedWorkbook = Pick<WorkbookRow, "metadataAttributes" | "testSettings" | "vocabularyLanguageCode" | "wordCount">;

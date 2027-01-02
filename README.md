@@ -11,6 +11,7 @@ A modern TypeScript TUI for vocabulary memorization.
 - Permanent language preset fields with independent activation and list visibility
 - Workbook tag types with optional list and practice badges
 - Prioritized practice with learning statistics
+- Pictures in place of the meaning for a few words
 - Normalized SQLite storage
 - Previewed labeled-text imports into the open workbook, from a UTF-8 file or pasted text
 - Exports of one word to the clipboard, or of a whole workbook to a file, as the same text
@@ -48,6 +49,7 @@ src/
   state/          State transitions and effects for the list, editor, and practice
   tts/            Playback, cache, and engine status; engines live in providers/
   ui/             App shell, shared helpers, components/, display/, and screens/
+pictures/         Pictures of words, and the list of them
 test/             Tests by area, in the same folders as src/; screens/ runs the real TUI in a child process
 ```
 
@@ -292,6 +294,14 @@ In a sentence, the blank takes the word itself, its form in the sentence, or a l
 A Listening question plays the word, and then shows the meanings. Press 1–4, or choose with Up/Down and Enter; the last row, 0, is for a word that you don't know. P plays it again. The wrong meanings belong to words of the workbook that sound like it, and they change from test to test. Words that sound the same, or that share a meaning with it, are left out. After the answer, each meaning shows its word, and its reading where the page is wide enough. When you can't listen, Tab asks for the word by its meaning instead, and so does the app when the sound fails. That counts as a Meaning question, so the word keeps its turn for Listening.
 
 Writing the word only in kana is **Not counted**: the page says so, and you can type again without a mistake. Any other word is a mistake, even one that sounds the same or means almost the same. When you know the word that was asked, Tab or Backspace takes the mistake back.
+
+### Pictures
+
+A few words have a picture. When a word has one, a Meaning question shows the picture in place of the meaning, and Tab shows the meaning below it. The answer always shows both. The picture is also beside the fields on the word's page, in windows at least 123 columns wide. **Ctrl+O** opens it in the system's photo viewer.
+
+The terminal draws the pictures as [Sixel](https://en.wikipedia.org/wiki/Sixel) images. Windows Terminal can do this since version 1.22. The app asks the terminal when it starts, and in one that cannot, or in a window with fewer than 35 rows, every question shows its meaning as usual. The same happens while the image library `sharp` is missing, which `npm install` adds. Set the environment variable `VOCAB_HELPER_PICTURES` to `off` to turn pictures off, or to `on` if your terminal shows Sixel but does not say so.
+
+The files are in `pictures/`, and `pictures/pictures.json` says which word each one belongs to. The database knows nothing about them. The photos come from [Open Images](https://storage.googleapis.com/openimages/web/index.html) under CC BY 2.0, were cropped, and have their author and source in that list. Words without a fitting photo have a drawing.
 
 ### Starred words
 

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0f5"/><stop offset="1" stop-color="#e3f5fd"/></linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d4f8b"/><stop offset=".55" stop-color="#2b8fc4"/><stop offset="1" stop-color="#9fe0e6"/></linearGradient>
+  </defs>
+  <rect width="960" height="250" fill="url(#sky)"/>
+  <circle cx="800" cy="85" r="42" fill="#ffe27a"/>
+  <rect y="250" width="960" height="330" fill="url(#sea)"/>
+  <!-- The open sea, far from the shore -->
+  <ellipse cx="480" cy="292" rx="330" ry="78" fill="#ffd23f" fill-opacity=".22" stroke="#ffd23f" stroke-width="10" stroke-dasharray="34 20"/>
+  <g transform="translate(480 268)">
+    <path d="M-92 14H92L66 52H-66Z" fill="#c8402f"/><rect x="-50" y="-16" width="62" height="30" fill="#fff"/><rect x="-36" y="-46" width="24" height="30" fill="#2f3b4a"/>
+    <circle cx="-34" cy="0" r="6" fill="#2b6ea3"/><circle cx="-12" cy="0" r="6" fill="#2b6ea3"/>
+  </g>
+  <path d="M0 560Q120 528 240 560T480 560T720 560T960 560V720H0Z" fill="#f4fbfb"/>
+  <path d="M0 588Q120 556 240 588T480 588T720 588T960 588V720H0Z" fill="#f2d79b"/>
+  <!-- From the shore out to it -->
+  <path d="M480 560V410" stroke="#fff" stroke-width="14" stroke-dasharray="30 18" fill="none"/>
+  <path d="M446 424L480 378L514 424Z" fill="#fff"/>
+  <!-- Someone on the beach -->
+  <g fill="#3a3f55"><circle cx="480" cy="592" r="17"/><path d="M456 616Q480 604 504 616L498 672H462Z" fill="#d9534f"/><rect x="464" y="668" width="12" height="36"/><rect x="484" y="668" width="12" height="36"/></g>
+  <g transform="translate(200 640)"><rect x="-5" y="-60" width="10" height="120" fill="#8a5a33"/><path d="M-100 -50A100 76 0 0 1 100 -50Z" fill="#e8604c"/><path d="M-36 -50Q-30 -110 0 -126Q30 -110 36 -50Z" fill="#fff"/></g>
+</svg>
