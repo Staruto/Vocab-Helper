@@ -99,6 +99,18 @@ test("a test asks its words in random order, once each", () => {
   });
 });
 
+test("a Learn test takes new words in the order they were added", () => {
+  withRepository(({ repository, workbook, add, practice }) => {
+    const [first, second, third, fourth, fifth] = Array.from({ length: 5 }, (_, index) => add(`word-${index}`));
+    const taken = (words: number) => repository.selectPracticeQuestions(workbook.id, { mode: "learn", types: ["meaning"], words }).map(({ entry }) => entry.id).sort((a, b) => a - b);
+    practice(second, "meaning", true);
+    assert.deepEqual(repository.listPracticeOrder(workbook.id).map(({ id }) => id), [first, third, fourth, fifth, second]);
+    assert.deepEqual(taken(2), [first, third]);
+    for (const id of [first, third]) practice(id, "meaning", false, true);
+    assert.deepEqual(taken(2), [fourth, fifth]);
+  });
+});
+
 test("the types of one test can be others than the saved ones, and only its mode leaves new words out", () => {
   withRepository(({ repository, workbook, add, practice }) => {
     const [tested, other, fresh] = ["机", "椅子", "本"].map(add);

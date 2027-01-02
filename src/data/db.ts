@@ -802,8 +802,8 @@ export class VocabularyRepository {
   increasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, true); }
   decreasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, false); }
   /**
-   * A workbook's words in the order in which tests take them: new ones, then marked entries whose day has come, due, future, future starred,
-   * and marked entries that must still wait. Equally urgent ones come in random order.
+   * A workbook's words in the order in which tests take them: new ones as they were added, then marked entries whose day has come, due, future,
+   * future starred, and marked entries that must still wait. Equally urgent ones come in random order.
    */
   listPracticeOrder(workbookId: number): PracticeWord[] {
     this.requireWorkbook(workbookId);
@@ -812,7 +812,7 @@ export class VocabularyRepository {
       ORDER BY CASE WHEN s.last_tested IS NULL THEN 0
         WHEN s.review_soon = 1 THEN CASE WHEN s.next_test_deadline <= ? THEN 1 ELSE 5 END
         WHEN ${DEADLINE_DAY_SQL} <= ? THEN 2 WHEN s.is_starred = 0 THEN 3 ELSE 4 END,
-      CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM()`).all(workbookId, today, today) as Array<{ id: number; is_new: number }>;
+      CASE WHEN s.last_tested IS NULL THEN e.id END, CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM()`).all(workbookId, today, today) as Array<{ id: number; is_new: number }>;
     return rows.map((row) => ({ id: Number(row.id), isNew: Boolean(row.is_new), draw: Math.random() }));
   }
   /** One question for each of these words, in random order. */

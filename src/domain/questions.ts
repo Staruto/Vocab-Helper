@@ -26,7 +26,7 @@ export const TEST_MODE_NAMES: Record<TestMode, string> = { learn: "Learn", revie
 /** What a mode asks, in a few words and in full. */
 export const TEST_MODE_TASKS: Record<TestMode, string> = { learn: "new words first, then reviews", review: "reviews only, no new words" };
 export const TEST_MODE_DETAILS: Record<TestMode, string> = {
-  learn: "New words come first. Words to review fill up the rest of the test.",
+  learn: "New words come first, oldest first. Words to review fill up the rest.",
   review: "Words that you have tested before. New words wait for a Learn test.",
 };
 
