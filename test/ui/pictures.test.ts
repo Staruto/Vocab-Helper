@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import test from "node:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { after } from "node:test";
+import sharp from "sharp";
 import { loadPictures } from "../../src/data/pictures.js";
 import { pictureOf } from "../../src/domain/pictures.js";
 import { pictureSize } from "../../src/ui/display/practice-display.js";
@@ -8,13 +12,19 @@ import { PictureOutput } from "../../src/ui/pictures/picture-output.js";
 import { readPictureSupport } from "../../src/ui/pictures/picture-support.js";
 import { encodeSixel, sixelImage } from "../../src/ui/pictures/sixel.js";
 
-test("every listed picture has a file, and every photo names its author and license", () => {
-  const pictures = loadPictures();
-  assert.ok(pictures.length);
-  for (const { word, file, author, source, license } of pictures) assert.ok(file.endsWith(".svg") || (author && source && license), word);
-  assert.equal(pictureOf(pictures, "JP", "凧")?.word, "凧");
+// The real pictures are not in the repository, so the tests make their own.
+const folder = mkdtempSync(join(tmpdir(), "vocabhelper-pictures-"));
+after(() => rmSync(folder, { recursive: true, force: true }));
+writeFileSync(join(folder, "oki.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="blue"/></svg>');
+await sharp({ create: { width: 80, height: 60, channels: 3, background: "red" } }).jpeg().toFile(join(folder, "tako.jpg"));
+writeFileSync(join(folder, "pictures.json"), JSON.stringify([["凧", "tako.jpg"], ["沖", "oki.svg"], ["屋根", "missing.jpg"]].map(([word, file]) => ({ language: "JP", word, file }))));
+
+test("a word gets its picture from the folder, if the file is there", () => {
+  const pictures = loadPictures(folder);
+  assert.equal(pictureOf(pictures, "JP", "凧")?.file, join(folder, "tako.jpg"));
   assert.equal(pictureOf(pictures, "EN", "凧"), null);
   assert.equal(pictureOf(pictures, "JP", "屋根"), null);
+  assert.deepEqual(loadPictures(join(folder, "nowhere")), []);
 });
 
 test("sixel data has a register for each color, and a pass for each color of a band", () => {
@@ -25,7 +35,7 @@ test("sixel data has a register for each color, and a pass for each color of a b
 
 test("a photo and a drawing fit in their cells", async () => {
   for (const word of ["凧", "沖"]) {
-    const { columns, rows, data } = await sixelImage(pictureOf(loadPictures(), "JP", word)!.file, 27, 10);
+    const { columns, rows, data } = await sixelImage(pictureOf(loadPictures(folder), "JP", word)!.file, 27, 10);
     assert.deepEqual([columns, rows], [27, 10]);
     assert.ok(data.startsWith("\x1bP") && data.endsWith("\x1b\\"));
   }

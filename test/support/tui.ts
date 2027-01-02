@@ -56,7 +56,7 @@ export async function withTui(rows: number, seed: (repository: VocabularyReposit
     await import(${JSON.stringify(new URL("../../src/index.tsx", import.meta.url).href)});
   `;
   const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", source], {
-    env: { ...process.env, LOCALAPPDATA: directory, XDG_CONFIG_HOME: directory, XDG_CACHE_HOME: directory, VOCAB_HELPER_DB_PATH: path, FORCE_COLOR: "3", TERM: "xterm-256color", CI: "false", NODE_NO_WARNINGS: "1" },
+    env: { ...process.env, LOCALAPPDATA: directory, XDG_CONFIG_HOME: directory, XDG_CACHE_HOME: directory, VOCAB_HELPER_DB_PATH: path, VOCAB_HELPER_PICTURES_PATH: join(directory, "pictures"), FORCE_COLOR: "3", TERM: "xterm-256color", CI: "false", NODE_NO_WARNINGS: "1" },
     stdio: ["pipe", "pipe", "pipe", "ipc"],
   });
   let height = rows; let output = ""; let stderr = "";
