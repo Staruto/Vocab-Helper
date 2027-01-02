@@ -1,4 +1,4 @@
-import { PracticeSessionResult, CreateWorkbookInput, defaultDbPath, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, MeaningAttribute, MeaningPromotionImpact, MetadataAttribute, NewWorkbookSettings, RelatedEntry, TagType, TagUpdateImpact, WorkbookSettingsChanges, WorkbookAttributesDraft, WorkbookRow, WorkbookSummary, WorkbookTagsDraft, WorkbookUpdateImpact, VocabularyRepository } from "./db.js";
+import { PracticeSessionResult, CreateWorkbookInput, defaultDbPath, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportOptions, ImportResult, MeaningAttribute, MeaningPromotionImpact, MetadataAttribute, NewWorkbookSettings, RelatedEntry, TagType, TagUpdateImpact, WorkbookSettingsChanges, WorkbookAttributesDraft, WorkbookRow, WorkbookSummary, WorkbookTagsDraft, WorkbookUpdateImpact, VocabularyRepository } from "./db.js";
 
 import type { ListOrder } from "../domain/list-order.js";
 import type { OtherWords } from "../domain/other-words.js";
@@ -121,7 +121,7 @@ export class VocabularyBackend {
     return this.repository.addEntry(workbookId, vocabulary, meaning, meanings, attributes, tagIds);
   }
 
-  importEntries(workbookId: number, entries: ImportEntryInput[], options?: EntryUpdateOptions): ImportResult {
+  importEntries(workbookId: number, entries: ImportEntryInput[], options?: ImportOptions): ImportResult {
     return this.repository.importEntries(workbookId, entries, options);
   }
 

@@ -32,6 +32,7 @@ function session(count: number, sessionWorkbook = workbook) {
     list: { saveOrder: unexpected },
     reads: { listEntries: unexpected, getEntry: unexpected, listTagTypes: unexpected, getWorkbook: unexpected, listOtherWorkbooks: unexpected, listOtherWords: unexpected },
     clipboard: { write: unexpected },
+    export: { saveFile: unexpected },
     writes: { addEntry: unexpected, updateEntry: unexpected, deleteEntry: unexpected },
     import: { readLabeledTextFile: unexpected, importEntries: unexpected, readWorkbookImportPath: unexpected, saveWorkbookImportPath: unexpected },
     practice: {

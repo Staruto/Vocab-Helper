@@ -67,3 +67,32 @@ test("words match across Unicode forms without being rewritten", () => withWorkb
   repository.importEntries(workbook.id, [input(composed, ["mine", ""])]);
   assert.deepEqual([entry.id, other.id].map((id) => repository.getEntry(id)!.meaning), ["new", "mine"]);
 }));
+
+test("words with one spelling are told apart by their readings", () => {
+  const repository = new VocabularyRepository(":memory:");
+  try {
+    const word = (reading: string, meaning: string, vocabulary = "十分") => input(vocabulary, [meaning], { attributes: reading ? { kana: reading } : {} });
+    const ten = word("じゅっぷん", "ten minutes"); const enough = word("じゅうぶん", "enough");
+    /** Imports into a workbook that has the saved words, and returns what the plan said and every word afterwards. */
+    const run = (saved: ImportEntryInput[], records: ImportEntryInput[], leftOut: ImportEntryInput[] = []) => {
+      const workbook = repository.createWorkbook(`Readings ${repository.listWorkbooks().length}`, "Word", "JP");
+      for (const { vocabulary, meanings, attributes } of saved) repository.addEntry(workbook.id, vocabulary, meanings[0], meanings, attributes);
+      const statuses = planImport(workbook, repository.listEntries(workbook.id), records, leftOut).map((item) => item.status);
+      repository.importEntries(workbook.id, records, { leftOut });
+      return [statuses, repository.listEntries(workbook.id).map((entry) => `${entry.attributes.kana} ${entry.meaning}`)];
+    };
+    const both = ["じゅっぷん ten minutes", "じゅうぶん enough"];
+    assert.deepEqual(run([ten, enough], [ten, enough]), [["unchanged", "unchanged"], both]);
+    assert.deepEqual(run([ten, enough], [word("ジュウブン", "plenty")]), [["changed"], ["じゅっぷん ten minutes", "ジュウブン plenty"]]);
+    assert.deepEqual(run([], [ten, enough, enough]), [["new", "new", "unchanged"], both]);
+    // The order does not matter, and neither does leaving out the record that is about the saved word.
+    assert.deepEqual(run([ten], [enough, ten]), [["new", "unchanged"], both]);
+    assert.deepEqual(run([ten], [enough], [ten]), [["new"], both]);
+    // Alone, another reading still corrects the saved one, and a missing reading still matches.
+    assert.deepEqual(run([word("からい", "painful", "辛い")], [word("つらい", "painful", "辛い")]), [["changed"], ["つらい painful"]]);
+    assert.deepEqual(run([ten, enough], [word("じっぷん", "ten minutes"), enough]), [["changed", "unchanged"], ["じっぷん ten minutes", "じゅうぶん enough"]]);
+    assert.deepEqual(run([word("", "ten minutes")], [ten]), [["changed"], ["じゅっぷん ten minutes"]]);
+    assert.deepEqual(run([ten], [word("", "10 minutes")]), [["changed"], [" 10 minutes"]]);
+    assert.deepEqual(run([word("あく / すく", "to be empty", "空く")], [word("すく", "to be empty", "空く")]), [["changed"], ["すく to be empty"]]);
+  } finally { repository.close(); }
+});

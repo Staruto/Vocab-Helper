@@ -3,7 +3,7 @@ import { shownReading } from "./related-words.js";
 
 /** A word that a workbook already has, with what tells it apart from another word with the same spelling. */
 export type SavedWord = { entryId: number; workbookId: number; workbookName: string; vocabulary: string; kana: string; meaning: string };
-/** Saved words by `vocabularyKey`, so that a word matches here exactly when an import would match it. */
+/** Saved words by `vocabularyKey`. Words with one spelling are together, also when their readings make them different words. */
 export type SavedWords = ReadonlyMap<string, SavedWord[]>;
 
 export function groupSavedWords(words: SavedWord[]): SavedWords {

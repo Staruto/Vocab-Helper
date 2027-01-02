@@ -174,7 +174,8 @@ test("saving an import blocks other input, and a failure restores the preview", 
   const open = send(openPreview("Vocabulary: a\n\nVocabulary: b"), { type: "importRecordToggled" }, { type: "importTestDataToggled" });
   const saving = update(open, { type: "importConfirmed" });
   assert.ok(saving.effects[0]?.type === "commitImport");
-  assert.deepEqual(saving.effects[0].options, { preserveTestData: false });
+  assert.equal(saving.effects[0].options.preserveTestData, false);
+  assert.deepEqual(saving.effects[0].options.leftOut?.map((item) => item.vocabulary), ["a"]);
   assert.deepEqual(saving.effects[0].entries.map((item) => item.vocabulary), ["b"]);
   for (const intent of [{ type: "importConfirmed" }, { type: "modeCancelled" }, { type: "importRecordToggled" }, { type: "importReloadRequested" }, { type: "commandSubmitted", raw: "/import" }] as const) {
     assert.deepEqual(update(saving.state, intent), { state: saving.state, effects: [] });

@@ -88,6 +88,7 @@ export type DailyPracticeRow = { day: string; practiceCount: number; goalSnapsho
 
 export type ImportEntryInput = { vocabulary: string; meanings: string[]; attributes: Record<string, string>; tagIds: number[] };
 export type EntryUpdateOptions = { preserveTestData?: boolean };
+export type ImportOptions = EntryUpdateOptions & { /** Records that are not imported. They still show which saved words the others are not about. */ leftOut?: ImportEntryInput[] };
 export type ImportResult = { added: number; updated: number; unchanged: number; entries: EntryRow[] };
 export class WorkbookDataLossError extends Error {
   constructor(readonly impact: WorkbookUpdateImpact) {
@@ -532,7 +533,7 @@ export class VocabularyRepository {
     });
     return this.getEntry(id)!;
   }
-  importEntries(workbookId: number, entries: ImportEntryInput[], options: EntryUpdateOptions = {}): ImportResult {
+  importEntries(workbookId: number, entries: ImportEntryInput[], options: ImportOptions = {}): ImportResult {
     const workbook = this.requireWorkbook(workbookId);
     for (const entry of entries) {
       trimRequired(entry.vocabulary, "Vocabulary");
@@ -543,7 +544,7 @@ export class VocabularyRepository {
       const updatedTimes = new Map(existing.map((entry) => [entry.id, Date.parse(entry.updatedAt)]));
       const counts = { new: 0, changed: 0, unchanged: 0 };
       const touched = new Set<number>();
-      for (const { status, target, after } of planImport(workbook, existing, entries)) {
+      for (const { status, target, after } of planImport(workbook, existing, entries, options.leftOut)) {
         counts[status]++;
         if (target.id === null) {
           const now = new Date().toISOString();

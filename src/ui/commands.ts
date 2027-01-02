@@ -12,7 +12,7 @@ const COMMANDS: CommandSpec[] = [
   { name: "add", hint: "Add a new entry" },
   { name: "import", hint: "Import from a file or pasted text; add a path or paste" },
   { name: "edit", hint: "Edit the selected word, or one by ID" },
-  { name: "export", hint: "Copy the selected word, or one by ID, as import text" },
+  { name: "export", hint: "Copy the selected word; add all to save the whole workbook" },
   { name: "delete", hint: "Delete the selected word, or one by ID" },
   { name: "menu", hint: "Return to the workbook menu" },
   { name: "help", hint: "Show command help" },
