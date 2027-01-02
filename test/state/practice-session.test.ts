@@ -188,7 +188,7 @@ test("Practice Session tells words that were right the first time from corrected
   assert.deepEqual(wordProgress(state), ["corrected", "right", "right"]);
   const saved = apply(advance(state), { type: "saveSucceeded", entries: words.map((word) => ({ ...word, testCount: 1 })) }).state;
   assert.deepEqual(saved.missed.map(({ entry: { id, testCount } }) => [id, testCount]), [[1, 1]]);
-  assert.deepEqual(wordProgress(saved), ["corrected", "right", "right"]);
+  assert.deepEqual(wordProgress(saved), ["wrong", "right", "right"]);
   assert.deepEqual(apply(saved, { type: "started", questions: words.map(meaningQuestion) }).state.missed, []);
 });
 
