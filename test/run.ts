@@ -41,6 +41,6 @@ const concurrency = Math.max(2, Math.ceil(availableParallelism() * 1.5));
 const result = spawnSync(process.execPath, [
   "--import", "tsx", "--test", `--test-concurrency=${concurrency}`, `--test-timeout=${TIME_LIMIT_MS}`, "--test-force-exit",
   ...select().map((file) => `test/${file}`),
-], { cwd: root, stdio: "inherit" });
+], { cwd: root, stdio: "inherit", env: { ...process.env, VOCAB_HELPER_PICTURES: "off" } }); // The simulated terminals do not answer what they can show.
 if (result.error) fail(result.error.message);
 process.exit(result.status ?? 1);

@@ -3,8 +3,9 @@ import { TITLE } from "./ui/title.js";
 import { backend } from "./ui/services.js";
 import { enterAlternateScreen } from "./ui/terminal.js";
 import { App } from "./ui/app.js";
+import { startPictures } from "./ui/pictures/pictures.js";
 
-function run(): void {
+async function run(): Promise<void> {
   const interactive = Boolean(process.stdin?.isTTY && process.stdout?.isTTY);
   if (!interactive) {
     console.log(TITLE);
@@ -13,8 +14,9 @@ function run(): void {
     return;
   }
 
+  const stdout = await startPictures();
   enterAlternateScreen();
-  render(<App />, { exitOnCtrlC: false }); // Every page handles Ctrl+C itself, because a test asks first.
+  render(<App />, { stdout, exitOnCtrlC: false }); // Every page handles Ctrl+C itself, because a test asks first.
 }
 
-run();
+await run();

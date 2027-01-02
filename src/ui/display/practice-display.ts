@@ -90,6 +90,19 @@ export function questionLayout(terminalRows: number, promptRows: number, wantedH
   };
 }
 
+const MAX_PICTURE_ROWS = 20;
+/** With fewer rows a picture is hard to recognize, and the page shows the meaning instead. */
+const MIN_PICTURE_ROWS = 8;
+/** Columns for each row of a picture of 4:3, because a cell is twice as high as wide. */
+const PICTURE_RATIO = 8 / 3;
+const PICTURE_PAGE_ROWS = 26; // Everything else on the page, with its blank rows and two rows for a meaning.
+
+/** The room for a picture on the question page, or null when the terminal is too small for one. */
+export function pictureSize(terminalRows: number, width: number): { columns: number; rows: number } | null {
+  const rows = Math.min(MAX_PICTURE_ROWS, usableRows(terminalRows) - PICTURE_PAGE_ROWS, Math.floor(width / PICTURE_RATIO));
+  return rows >= MIN_PICTURE_ROWS ? { columns: Math.ceil(rows * PICTURE_RATIO), rows } : null;
+}
+
 /** Cuts lines that do not fit in `maxRows`, and marks the cut. */
 function cutLines(lines: EntrySpan[][], maxRows: number, width: number): EntrySpan[][] {
   if (lines.length <= maxRows) return lines;
@@ -113,6 +126,8 @@ export type QuestionView = {
   sentence: ExampleSentence | null;
   /** The position of the meaning on the page, or null while a sentence is there without one. */
   meaningIndex: number | null;
+  /** A picture is on the page, so the question needs no meaning. */
+  picture?: boolean;
   answerShown: boolean;
   width: number;
 };
@@ -153,13 +168,14 @@ function sentenceLines(view: QuestionView, { sentence, translation }: ExampleSen
 /** What the page asks, in at most `maxRows` lines. When rows are short, the tags go before the meaning, and a translation before its sentence. */
 export function questionLines(view: QuestionView, maxRows: number): EntrySpan[][] {
   if (view.sentence) return sentenceLines(view, view.sentence, maxRows);
+  if (view.picture && view.meaningIndex === null) return [];
   const lines = centeredLines([{ text: view.entry.meanings[view.meaningIndex ?? 0]?.trim() || "-", color: "white", bold: true }], maxRows, view.width);
   return view.tags && lines.length < maxRows ? [...lines, [{ text: view.tags, color: TAG_BADGE_COLOR }]] : lines;
 }
 
 /** Rows that a question needs. For a sentence they include its word and its longest meaning, so that nothing moves when these appear. */
 export function questionRows(view: QuestionView, maxRows: number): number {
-  const views = view.sentence ? [view.meaningIndex, ...view.entry.meanings.keys()].flatMap((meaningIndex) => [false, true].map((answerShown) => ({ ...view, meaningIndex, answerShown }))) : [view];
+  const views = view.sentence || view.picture ? [view.meaningIndex, ...view.entry.meanings.keys()].flatMap((meaningIndex) => [false, true].map((answerShown) => ({ ...view, meaningIndex, answerShown }))) : [view];
   return Math.max(...views.map((state) => questionLines(state, maxRows).length));
 }
 

@@ -213,6 +213,8 @@ test("Tab goes through the meanings below a translated sentence and then hides t
   // Without a translation, a meaning takes its place from the start.
   assert.deepEqual(cycle(sentenceQuestion(1, ["one "], ""), 2, 2), [0, 1, 0]);
   assert.deepEqual(cycle(meaningQuestion(entry(1)), 2, 2), [0, 1, 0]);
+  // A picture takes the place of the meaning.
+  assert.deepEqual(cycle({ ...meaningQuestion(entry(1)), picture: { language: "EN", word: "word1", file: "word1.jpg" } }, 2, 3), [null, 0, 1, null]);
 });
 
 test("an answer that is not counted leaves the question open and changes no result", () => {

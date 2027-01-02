@@ -17,11 +17,13 @@ import { entryMarkHints, toggleReviewSoon, toggleStar } from "../entry-marks.js"
 import { padLine } from "../text-layout.js";
 import { AUXILIARY_TEXT_COLOR, DANGER_COLOR, ERROR_COLOR, YELLOW_TIER_COLOR } from "../theme.js";
 import { ChoiceRow } from "../components/choice-row.js";
-import { EntryDetails } from "../components/entry-details.js";
+import { detailPicture, EntryDetails } from "../components/entry-details.js";
 import { EntryEditor } from "../components/entry-editor.js";
 import { HintBar, type KeyHint } from "../components/hint-bar.js";
 import { PageTitle } from "../components/page-title.js";
 import { playHints } from "../entry-hints.js";
+import { openPicture } from "../pictures/picture-viewer.js";
+import { pictureFor } from "../pictures/pictures.js";
 
 export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom = null, otherWorkbook = false, tts, onCreated, onNavigate, onOpenLink, onCancel, onQuit }: {
   workbook: WorkbookRow; entryId: number | null; editing?: boolean;
@@ -53,7 +55,9 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
   const draft = useMemo(() => editor && (editor.mode === "edit" || editor.mode === "confirm") ? readDetailDraft(editor, context) : null, [editor?.mode, editor?.text, editor?.savedText, context]);
   const shownEntry = editor?.mode === "view" ? editor.original : null;
   const types = useMemo(() => shownEntry ? backend.listTypeResults(shownEntry.id) : undefined, [shownEntry]);
-  const page = useEntryPage(workbook, shownEntry, tagTypes, width, types);
+  const wordPicture = shownEntry && pictureFor(workbook, shownEntry);
+  const picture = detailPicture(wordPicture, width, height);
+  const page = useEntryPage(workbook, shownEntry, tagTypes, picture?.pageWidth ?? width, types);
   const [selectedLink, setSelectedLink] = useState<number | null>(null);
   const selectedLinkRef = useRef(selectedLink);
   function selectLink(next: number | null): void { selectedLinkRef.current = next; setSelectedLink(next); }
@@ -90,6 +94,7 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
     if (!key.ctrl && current.original && pressPlayKey(workbook, current.original, input)) return;
     if (key.ctrl && input === "t" && current.original) { applyMark(toggleStar(current.original)); return; }
     if (key.ctrl && input === "r" && current.original) { applyMark(toggleReviewSoon(current.original)); return; }
+    if (key.ctrl && input === "o") { if (wordPicture) void openPicture(wordPicture.file); return; }
     if (key.escape) { onCancel(); return; }
     const links = page?.links ?? [];
     if (key.tab && links.length) {
@@ -156,9 +161,9 @@ export function EntryViewScreen({ workbook, entryId, editing = false, openedFrom
   const linkHints: KeyHint[] = !page.links.length ? [] : selectedLink === null ? [["Tab linked words", "Tab links"]]
     : [...(page.links.length > 1 ? ["Tab next link"] : []), [`Enter open ${page.links[selectedLink].vocabulary}`, "Enter open"]];
   return <Box flexDirection="column">
-    <EntryDetails title={{ vocabulary: entry.vocabulary, neighbors, note: otherWorkbook ? workbook.name : undefined }} page={page} width={width} selectedLink={selectedLink} maxRows={usableRows(height) - 1 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
+    <EntryDetails title={{ vocabulary: entry.vocabulary, neighbors, note: otherWorkbook ? workbook.name : undefined }} page={page} picture={picture} width={width} selectedLink={selectedLink} maxRows={usableRows(height) - 1 - (boundaryMessage ? 1 : 0) - (audioMessage ? 1 : 0)} />
     {boundaryMessage ? <Text color={AUXILIARY_TEXT_COLOR}>{padLine(boundaryMessage, width)}</Text> : null}
     {audioMessage ? <Text color={ERROR_COLOR}>{padLine(audioMessage, width)}</Text> : null}
-    <HintBar hints={[["←→ words", "←→"], ...linkHints, ...playHints(workbook, entry, tts), ...entryMarkHints(entry), "Ctrl+E edit", openedFrom ? [`Esc back to ${openedFrom}`, "Esc back"] : "Esc back"]} width={width} />
+    <HintBar hints={[["←→ words", "←→"], ...linkHints, ...playHints(workbook, entry, tts), ...entryMarkHints(entry), ...(wordPicture ? [["Ctrl+O open picture", "Ctrl+O picture"] as const] : []), "Ctrl+E edit", openedFrom ? [`Esc back to ${openedFrom}`, "Esc back"] : "Esc back"]} width={width} />
   </Box>;
 }

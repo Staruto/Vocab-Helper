@@ -12,6 +12,7 @@ import { groupSavedWords } from "../../domain/saved-words.js";
 import { createInitialState, findListedEntry, searchMatches, type UiMode, update as updateOrchestration, visibleListEntries } from "../../state/orchestration.js";
 import { runTransitionEffects } from "../../state/ink-orchestration.js";
 import { backend, orchestrationCapabilities } from "../services.js";
+import { pictureFor, pictureProblem } from "../pictures/pictures.js";
 import { buildCommandSuggestions, getCommandPrefix, buildSuggestionLines, normalizeCommand, buildHelpLines } from "../commands.js";
 import { buildTableLayout, clampPageIndex, getPageCount, VocabularyTableBorder, VocabularyTableHeader, VocabularyTableRow } from "../components/vocabulary-table.js";
 import { ProgressText } from "../components/progress-text.js";
@@ -35,7 +36,7 @@ type VocabularyScreenProps = {
   onOpenProfile: () => void;
   onAddEntry: () => void;
   onViewEntry: (entry: Pick<EntryRow, "id" | "workbookId">, editing: boolean, listContext: VocabularyListContext) => void;
-  onStartPractice: (count?: number) => void;
+  onStartPractice: (count?: number | "pictures") => void;
 };
 
 const SEARCH_BOX_WIDTH = 48;
@@ -276,7 +277,14 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
     }
 
     if (lower === "test") {
-      if (args.length > 1 || (args[0] && (!/^\d+$/.test(args[0]) || Number(args[0]) <= 0))) { showError("Usage: /test [count]"); return; }
+      if (args.length === 1 && args[0].toLowerCase() === "pictures") {
+        const problem = pictureProblem();
+        if (problem) showError(problem);
+        else if (!entries.some((entry) => pictureFor(workbook, entry))) showError("No word of this workbook has a picture yet.");
+        else onStartPractice("pictures");
+        return;
+      }
+      if (args.length > 1 || (args[0] && (!/^\d+$/.test(args[0]) || Number(args[0]) <= 0))) { showError("Usage: /test [count], or /test pictures"); return; }
       onStartPractice(args[0] ? Number(args[0]) : undefined);
       return;
     }

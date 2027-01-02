@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720">
+  <rect width="960" height="720" fill="#fde9c4"/>
+  <g stroke="#f6c453" stroke-width="26" opacity=".7"><path d="M480 360L0 60M480 360L240 -60M480 360L720 -60M480 360L960 60M480 360L1020 360M480 360L960 660M480 360L720 780M480 360L240 780M480 360L0 660M480 360L-60 360"/></g>
+  <!-- A ticket with numbers -->
+  <g transform="rotate(-7 480 350)">
+    <path d="M130 190H830V300A50 50 0 0 0 830 400V510H130V400A50 50 0 0 0 130 300Z" fill="#fff" stroke="#b3261e" stroke-width="12"/>
+    <rect x="200" y="222" width="560" height="62" rx="10" fill="#b3261e"/>
+    <g fill="#ffd54a"><path id="s" d="M240 232L246 247L262 248L250 258L254 274L240 265L226 274L230 258L218 248L234 247Z"/><use href="#s" x="480"/></g>
+    <text x="480" y="271" font-family="Arial, sans-serif" font-weight="700" font-size="50" text-anchor="middle" fill="#fff">¥700,000,000</text>
+    <g font-family="Arial, sans-serif" font-weight="700" font-size="88" text-anchor="middle" fill="#22252e"><text x="480" y="404">38 - 172946</text></g>
+    <g stroke="#22252e" stroke-width="7"><path d="M250 438V484M264 438V484M284 438V484M296 438V484M320 438V484M338 438V484M350 438V484M374 438V484M390 438V484M408 438V484M420 438V484"/></g>
+    <g fill="none" stroke="#b3261e" stroke-width="8"><circle cx="690" cy="460" r="30"/><path d="M676 460L688 472L708 448"/></g>
+  </g>
+  <!-- The money it could win -->
+  <g stroke="#a06a00" stroke-width="8" fill="#ffc933" font-family="Arial, sans-serif" font-weight="700" font-size="60" text-anchor="middle"><circle cx="170" cy="600" r="58"/><circle cx="300" cy="640" r="58"/><circle cx="800" cy="610" r="58"/><circle cx="668" cy="648" r="58"/><circle cx="120" cy="110" r="48"/><circle cx="850" cy="104" r="48"/>
+    <g fill="#a06a00" stroke="none"><text x="170" y="621">¥</text><text x="300" y="661">¥</text><text x="800" y="631">¥</text><text x="668" y="669">¥</text><text x="120" y="131">¥</text><text x="850" y="125">¥</text></g></g>
+</svg>
