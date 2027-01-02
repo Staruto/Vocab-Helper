@@ -7,7 +7,8 @@ import { listPhononVoices, PhononTtsProvider, type RunPhonon } from "../../src/t
 import { createTtsProviderCatalog, VOICEVOX_JA_PROVIDER_ID } from "../../src/tts/tts-catalog.js";
 import { NO_ENGINE_PREFERENCES } from "../../src/tts/tts-engine-config.js";
 import { classifyTtsFailure } from "../../src/tts/tts-requests.js";
-import { RecordingTtsProvider, NullTtsProvider, TtsRouter, TtsSessionToken } from "../../src/tts/tts.js";
+import { NullTtsProvider, TtsRouter, TtsSessionToken } from "../../src/tts/tts.js";
+import { RecordingTtsProvider } from "../support/tts.js";
 
 const wave = Buffer.from("524946462600000057415645666d74201000000001000100c05d000080bb00000200100064617461020000000000", "hex");
 const fails = (error: object): RunPhonon => async () => { throw Object.assign(new Error("Command failed"), error); };

@@ -80,15 +80,14 @@ test("vocabulary and practice details report a saved VOICEVOX voice reset and su
       await key("\x1b[C", section);
     }
     await key("\x1b[B", /> Text-to-speech/);
-    await key("\x1b[B", /> {3}VOICEVOX in use/);
-    await key("c", /VOICEVOX settings +✓ in use/);
+    await key("\x1b[B", /> Engine +‹ VOICEVOX ›/);
     assert.match(stripVTControlCharacters(output), /Character › Style/);
-    await key("\x1b[B", /> Voice/);
-    await key("\x12", /Choose voice…/);
-    await key("\x1b[B", /> Speed/);
-    await key("\x1b[B", /> Test voice/);
-    await key("\r", /Choose a voice first\./);
-    await key("\x1b", /Saved\./);
+    await key("\x1b[B", /> Status/);
+    await key("\x1b[B", /> Endpoint/);
+    await key("\r", /Enter keep edit/);
+    await key("/other", /Endpoint +\S+\/other/);
+    await key("\r", /Endpoint \*[\s\S]*Voice \* +Choose voice…/); // A voice belongs to its endpoint.
+    await key("\x13", /Saved\./);
     await key("\x1b", /←→ tabs/);
     await key("\x1b", /Page 1\/1/);
     await key("/view 1", /\/view 1/);

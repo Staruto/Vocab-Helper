@@ -15,8 +15,11 @@ export const up = "\x1b[A", down = "\x1b[B", left = "\x1b[D", right = "\x1b[C", 
 type EngineOption = ReturnType<TtsEngineStatusStore["getOptions"]>[number];
 type TestEngine = Pick<EngineOption, "id" | "label" | "modelName" | "hosting" | "language"> & { state: EngineOption["status"]["state"] };
 
-/** Opens Settings on a temporary database, in the real app or with test TTS engines. */
-export async function app(width: number, ttsOptions?: readonly TestEngine[], invalidOnSave = false, editEngineConfig = false, useLinuxTts = false) {
+/**
+ * Opens Settings on a temporary database, in the real app or with test TTS engines.
+ * `engineSettings` uses the real engines instead, which answer from this file. `linux` is for the real app.
+ */
+export async function app(width: number, ttsOptions?: readonly TestEngine[], { engineSettings = false, linux = false } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "vocabhelper-settings-screen-"));
   const path = join(directory, "vocab.db");
   const file = join(directory, "words.txt");
@@ -29,7 +32,7 @@ export async function app(width: number, ttsOptions?: readonly TestEngine[], inv
   });
   const entry = r.addEntry(workbook.id, "atom", "small", ["small"], { note: "stored note" }, [r.listTagTypes(workbook.id)[0].tags[0].id]);
   const requestLog = join(directory, "requests.log");
-  if (useLinuxTts) {
+  if (linux) {
     r.updateWorkbookSettingsSections(workbook.id, { tts: { enabled: false, providerId: "windows-sapi-ja" } });
     const configDir = join(directory, "vocabhelper");
     mkdirSync(configDir);
@@ -49,7 +52,8 @@ export async function app(width: number, ttsOptions?: readonly TestEngine[], inv
       const { Box, Text, render } = await import("ink");
       const { SettingsScreen } = await import(${JSON.stringify(new URL("../../src/ui/screens/settings/settings-screen.tsx", import.meta.url).href)});
       const { VocabularyBackend } = await import(${JSON.stringify(new URL("../../src/data/backend.ts", import.meta.url).href)});
-      const { NullTtsProvider, RecordingTtsProvider, TtsRouter } = await import(${JSON.stringify(new URL("../../src/tts/tts.ts", import.meta.url).href)});
+      const { NullTtsProvider, TtsRouter } = await import(${JSON.stringify(new URL("../../src/tts/tts.ts", import.meta.url).href)});
+      const { RecordingTtsProvider } = await import(${JSON.stringify(new URL("./tts.ts", import.meta.url).href)});
       const { TtsEngineConfigStore } = await import(${JSON.stringify(new URL("../../src/tts/tts-engine-config.ts", import.meta.url).href)});
       const { createTtsProviderCatalog, createTtsVoicePreview, providerIdForEditor } = await import(${JSON.stringify(new URL("../../src/tts/tts-catalog.ts", import.meta.url).href)});
       const { TtsEngineStatusStore } = await import(${JSON.stringify(new URL("../../src/tts/tts-status.ts", import.meta.url).href)});
@@ -63,7 +67,7 @@ export async function app(width: number, ttsOptions?: readonly TestEngine[], inv
       const store = new TtsEngineConfigStore(${JSON.stringify(directory)});
       let speakerFetches = 0;
       const wav = Buffer.from("524946462600000057415645666d74201000000001000100c05d000080bb00000200100064617461020000000000", "hex");
-      if (${editEngineConfig}) {
+      if (${engineSettings}) {
         // Stands in for Phonon's program, which is only found at the path that the test sets.
         const { default: childProcess } = await import("node:child_process");
         const { syncBuiltinESMExports } = await import("node:module");
@@ -77,7 +81,7 @@ export async function app(width: number, ttsOptions?: readonly TestEngine[], inv
         syncBuiltinESMExports();
       }
       const fetchOriginal = globalThis.fetch;
-      if (${editEngineConfig}) globalThis.fetch = async (url, init) => {
+      if (${engineSettings}) globalThis.fetch = async (url, init) => {
         if (new URL(url).protocol === "data:") return fetchOriginal(url, init);
         appendFileSync(${JSON.stringify(join(directory, "requests.log"))}, new URL(url).pathname + "\\n");
         if (url.endsWith("/version")) {
@@ -108,25 +112,17 @@ export async function app(width: number, ttsOptions?: readonly TestEngine[], inv
         throw new Error("Unexpected request");
       };
       const statusStore = new TtsEngineStatusStore(store, { platform: "win32" });
-      const makeRouter = () => new TtsRouter(${editEngineConfig} ? createTtsProviderCatalog(store.preferences, "win32") : [
-        ...engines, { id: "null", label: "Disabled", provider: new NullTtsProvider() },
-      ], saved.enabled ? saved.providerId : "null");
+      const makeRouter = () => {
+        const { enabled, providerId } = backend.getTtsSettings();
+        return new TtsRouter(${engineSettings} ? createTtsProviderCatalog(store.preferences, "win32") : [
+          ...engines, { id: "null", label: "Disabled", provider: new NullTtsProvider() },
+        ], enabled ? providerId : "null");
+      };
       let router = makeRouter();
-      let invalidateVoicevox = false;
-      let reads = 0;
-      const fixtureStatus = ({ id, state }) => ({
-        state: invalidateVoicevox && id === "voicevox-ja" ? "not-configured" : state,
-        hints: state === "not-configured" || (invalidateVoicevox && id === "voicevox-ja") ? ["Press C to configure."] : undefined,
-        summary: state, fingerprint: id,
-      });
       const fixture = {
         subscribe: () => () => {}, getRevision: () => 0, selectionNotice: () => undefined, recheck: async () => {},
-        getOptions: () => [engines[1], engines[0], engines[2]].map(option => ({ ...option, status: fixtureStatus(option), rechecking: false })),
-        read: (id) => {
-          if (${invalidOnSave} && id === "voicevox-ja" && ++reads > 1) invalidateVoicevox = true;
-          const engine = engines.find(option => option.id === id);
-          return engine && { status: fixtureStatus(engine), rechecking: false };
-        },
+        getOptions: () => [engines[1], engines[0], engines[2]].map(option => ({ ...option, status: { state: option.state, summary: option.state, fingerprint: option.id }, rechecking: false })),
+        setupError: (id) => engines.find(option => option.id === id).state === "not-configured" ? "Azure Speech key missing." : undefined,
       };
       function App() {
         const [open, setOpen] = useState(true);
@@ -135,22 +131,18 @@ export async function app(width: number, ttsOptions?: readonly TestEngine[], inv
           React.createElement(Text, null, "Active TTS: " + active),
           open ? React.createElement(SettingsScreen, {
             workbook: backend.getWorkbook(${workbook.id}), backend,
-            ttsStatus: ${editEngineConfig} ? statusStore : fixture, savedTtsSettings: saved,
-            onTtsSettingsSaved: ({ enabled, providerId }) => setActive(router.setSelectedProviderId(enabled ? providerId : "null")),
-            ttsEngineEditing: ${editEngineConfig} ? {
-              store,
-              onSaved: (engine) => {
-                router.stop(); router = makeRouter(); setActive(router.selectedProviderId);
-                void statusStore.recheck(providerIdForEditor(engine));
-              },
-              createPreview: (engine, draft) => createTtsVoicePreview(engine, draft, { async play() {}, stop() {} }, statusStore),
-            } : undefined,
+            ttsStatus: ${engineSettings} ? statusStore : fixture, savedTtsSettings: saved,
+            ttsEngines: { store, createPreview: (engine, preferences) => createTtsVoicePreview(engine, preferences, { async play() {}, stop() {} }, statusStore) },
+            onTtsSettingsSaved: (_settings, _previous, changed) => {
+              router = makeRouter(); setActive(router.selectedProviderId);
+              for (const engine of changed) void statusStore.recheck(providerIdForEditor(engine));
+            },
             onCancel: () => setOpen(false), onQuit: () => process.exit(0),
           }) : React.createElement(Text, null, "Settings closed"));
       }
       render(React.createElement(App));
     ` : `
-      if (${useLinuxTts}) {
+      if (${linux}) {
         const { appendFileSync } = await import("node:fs");
         Object.defineProperty(process, "platform", { value: "linux" });
         const fetchOriginal = globalThis.fetch;
@@ -170,7 +162,7 @@ export async function app(width: number, ttsOptions?: readonly TestEngine[], inv
   function launch() {
     output = ""; stderr = ""; rendered = "";
     const processHandle = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
-      env: { ...process.env, ...(useLinuxTts ? { XDG_CONFIG_HOME: directory, VOCAB_HELPER_AZURE_SPEECH_KEY: "test-key" } : {}), ...(editEngineConfig ? {
+      env: { ...process.env, ...(linux ? { XDG_CONFIG_HOME: directory, VOCAB_HELPER_AZURE_SPEECH_KEY: "test-key" } : {}), ...(engineSettings ? {
         VOCAB_HELPER_VOICEVOX_ENDPOINT: "http://127.0.0.1:50023", VOCAB_HELPER_VOICEVOX_SPEAKER: "3",
         VOCAB_HELPER_AZURE_SPEECH_REGION: "eastus", VOCAB_HELPER_AZURE_SPEECH_VOICE: "ja-JP-AoiNeural",
         VOCAB_HELPER_AZURE_SPEECH_KEY: width === 80 ? "secret-not-for-terminal-output" : "",
@@ -253,18 +245,10 @@ export function settingsRow(rendered: string, label: string): string {
 
 export const SELECTED_ROW = "\x1b[48;2;42;36;64m";
 
-/** The focused row is violet to its end, and shows its status in `color`. */
-export function assertTtsFocus(rendered: string, label: string, color: string, width: number): void {
+/** The focused row is violet to the end of the settings table, and shows its value in `color`. */
+export function assertRowFocus(rendered: string, label: string, color: string, width: number): void {
   const row = settingsRow(rendered, label);
   assert.ok(row.includes(SELECTED_ROW));
   assert.ok(row.includes(`\x1b[${color}m`), `Missing color ${color}: ${JSON.stringify(row)}`);
   assert.equal(displayWidth(plain(row)), width);
-}
-
-export function ttsDetails(rendered: string): string[] {
-  const lines = plain(rendered).split("\n");
-  const lastEngine = lines.findIndex((line) => line.includes("Azure Speech"));
-  const footer = lines.findIndex((line) => /^ {2}\S.* · Esc/.test(line));
-  assert.ok(lastEngine >= 0 && footer > lastEngine);
-  return lines.slice(lastEngine + 1, footer).map((line) => line.trim());
 }

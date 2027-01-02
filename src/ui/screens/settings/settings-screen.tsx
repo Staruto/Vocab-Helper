@@ -4,8 +4,7 @@ import type { VocabularyBackend } from "../../../data/backend.js";
 import { type AppearanceSettings as Appearance, type MetadataAttribute, TagDataLossError, type TagTypeDraft, type TtsSettings, WorkbookDataLossError, type WorkbookAttributesDraft, type WorkbookRow, type WorkbookSettingsChanges } from "../../../data/db.js";
 import { loadLabeledTextFile } from "../../../domain/import.js";
 import { workbookTestTypes, type TestSettings as TestSettingsValues } from "../../../domain/questions.js";
-import { providerIdForEditor } from "../../../tts/tts-catalog.js";
-import type { ConfigurableEngine } from "../../../tts/tts-engine-config.js";
+import type { ConfigurableEngine, EnginePreferences } from "../../../tts/tts-engine-config.js";
 import { ScrollRows } from "../../components/scroll-rows.js";
 import { HintBar } from "../../components/hint-bar.js";
 import { PageTitle } from "../../components/page-title.js";
@@ -20,19 +19,20 @@ import { AttributeSettings } from "./attribute-settings-screen.js";
 import { GeneralSettings, type GeneralSettingsDraft } from "./general-settings.js";
 import { ImportSettings, type ImportSettingsDraft } from "./import-settings.js";
 import { SETTINGS_SECTIONS, settingsTabLabel, settingsTabWindow, type SettingsSection } from "./settings-navigation.js";
-import { errorText, type SettingsNotice, type SettingsPanel } from "./settings-panel.js";
+import { differs, errorText, type SettingsNotice, type SettingsPanel } from "./settings-panel.js";
 import { TagSettings } from "./tag-settings-screen.js";
 import { TestSettings } from "./test-settings.js";
-import { TtsEngineEditor, type TtsEngineEditing } from "./tts-engine-editor.js";
-import { configurationMessage, engineInUse, TtsSettingsPanel, type SettingsTtsStatus } from "./tts-settings.js";
+import { TtsSettings as TtsSettingsSection, type SettingsTtsEngines, type SettingsTtsStatus, type TtsSettingsDraft } from "./tts-settings.js";
 
 type Props = {
   workbook: WorkbookRow; backend: VocabularyBackend; onCancel: () => void; onQuit: () => void;
   /** Opens with this section's settings focused, instead of the section row. */
   initialSection?: SettingsSection;
   ttsStatus: SettingsTtsStatus;
-  savedTtsSettings: TtsSettings; onTtsSettingsSaved: (settings: TtsSettings, previous: TtsSettings) => void;
-  ttsEngineEditing?: TtsEngineEditing;
+  ttsEngines: SettingsTtsEngines;
+  savedTtsSettings: TtsSettings;
+  /** `engines` are the ones whose own settings changed. */
+  onTtsSettingsSaved: (settings: TtsSettings, previous: TtsSettings, engines: readonly ConfigurableEngine[]) => void;
 };
 type SettingsValues = {
   attributes: WorkbookAttributesDraft;
@@ -41,7 +41,7 @@ type SettingsValues = {
   general: GeneralSettingsDraft;
   test: TestSettingsValues;
   appearance: Appearance;
-  tts: TtsSettings;
+  tts: TtsSettingsDraft;
 };
 const EXIT_CHOICES = ["Save changes", "Discard changes", "Continue editing"];
 const noticeColors: Record<SettingsNotice["tone"], string> = { error: DANGER_COLOR, success: SUCCESS_COLOR, hint: AUXILIARY_TEXT_COLOR };
@@ -56,13 +56,11 @@ function readValues(backend: VocabularyBackend, workbook: WorkbookRow, tts: TtsS
     general: { name: workbook.name, goal: workbook.dailyGoal?.toString() ?? "", longerWaits: workbook.longerWaits },
     test: workbook.testSettings,
     appearance: { tierColors: backend.getTierColorsEnabled(), tierSelection: backend.getTierSelectionEnabled(), listStars: backend.getListStarsEnabled(), listReviewMarks: backend.getListReviewMarksEnabled(), homepageProgress: backend.getWorkbookProgressEnabled() },
-    tts,
+    tts: { enabled: tts.enabled, providerId: tts.providerId, engines: {} },
   };
 }
 
-function differs(left: unknown, right: unknown): boolean { return JSON.stringify(left) !== JSON.stringify(right); }
-
-export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, savedTtsSettings, onTtsSettingsSaved, ttsEngineEditing, onCancel, onQuit }: Props): JSX.Element {
+export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, ttsEngines, savedTtsSettings, onTtsSettingsSaved, onCancel, onQuit }: Props): JSX.Element {
   const { width, height } = useTerminalSize();
   const [sectionIndex, setSectionIndex] = useState(() => initialSection ? SETTINGS_SECTIONS.indexOf(initialSection) : 0);
   const section = SETTINGS_SECTIONS[sectionIndex];
@@ -73,7 +71,6 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
   const [warnings, setWarnings] = useState<string[]>([]);
   const [notice, setNotice] = useState<SettingsNotice>();
   const [saving, setSaving] = useState(false);
-  const [editingEngine, setEditingEngine] = useState<ConfigurableEngine>();
   const request = useRef(0);
   const leaveAfterSave = useRef(false);
   const [saved, setSaved] = useState(() => readValues(backend, workbook, savedTtsSettings));
@@ -95,7 +92,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
     Import: differs(draft.import, saved.import),
     Test: differs(draft.test, saved.test),
     Appearance: differs(draft.appearance, saved.appearance),
-    TTS: draft.tts.enabled !== saved.tts.enabled || draft.tts.providerId !== saved.tts.providerId,
+    TTS: differs(draft.tts, saved.tts),
   };
   const changedTabs = SETTINGS_SECTIONS.map((name) => changed[name]);
   const dirty = changedTabs.includes(true);
@@ -108,6 +105,17 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
     if (!dirty) { setNotice({ text: "No changes to save.", tone: "hint" }); return; }
     leaveAfterSave.current = false;
     void save();
+  }
+  /** Writes the settings of each changed engine to its own file. Returns the ones that are left when a file could not be written. */
+  async function saveEngines(changes: Partial<EnginePreferences>): Promise<{ engines: Partial<EnginePreferences>; error?: unknown }> {
+    const engines = { ...changes };
+    try {
+      for (const engine of Object.keys(changes) as ConfigurableEngine[]) {
+        await ttsEngines.store.save(engine, changes[engine]!);
+        delete engines[engine];
+      }
+      return { engines };
+    } catch (error) { return { engines, error }; }
   }
   /** Validates every changed section, then writes them together. */
   async function save(confirmDataLoss = false): Promise<void> {
@@ -143,21 +151,25 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
       if (changed.Appearance) changes.appearance = draft.appearance;
       if (changed.TTS) {
         target = "TTS";
-        if (draft.tts.enabled && draft.tts.providerId !== saved.tts.providerId) {
-          const current = ttsStatus.read(draft.tts.providerId)?.status;
-          if (!current) throw new Error("Choose a supported TTS engine.");
-          if (current.state === "not-configured") throw new Error(configurationMessage(current));
+        const { engines, ...choice } = draft.tts;
+        if (choice.enabled && choice.providerId !== saved.tts.providerId) {
+          const option = ttsStatus.getOptions().find(({ id }) => id === choice.providerId);
+          if (!option) throw new Error("Choose a supported TTS engine.");
+          const missing = ttsStatus.setupError(option.id, { ...ttsEngines.store.preferences, ...engines });
+          if (missing) throw new Error(`${option.modelName}: ${missing}`);
         }
-        changes.tts = draft.tts;
+        changes.tts = choice;
       }
       if (removalWarnings.length && !confirmDataLoss) {
         setWarnings(removalWarnings); setConfirm(""); setMode("destructive"); return;
       }
       const updated = backend.updateWorkbookSettingsSections(workbook.id, changes, confirmDataLoss);
-      if (changes.tts) onTtsSettingsSaved(changes.tts, saved.tts);
-      if (leaveAfterSave.current) { onCancel(); return; }
+      const left = await saveEngines(draft.tts.engines);
+      if (changes.tts) onTtsSettingsSaved(changes.tts, saved.tts, (Object.keys(draft.tts.engines) as ConfigurableEngine[]).filter((engine) => !left.engines[engine]));
+      if (leaveAfterSave.current && !left.error) { onCancel(); return; }
       const values = readValues(backend, updated, draft.tts);
-      setSaved(values); setDraft(values); setConfirm(""); setMode("edit");
+      setSaved(values); setDraft({ ...values, tts: { ...values.tts, engines: left.engines } }); setConfirm(""); setMode("edit");
+      if (left.error) { target = "TTS"; throw left.error; }
       setNotice({ text: "Saved.", tone: "success" });
     } catch (error) {
       if (currentRequest !== request.current) return;
@@ -169,7 +181,6 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
   }
 
   useInput((input, key) => {
-    if (editingEngine) return;
     if (key.ctrl && input === "c") { request.current += 1; onQuit(); return; }
     if (saving) {
       if (key.escape) { request.current += 1; setSaving(false); setMode("edit"); }
@@ -205,7 +216,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
 
   const panel: SettingsPanel = {
     width, height, maxRows: usableRows(height) - SHELL_ROWS, dirty,
-    focused: focus === "content" && mode === "edit" && !saving && !editingEngine,
+    focused: focus === "content" && mode === "edit" && !saving,
     onTop: () => setFocus("sections"), onBack: () => setFocus("sections"), save: saveInPlace, setNotice,
   };
   // Counted on the saved values, so unsaved items affect no words.
@@ -228,21 +239,12 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
       case "Import": return <ImportSettings panel={panel} draft={draft.import} saved={saved.import} onChange={(value) => change({ import: value })} />;
       case "Test": return <TestSettings panel={panel} types={workbookTestTypes(workbook)} draft={draft.test} saved={saved.test} onChange={(test) => change({ test })} />;
       case "Appearance": return <AppearanceSettings panel={panel} draft={draft.appearance} saved={saved.appearance} onChange={(appearance) => change({ appearance })} />;
-      case "TTS": return <TtsSettingsPanel panel={panel} draft={draft.tts} saved={saved.tts} changed={changed.TTS} ttsStatus={ttsStatus}
-        engineEditing={ttsEngineEditing} onChange={(tts) => change({ tts })} onConfigure={setEditingEngine} />;
+      case "TTS": return <TtsSettingsSection panel={panel} draft={draft.tts} saved={saved.tts} ttsStatus={ttsStatus} engines={ttsEngines} onChange={(tts) => change({ tts })} />;
     }
   }
-  const editorId = editingEngine && providerIdForEditor(editingEngine);
-  const editedEngine = ttsStatus.getOptions().find(({ id }) => id === editorId);
 
-  // Sections stay mounted behind prompts and the engine editor, so their selection survives.
+  // Sections stay mounted behind prompts, so their selection survives.
   return <Box flexDirection="column" width={width}>
-    {editingEngine && editedEngine && ttsEngineEditing ? <TtsEngineEditor engine={editingEngine} width={width} height={height} editing={ttsEngineEditing}
-      status={editedEngine.status} inUse={engineInUse(saved.tts, editedEngine)}
-      playbackNotice={ttsStatus.playbackNotice} onQuit={onQuit} onClose={(engineSaved) => {
-        setEditingEngine(undefined);
-        setNotice(engineSaved ? { text: "Saved.", tone: "success" } : undefined);
-      }} /> : null}
     {mode !== "edit" ? <Box flexDirection="column">
       <PageTitle text={mode === "exit" ? "Unsaved settings changes" : "Confirm data removal"} width={width} />
       <Text color={AUXILIARY_TEXT_COLOR} wrap="truncate-end">{`Changed: ${SETTINGS_SECTIONS.filter((name) => changed[name]).join(", ")}`}</Text>
@@ -255,7 +257,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, s
       <Text color={notice ? noticeColors[notice.tone] : AUXILIARY_TEXT_COLOR} wrap="truncate-end">{notice?.text || (saving ? "Validating settings..." : " ")}</Text>
       <HintBar hints={saving ? ["Esc cancel"] : [...(mode === "exit" ? [["↑↓ choose", "↑↓"] as const] : []), "Enter confirm", ["Esc continue editing", "Esc continue"]]} width={width} />
     </Box> : null}
-    <Box flexDirection="column" display={mode === "edit" && !editingEngine ? "flex" : "none"}>
+    <Box flexDirection="column" display={mode === "edit" ? "flex" : "none"}>
       <PageTitle text={`Settings - ${saved.general.name}`} width={width} />
       <Text wrap="truncate-end">{settingsTabWindow(width, sectionIndex, changedTabs).map((index, position) => {
         const selected = index === sectionIndex;
