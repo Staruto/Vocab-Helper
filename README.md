@@ -85,7 +85,7 @@ To change a workbook later, select it in the menu and press **Ctrl+E**. That ope
 
 ## Vocabulary list ordering
 
-Workbooks open with command input focused. Up moves from command input to search, then to the last vocabulary row on the current page. Up/Down navigates rows in screen order; Down after the last row returns to search and then command input. Navigation stops at the top and bottom, and empty lists skip row selection. Esc in an empty search box returns to command input. The selected row has a dark violet background and its word keeps its tier color; with **Tier-colored selection** (`/setting` → **Appearance**), the background is a dark shade of the tier color instead; Enter opens its details, and `/` starts a new command for it, replacing any unfinished one. The word stays selected while you type, and clearing or cancelling the command goes back to it. Ctrl+T stars the selected word and Ctrl+R marks it to review soon (see [Starred words](#starred-words) and [Review soon](#review-soon)). Del deletes it with its test history after you confirm with **Y**, like `/delete`. The hints below the command input show the keys that work at that moment. Left/Right changes pages while preserving the selected row's position where possible. In a nonempty text input, Left/Right moves the caret instead.
+Workbooks open with command input focused. Up moves from command input to search, then to the last vocabulary row on the current page. Up/Down navigates rows in screen order; Down after the last row returns to search and then command input. Navigation stops at the top and bottom, and empty lists skip row selection. Esc in an empty search box returns to command input. The selected row has a dark violet background and its word keeps its tier color; with **Tier-colored selection** (`/setting` → **Appearance**), the background is a dark shade of the tier color instead; Enter opens its details, and `/` starts a new command for it, replacing any unfinished one. The word stays selected while you type, and clearing or cancelling the command goes back to it. Ctrl+T stars the selected word and Ctrl+R marks it with △, to review it soon or to learn a new word first (see [Starred words](#starred-words), [Review soon](#review-soon), and [Learn first](#learn-first)). Del deletes it with its test history after you confirm with **Y**, like `/delete`. The hints below the command input show the keys that work at that moment. Left/Right changes pages while preserving the selected row's position where possible. In a nonempty text input, Left/Right moves the caret instead.
 
 The first line shows the workbook's name in the center and today's progress on the right. The word count and list order are beside the page number, right of the search box; during a search, the number of matches replaces them. Narrow terminals shorten or leave out this information before the name or the page number. The ID has its own column, tags appear in teal at the right end of the vocabulary column, and only the word itself takes the tier color. The other columns are equally wide, whichever fields are shown.
 
@@ -267,9 +267,9 @@ Last tested is the local calendar day of completion. The next deadline is that d
 
 Each test has a mode, which decides the words that it takes:
 
-- **Learn** takes new words first, in the order you added them. When there are fewer than the test has room for, words to review fill it up.
+- **Learn** takes new words first: those [marked to learn first](#learn-first), and then the others in the order you added them. When there are fewer than the test has room for, words to review fill it up.
 - **Review** takes only words that you have tested before. New words wait for a Learn test.
-- **Auto** takes as many new words a day as the workbook's daily goal, and then only words to review. With a goal of 30 and 15 words per test, the first two tests of the day ask new words, and the next ones are reviews. When the goal is reached within a test, reviews fill up the rest of it: with a goal of 40, the third test has 10 new words and 5 reviews.
+- **Auto** takes as many new words a day as the workbook's daily goal, in the same order, and then only words to review. With a goal of 30 and 15 words per test, the first two tests of the day ask new words, and the next ones are reviews. When the goal is reached within a test, reviews fill up the rest of it: with a goal of 40, the third test has 10 new words and 5 reviews.
 
 Auto counts the words that had their first test that day, in any mode. To learn more after that, change the test to Learn. Without a daily goal, Auto works like Learn.
 
@@ -338,7 +338,7 @@ A wrong answer starts the count again. So does marking the word to [review soon]
 
 ### Review soon
 
-Mark a word when you got it right by luck, or notice in the list that you no longer remember it. The mark sets its next deadline to 2 days later, so the test does not just check short-term memory. A marked word keeps its tier color and shows `△` after the word in the list and after its tier in the details. To hide the `△` in the list, turn off `/setting` → **Appearance** → **Review marks in the list**; the details still show it. Any tested word without a star can be marked; new words come first in a [Learn](#learn-and-review) test.
+Mark a word when you got it right by luck, or notice in the list that you no longer remember it. The mark sets its next deadline to 2 days later, so the test does not just check short-term memory. A marked word keeps its tier color and shows `△` after the word in the list and after its tier in the details. To hide the `△` in the list, turn off `/setting` → **Appearance** → **Review marks in the list**; the details still show it. Any tested word without a star can be marked. On a new word, the same key means [learn first](#learn-first).
 
 - On the selected row of the vocabulary list, or in entry details, Ctrl+R adds or removes the mark. Removing it restores the normal deadline, counted from Last tested. Starring a marked word replaces the mark.
 - During practice, Ctrl+R works after a correct first answer, on the question or in its details. The mark is saved with the session's results, so cancelling the session discards it.
@@ -346,6 +346,12 @@ Mark a word when you got it right by luck, or notice in the list that you no lon
 From its deadline on, a marked word comes before all other words to review in `/test`. Only new words come before it, in a [Learn](#learn-and-review) test. If more marked words are ready than the session holds, the oldest marks go first. Until then it is picked only when everything else has been used, even if it was already due.
 
 Completing a session with the word removes the mark, whether you were right or wrong, and the usual intervals apply again. Resetting test data also removes the mark; edits and imports that preserve test data keep it.
+
+### Learn first
+
+Mark a new word when you want to learn it before the others. New words otherwise wait in the order you added them, so after a large import a word that you meet today can be hundreds of words away. Marked ones jump this queue: a [Learn or Auto](#learn-and-review) test takes them before all other new words, and several marked words keep the order you added them. Auto still stops at the daily goal, and Review takes no new words, marked or not.
+
+On the selected row of the vocabulary list, or in entry details, Ctrl+R adds or removes the mark. It is the same `△` as for [review soon](#review-soon), and the same setting hides it in the list. The word's first completed test removes it. Edits and imports keep it, also when they reset test data, because a new word has none.
 
 ## Workbook preview
 

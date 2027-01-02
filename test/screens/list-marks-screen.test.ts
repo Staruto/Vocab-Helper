@@ -16,11 +16,14 @@ test("Ctrl+T and Ctrl+R change the marks of the selected row in the vocabulary l
     assert.doesNotMatch(await key(ENTER, /Page 1\/1/), /Ctrl\+/);
     // Search, then the last row.
     await key(UP, /Esc leave search/);
-    assert.doesNotMatch(await key(UP, /Enter details/), /Ctrl\+/);
+    assert.doesNotMatch(await key(UP, /Enter details · Ctrl\+R learn first · Del delete/), /Ctrl\+T/);
     assert.doesNotMatch(await key(CTRL_T, /Only tested words with no errors/), /★/);
-    await key(CTRL_R, /Only tested words can be marked/);
+    const first = await key(CTRL_R, /#3 +│ gray-word △/);
+    assert.match(first, /gray-word marked △\. Tests take it before other new words\./);
+    assert.match(first, /Ctrl\+R unmark/);
+    assert.doesNotMatch(await key(CTRL_R, /gray-word unmarked\./), /△/);
 
-    assert.doesNotMatch(await key(UP, /Enter details · Ctrl\+R review soon · Del delete · \/ commands/), /Ctrl\+T|Only tested/);
+    assert.doesNotMatch(await key(UP, /Enter details · Ctrl\+R review soon · Del delete · \/ commands/), /Ctrl\+T|unmarked/);
     const marked = await key(CTRL_R, /#2 +│ yellow-word △/);
     assert.match(marked, /yellow-word marked △\. Next test \w+ \d+(, \d+)?, before other reviews\./);
     assert.match(marked, /Ctrl\+R unmark/);

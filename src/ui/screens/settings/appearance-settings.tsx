@@ -20,7 +20,7 @@ export function AppearanceSettings({ panel, draft, saved, onChange }: { panel: S
     },
     {
       kind: "toggle", label: "Review marks in the list", value: draft.listReviewMarks, changed: draft.listReviewMarks !== saved.listReviewMarks,
-      detail: "Show △ after words marked to review soon. Word details always show it.",
+      detail: "Show △ after words marked with Ctrl+R. Word details always show it.",
       onChange: (listReviewMarks) => onChange({ ...draft, listReviewMarks }),
     },
     {

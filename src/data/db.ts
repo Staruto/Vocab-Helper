@@ -75,7 +75,7 @@ export type EntryRow = {
   id: number; workbookId: number; vocabulary: string; meaning: string; meanings: string[];
   kanaText: string | null; attributes: Record<string, string>; tags: Tag[];
   createdAt: string; updatedAt: string; testCount: number; errorCount: number;
-  tier: "gray" | "green" | "yellow" | "red"; /** Sessions in a row whose first answer was correct. */ correctStreak: number; starred: boolean; reviewSoon: boolean; lastTested: string | null; nextTestDeadline: string | null;
+  tier: "gray" | "green" | "yellow" | "red"; /** Sessions in a row whose first answer was correct. */ correctStreak: number; starred: boolean; /** The △ mark: a tested word is reviewed soon, and a new one is learned before the other new ones. */ reviewSoon: boolean; lastTested: string | null; nextTestDeadline: string | null;
 };
 /** An entry that another one can point to, with what its own page would say. Fields that are empty or turned off are empty texts. */
 export type RelatedEntry = { id: number; workbookId: number; vocabulary: string; meaning: string; kana: string; collocations: string; verbPair: string };
@@ -789,29 +789,31 @@ export class VocabularyRepository {
       .run(starred ? 1 : 0, reviewDeadline(entry.lastTested, 0, this.correctDays(this.requireWorkbook(entry.workbookId), { ...entry, starred })), entryId);
     return this.requireEntry(entryId);
   }
-  /** Marks a tested entry to be tested first from REVIEW_SOON_DAYS on, or removes the mark and restores the normal deadline. */
+  /**
+   * Marks a tested entry to be tested first from REVIEW_SOON_DAYS on, or removes the mark and restores the normal deadline.
+   * A new entry has no deadline: its mark puts it before the other new ones.
+   */
   setReviewSoon(entryId: number, reviewSoon: boolean): EntryRow {
     const entry = this.requireEntry(entryId);
-    if (!entry.lastTested) throw new ValidationError("Only tested words can be marked. New words come first in Learn tests.");
     if (entry.starred) throw new ValidationError("Remove the star before marking this word.");
     if (entry.reviewSoon === reviewSoon) return entry;
-    const deadline = reviewSoon ? addCalendarDays(localCalendarDay(), REVIEW_SOON_DAYS) : reviewDeadline(entry.lastTested, entry.errorCount, this.correctDays(this.requireWorkbook(entry.workbookId), entry));
+    const deadline = !entry.lastTested ? null : reviewSoon ? addCalendarDays(localCalendarDay(), REVIEW_SOON_DAYS) : reviewDeadline(entry.lastTested, entry.errorCount, this.correctDays(this.requireWorkbook(entry.workbookId), entry));
     this.db.prepare("UPDATE entry_stats SET review_soon = ?, next_test_deadline = ? WHERE entry_id = ?").run(reviewSoon ? 1 : 0, deadline, entryId);
     return this.requireEntry(entryId);
   }
   increasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, true); }
   decreasePriority(entryId: number): EntryRow { return this.adjustPriority(entryId, false); }
   /**
-   * A workbook's words in the order in which tests take them: new ones as they were added, then marked entries whose day has come, due, future,
-   * future starred, and marked entries that must still wait. Equally urgent ones come in random order.
+   * A workbook's words in the order in which tests take them: new ones, with marked ones first and otherwise as they were added, then marked entries whose day has come,
+   * due, future, future starred, and marked entries that must still wait. Equally urgent ones come in random order.
    */
   listPracticeOrder(workbookId: number): PracticeWord[] {
     this.requireWorkbook(workbookId);
     const today = localCalendarDay();
     const rows = this.db.prepare(`SELECT e.id, s.last_tested IS NULL AS is_new FROM entries e JOIN entry_stats s ON s.entry_id = e.id WHERE e.workbook_id = ?
-      ORDER BY CASE WHEN s.last_tested IS NULL THEN 0
-        WHEN s.review_soon = 1 THEN CASE WHEN s.next_test_deadline <= ? THEN 1 ELSE 5 END
-        WHEN ${DEADLINE_DAY_SQL} <= ? THEN 2 WHEN s.is_starred = 0 THEN 3 ELSE 4 END,
+      ORDER BY CASE WHEN s.last_tested IS NULL THEN 1 - s.review_soon
+        WHEN s.review_soon = 1 THEN CASE WHEN s.next_test_deadline <= ? THEN 2 ELSE 6 END
+        WHEN ${DEADLINE_DAY_SQL} <= ? THEN 3 WHEN s.is_starred = 0 THEN 4 ELSE 5 END,
       CASE WHEN s.last_tested IS NULL THEN e.id END, CASE WHEN s.review_soon = 1 THEN s.next_test_deadline END, s.error_count DESC, RANDOM()`).all(workbookId, today, today) as Array<{ id: number; is_new: number }>;
     return rows.map((row) => ({ id: Number(row.id), isNew: Boolean(row.is_new), draw: Math.random() }));
   }
@@ -1056,9 +1058,11 @@ export class VocabularyRepository {
       for (const tag of type.tags) addTag.run(typeId, workbookId, tag.name);
     }
   }
+  /** Forgets the learning record of an entry. A new entry has none, so its mark stays. */
   private resetEntryStats(entryId: number): void {
     this.db.prepare("DELETE FROM entry_test_history WHERE entry_id = ?").run(entryId);
-    this.db.prepare("UPDATE entry_stats SET test_count = 0, error_count = 0, last_tested = NULL, next_test_deadline = NULL, is_starred = 0, review_soon = 0, correct_streak = 0 WHERE entry_id = ?").run(entryId);
+    this.db.prepare(`UPDATE entry_stats SET test_count = 0, error_count = 0, last_tested = NULL, next_test_deadline = NULL, is_starred = 0, correct_streak = 0,
+      review_soon = CASE WHEN last_tested IS NULL THEN review_soon ELSE 0 END WHERE entry_id = ?`).run(entryId);
   }
   private normalizeEntryMeanings(workbook: WorkbookRow, input: string[]): string[] {
     const values = workbook.meaningAttributes.map((_, index) => trimOptional(input[index]) ?? "");

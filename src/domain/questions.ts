@@ -26,7 +26,7 @@ export type TestMode = typeof TEST_MODES[number];
 export const TEST_MODE_NAMES: Record<TestMode, string> = { learn: "Learn", review: "Review", auto: "Auto" };
 /** What a mode asks. */
 export const TEST_MODE_DETAILS: Record<TestMode, string> = {
-  learn: "New words come first, oldest first. Words to review fill up the rest.",
+  learn: "New words come first, △ before the others. Reviews fill up the rest.",
   review: "Words that you have tested before. New words wait for a Learn test.",
   auto: "As many new words a day as your daily goal, and then only reviews.",
 };

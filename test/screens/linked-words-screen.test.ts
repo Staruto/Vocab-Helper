@@ -23,7 +23,7 @@ function seed(repository: VocabularyRepository): void {
 test("Tab selects a linked word, Enter opens it, and Esc returns the same way", { timeout: 30_000 }, () => withTui(40, seed, async ({ key }) => {
   await key(ENTER, /Page 1\/1/);
   await key("/view 1", /view 1/);
-  assert.match(await key(ENTER, /Tab linked words/), /←→ words · Tab linked words · Ctrl\+E edit · Esc back$/);
+  assert.match(await key(ENTER, /Tab linked words/), /←→ words · Tab linked words · Ctrl\+R learn first · Ctrl\+E edit · Esc back$/);
   await key("\t", /Tab next link · Enter open 閉める/);
   await key("\t", /Enter open 終わる/);
   await key("\t", /Enter open 閉める/); // 閉じる is in no workbook, so the first link comes again.
@@ -44,7 +44,7 @@ test("Tab selects a linked word, Enter opens it, and Esc returns the same way", 
   assert.doesNotMatch(await key(ENTER, /Esc back to 閉まる/), /N4|N5/);
   await key(ESC, /Tab linked words/);
   assert.match(await key(ESC, /Page 1\/1/), /N4/);
-}));
+}, 100)); // Wide enough for the hint to name the selected link.
 
 test("a selected link scrolls into view, and practice shows related words without links", { timeout: 30_000 }, () => withTui(14, seed, async ({ key }) => {
   await key(ENTER, /Page 1\//);

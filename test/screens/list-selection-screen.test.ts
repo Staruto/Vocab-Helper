@@ -155,7 +155,7 @@ test("Del deletes the selected word after a confirmation, and Backspace does not
     await pieces(["\x1b[D", DEL], /> \/vie /); // Del edits the text while a command is typed.
     await key(ESC, /↑ search box/);
     await key(UP, /Esc leave search/);
-    await key(UP, /Enter details · Del delete · \/ commands/);
+    await key(UP, /Enter details · Ctrl\+R learn first · Del delete · \/ commands/);
     await pieces(["\x7f", UP], /Enter details/); // Up still moves to alpha, so Backspace asked nothing.
     assert.match(await key(DEL, /Delete #1 alpha and its test history\?/), /Y delete · Esc keep/);
     assert.match(await key(ESC, /Enter details/), /│ alpha/);

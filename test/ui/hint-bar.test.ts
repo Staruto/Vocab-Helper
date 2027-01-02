@@ -20,6 +20,8 @@ test("mark hints leave out marks that cannot change", () => {
   assert.deepEqual(markHints({ starred: null, reviewSoon: null }), []);
   assert.deepEqual(markHints({ starred: false, reviewSoon: true }), ["Ctrl+T star", "Ctrl+R unmark"]);
   assert.deepEqual(markHints({ starred: true, reviewSoon: null }), ["Ctrl+T unstar"]);
+  assert.deepEqual(markHints({ starred: null, reviewSoon: false }), [["Ctrl+R review soon", "Ctrl+R soon"]]);
+  assert.deepEqual(markHints({ starred: null, reviewSoon: false, isNew: true }), [["Ctrl+R learn first", "Ctrl+R first"]]);
 });
 
 test("play hints need a voice for the workbook's language, and name the examples that exist", () => {

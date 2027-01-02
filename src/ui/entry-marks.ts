@@ -6,7 +6,7 @@ import { backend } from "./services.js";
 
 type MarkChange = { entry: EntryRow; message: string; /** The same result, naming the word. */ listMessage: string; failed: boolean };
 
-/** Adds or removes the star or the review-soon mark. When the change is refused, the entry stays as it was and the message says why. */
+/** Adds or removes the star or the △ mark. When the change is refused, the entry stays as it was and the message says why. */
 function changeMark(entry: EntryRow, save: () => EntryRow, describe: (saved: EntryRow, nextTest: string) => string, describeWord: (saved: EntryRow, nextTest: string) => string): MarkChange {
   try {
     const saved = save();
@@ -25,6 +25,9 @@ export function toggleStar(entry: EntryRow): MarkChange {
 }
 
 export function toggleReviewSoon(entry: EntryRow): MarkChange {
+  if (!entry.lastTested) return changeMark(entry, () => backend.setReviewSoon(entry.id, !entry.reviewSoon),
+    (saved) => saved.reviewSoon ? "Marked to learn first, before other new words." : "Mark removed. New words come in the order you added them.",
+    (saved) => saved.reviewSoon ? "marked △. Tests take it before other new words." : "unmarked.");
   return changeMark(entry, () => backend.setReviewSoon(entry.id, !entry.reviewSoon),
     (saved, nextTest) => saved.reviewSoon ? `Marked to review soon. ${nextTest}, before other reviews.` : `Mark removed. ${nextTest}.`,
     (saved, nextTest) => saved.reviewSoon ? `marked △. ${nextTest}, before other reviews.` : `unmarked. ${nextTest}.`);
@@ -34,6 +37,7 @@ export function toggleReviewSoon(entry: EntryRow): MarkChange {
 export function entryMarkHints(entry: EntryRow): KeyHint[] {
   return markHints({
     starred: entry.tier === "green" ? entry.starred : null,
-    reviewSoon: entry.lastTested && !entry.starred ? entry.reviewSoon : null,
+    reviewSoon: entry.starred ? null : entry.reviewSoon,
+    isNew: !entry.lastTested,
   });
 }
