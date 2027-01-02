@@ -7,6 +7,9 @@ vocab.db.backup-*
 vocab.db.v1.tmp
 *.conversion-report.json
 
+# pictures of words, which stay on this computer
+/pictures/
+
 # dependencies
 node_modules/
 

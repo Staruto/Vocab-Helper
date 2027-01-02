@@ -11,7 +11,7 @@ A modern TypeScript TUI for vocabulary memorization.
 - Permanent language preset fields with independent activation and list visibility
 - Workbook tag types with optional list and practice badges
 - Prioritized practice with learning statistics
-- Pictures in place of the meaning for a few words
+- Pictures in place of the meaning, for words that you have one for
 - Normalized SQLite storage
 - Previewed labeled-text imports into the open workbook, from a UTF-8 file or pasted text
 - Exports of one word to the clipboard, or of a whole workbook to a file, as the same text
@@ -49,7 +49,7 @@ src/
   state/          State transitions and effects for the list, editor, and practice
   tts/            Playback, cache, and engine status; engines live in providers/
   ui/             App shell, shared helpers, components/, display/, and screens/
-pictures/         Pictures of words, and the list of them
+pictures/         Your pictures of words, and the list of them (not in the repository)
 test/             Tests by area, in the same folders as src/; screens/ runs the real TUI in a child process
 ```
 
@@ -297,11 +297,21 @@ Writing the word only in kana is **Not counted**: the page says so, and you can 
 
 ### Pictures
 
-A few words have a picture. When a word has one, a Meaning question shows the picture in place of the meaning, and Tab shows the meaning below it. The answer always shows both. The picture is also beside the fields on the word's page, in windows at least 123 columns wide. **Ctrl+O** opens it in the system's photo viewer.
+Words can have pictures. When a word has one, a Meaning question shows the picture in place of the meaning, and Tab shows the meaning below it. The answer always shows both. The picture is also beside the fields on the word's page, in windows at least 123 columns wide. **Ctrl+O** opens it in the system's photo viewer.
 
 The terminal draws the pictures as [Sixel](https://en.wikipedia.org/wiki/Sixel) images. Windows Terminal can do this since version 1.22. The app asks the terminal when it starts, and in one that cannot, or in a window with fewer than 35 rows, every question shows its meaning as usual. The same happens while the image library `sharp` is missing, which `npm install` adds. Set the environment variable `VOCAB_HELPER_PICTURES` to `off` to turn pictures off, or to `on` if your terminal shows Sixel but does not say so.
 
-The files are in `pictures/`, and `pictures/pictures.json` says which word each one belongs to. The database knows nothing about them. The photos come from [Open Images](https://storage.googleapis.com/openimages/web/index.html) under CC BY 2.0, were cropped, and have their author and source in that list. Words without a fitting photo have a drawing.
+The pictures themselves are not in the repository. They stay on your computer in `pictures/`, beside the database, and git ignores that folder. The environment variable `VOCAB_HELPER_PICTURES_PATH` names another folder, for example to share one between two copies of the app. Without the folder, every question shows its meaning.
+
+To add a picture, put a photo or an SVG drawing in the folder, and name its word in `pictures.json` there:
+
+```json
+[
+  { "language": "JP", "word": "凧", "file": "tako.jpg" }
+]
+```
+
+`language` is the vocabulary language of the workbook. `author`, `source`, and `license` are optional, to remember where a photo comes from. The database knows nothing about the pictures.
 
 ### Starred words
 
