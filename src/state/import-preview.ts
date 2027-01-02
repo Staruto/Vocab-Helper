@@ -80,7 +80,9 @@ function buildRows(preview: ImportPreview, existing: EntryRow[], excluded: numbe
   const elsewhere = findElsewhere(existing, context);
   const importable = preview.records.filter((record): record is ImportRecord & { entry: ImportEntryInput } => Boolean(record.entry));
   const plan = (records: typeof importable) => {
-    const items = planImport(workbook, existing, records.map((record) => record.entry));
+    const planned = new Set(records);
+    const leftOut = importable.filter((record) => !planned.has(record)).map((record) => record.entry);
+    const items = planImport(workbook, existing, records.map((record) => record.entry), leftOut);
     return new Map(records.map((record, index) => [record.recordNumber, items[index]]));
   };
   // Leaving a record out can change what later records for the same word do.

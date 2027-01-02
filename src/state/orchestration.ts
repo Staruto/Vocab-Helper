@@ -1,5 +1,5 @@
 import { localCalendarDay } from "../domain/calendar.js";
-import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportResult, TagType, WorkbookRow } from "../data/db.js";
+import type { PracticeSessionResult, EntryRow, EntryUpdateOptions, ImportEntryInput, ImportOptions, ImportResult, TagType, WorkbookRow } from "../data/db.js";
 import { cleanImportPath, parseLabeledTextImport, type ImportPreview } from "../domain/import.js";
 import { createEmptyFilePreview, createImportPreview, includedImportRows, updateImportPreview, type ImportPreviewIntent, type ImportPreviewMode, type ImportTextMode } from "./import-preview.js";
 import type { ListeningAnswer } from "../domain/listening.js";
@@ -59,8 +59,9 @@ export type OrchestrationCapabilities = {
   list: { saveOrder(workbookId: number, order: ListOrder): WorkbookRow };
   reads: { listEntries(workbookId: number): EntryRow[]; getEntry(entryId: number): EntryRow | null; listTagTypes(workbookId: number): TagType[]; getWorkbook(workbookId: number): WorkbookRow | null; listOtherWorkbooks(workbookId: number): WorkbookRow[]; listOtherWords(workbookId: number): OtherWords };
   writes: { addEntry(workbookId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[]): EntryRow; updateEntry(entryId: number, vocabulary: string, meaning: string, meanings?: string[], attributes?: Record<string, string>, tagIds?: number[], options?: EntryUpdateOptions): EntryRow; deleteEntry(entryId: number): void };
-  import: { readLabeledTextFile(path: string): Promise<{ path: string; text: string }>; importEntries(workbookId: number, entries: ImportEntryInput[], options?: EntryUpdateOptions): ImportResult; readWorkbookImportPath(workbookId: number): string | null; saveWorkbookImportPath(workbookId: number, path: string | null): WorkbookRow };
+  import: { readLabeledTextFile(path: string): Promise<{ path: string; text: string }>; importEntries(workbookId: number, entries: ImportEntryInput[], options?: ImportOptions): ImportResult; readWorkbookImportPath(workbookId: number): string | null; saveWorkbookImportPath(workbookId: number, path: string | null): WorkbookRow };
   clipboard: { write(text: string): Promise<void> };
+  export: { /** Returns the path of the new file. */ saveFile(text: string, workbookName: string, path?: string): Promise<string> };
   practice: { selectPracticeQuestions(workbookId: number, settings: TestSettings): Question[]; completePracticeSession(workbookId: number, results: PracticeSessionResult[], completedDay: string): EntryRow[] };
 };
 
@@ -83,7 +84,8 @@ export type Intent =
   | { type: "pageChanged"; delta: number }
   | { type: "pageSizeChanged"; pageSize: number }
   | { type: "deleteConfirmed" }
-  | { type: "entryExported"; message: StatusMessage }
+  | { type: "workbookExportRequested"; path?: string }
+  | { type: "exportFinished"; message: StatusMessage; /** The command to correct, when its file could not be written. */ retry?: string }
   | { type: "importPathLoadRequested"; path: string; alternate?: boolean }
   | { type: "importReloadRequested" }
   | { type: "importTextOpened" }
@@ -126,9 +128,10 @@ export type Effect =
   | { type: "loadOtherWords"; workbookId: number }
   | { type: "loadPracticeQuestions"; workbookId: number; settings: TestSettings; requestId: number }
   | { type: "loadImportPreview"; workbookId: number; path: string; requestId: number }
-  | { type: "commitImport"; workbookId: number; path: string; entries: ImportEntryInput[]; options: EntryUpdateOptions; remember: boolean }
+  | { type: "commitImport"; workbookId: number; path: string; entries: ImportEntryInput[]; options: ImportOptions; remember: boolean }
   | { type: "deleteEntry"; entryId: number }
   | { type: "exportEntry"; entryId: number }
+  | { type: "exportWorkbook"; workbookId: number; path?: string }
   | { type: "completePracticeSession"; requestId: number; workbookId: number; results: PracticeSessionResult[]; completedDay: string };
 
 export type Transition = { state: OrchestrationState; effects: Effect[] };
@@ -273,8 +276,16 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     }
     return { state: { ...state, message: command ? failure(`Unknown command: /${command}`) : null }, effects: [] };
   }
-  // Copying takes a moment, so a question that was asked in the meantime stays.
-  if (intent.type === "entryExported") return { state: state.mode.kind === "command" ? { ...state, message: intent.message } : state, effects: [] };
+  if (intent.type === "workbookExportRequested") {
+    if (!state.entries.length) return { state: { ...state, message: failure("This workbook has no words to export.") }, effects: [] };
+    return { state: { ...state, ...endCommand(state), message: info(`Exporting ${state.workbook.name}...`) }, effects: [{ type: "exportWorkbook", workbookId: state.workbook.id, path: intent.path }] };
+  }
+  // An export takes a moment, so a question that was asked in the meantime stays.
+  if (intent.type === "exportFinished") {
+    if (state.mode.kind !== "command") return { state, effects: [] };
+    const retry = intent.retry && !state.commandBuffer ? { commandBuffer: intent.retry, inputFocus: "command" as const } : {};
+    return { state: { ...state, ...retry, message: intent.message }, effects: [] };
+  }
   if (intent.type === "deleteConfirmed") {
     if (state.mode.kind !== "delete") return { state, effects: [] };
     const { entryId, vocabulary } = state.mode;
@@ -344,7 +355,7 @@ export function update(state: OrchestrationState, intent: Intent): Transition {
     if (!included.length) return fail("There is nothing to import.");
     return {
       state: { ...state, mode: { ...mode, pending: "saving", error: undefined }, message: null },
-      effects: [{ type: "commitImport", workbookId: state.workbook.id, path: mode.path, entries: included.map((row) => row.record.entry!), options: { preserveTestData: mode.preserveTestData }, remember: mode.remember }],
+      effects: [{ type: "commitImport", workbookId: state.workbook.id, path: mode.path, entries: included.map((row) => row.record.entry!), options: { preserveTestData: mode.preserveTestData, leftOut: mode.rows.flatMap((row) => row.excluded && row.record.entry ? [row.record.entry] : []) }, remember: mode.remember }],
     };
   }
   if (intent.type === "importCommitted") return {

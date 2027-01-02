@@ -37,6 +37,11 @@ export function exportEntryText(entry: EntryRow, context: EntryTextContext): str
   return values.filter(({ field, value }) => value || sharesName(field)).map(({ field, value }) => fieldLine(field, value)).join("\n");
 }
 
+/** Words as the text of a file that an import reads. */
+export function exportWorkbookText(entries: EntryRow[], context: EntryTextContext): string {
+  return `${entries.map((entry) => exportEntryText(entry, context)).join("\n\n")}\n`;
+}
+
 const textLines = (text: string) => text.split("\n").map((line, index) => ({ number: index + 1, text: line.trim() })).filter((line) => line.text);
 
 /** Reads the text of one word. Blank lines mean nothing here, unlike in an import, where they separate words. */

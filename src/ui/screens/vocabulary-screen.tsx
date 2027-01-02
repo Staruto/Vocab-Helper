@@ -210,7 +210,7 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
   function commandEntry(command: string, id: string | undefined): EntryRow | null {
     const current = orchestrationRef.current;
     if (id === undefined && !current.commandForSelected) {
-      syncOrchestration({ ...current, commandBuffer: `/${command} `, message: { text: "Choose a word in the list first, or type its ID here.", tone: "error" } });
+      syncOrchestration({ ...current, commandBuffer: `/${command} `, message: { text: `Choose a word in the list first, or type its ID${command === "export" ? " or all" : ""} here.`, tone: "error" } });
       return null;
     }
     const entryId = id === undefined ? current.selectedEntryId : Number(id.replace(/^#/, ""));
@@ -257,6 +257,13 @@ export function VocabularyScreen({ workbook, initialListContext, importDraft, on
     if (lower === "help") {
       setHelpOffset(0);
       dispatchIntent({ type: "commandSubmitted", raw: "/help" });
+      return;
+    }
+
+    if (lower === "export" && args[0] && !/^#?\d+$/.test(args[0])) {
+      if (args[0].toLowerCase() !== "all") { showError("Usage: /export [ID], or /export all [file]"); return; }
+      // Keep the spaces inside the path.
+      dispatchIntent({ type: "workbookExportRequested", path: raw.trim().replace(/^\/*\S+\s+\S+\s*/, "") || undefined });
       return;
     }
 

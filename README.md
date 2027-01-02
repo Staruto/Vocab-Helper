@@ -13,7 +13,7 @@ A modern TypeScript TUI for vocabulary memorization.
 - Prioritized practice with learning statistics
 - Normalized SQLite storage
 - Previewed labeled-text imports into the open workbook, from a UTF-8 file or pasted text
-- Single words copied to the clipboard as the same text
+- Exports of one word to the clipboard, or of a whole workbook to a file, as the same text
 
 ## Requirements
 
@@ -218,7 +218,7 @@ The preview shows what each record will do before anything is written:
 
 Each line uses `Workbook label: value`, and blank lines separate entries. Labels match the workbook's displayed attribute and tag-type names, in any order. Both `:` and `：` work after a label, and both `,` and `、` separate tags, unless they are part of a tag's own name. Upper and lower case are treated alike in labels and tags unless that would match more than one name.
 
-Unknown fields and tags are reported, with the closest name when there is one, and ignored. Records that are missing the vocabulary, repeat a field, or contain a line without a colon are skipped. New words are added, except those that another workbook of the same language already has: they are marked with that workbook's name and start left out, and **Space** includes them. A record for an existing word replaces its meanings, active optional fields, and tags, so **a field or tag line missing from the file or pasted text clears the stored value**. When an import repeats a word, the later record wins. Vocabulary matches even when characters such as `が` are encoded differently, and the stored spelling is kept.
+Unknown fields and tags are reported, with the closest name when there is one, and ignored. Records that are missing the vocabulary, repeat a field, or contain a line without a colon are skipped. New words are added, except those that another workbook of the same language already has: they are marked with that workbook's name and start left out, and **Space** includes them. A record for an existing word replaces its meanings, active optional fields, and tags, so **a field or tag line missing from the file or pasted text clears the stored value**. When an import repeats a word, the later record wins. Words with the same spelling are told apart by their reading, so 十分 (じゅっぷん) and 十分 (じゅうぶん) stay two words, whether they are saved or both in the import. A single record with another reading than the saved word corrects that reading. Vocabulary matches even when characters such as `が` are encoded differently, and the stored spelling is kept.
 
 ```text
 Japanese: 連休
@@ -234,6 +234,8 @@ Saving through `/edit` lets you preserve test data or reset its test count, erro
 ## Export
 
 `/export` copies the selected word to the clipboard, and `/export 12` the word with that ID. The text has the [import format](#import), with the labels and tags of the word's own workbook, so it can be pasted into `/add`, edit mode, `/import paste`, or another app. Empty fields are left out. The word's ID, its marks, and its test history stay in the app.
+
+`/export all` saves every word of the open workbook to a new `.txt` file in the same format, in the order the words were added. The file goes to your **Downloads** folder and is named after the workbook and the day, such as `Japanese N5 2027-01-02.txt`. `/export all <file>` chooses the name and place instead; the path may contain spaces, and a relative one starts from the folder where the app runs. An existing file is never replaced. `/import <file>` reads the words back, into this workbook or into another one with the same labels and tags. It is not a backup of your progress: marks, test history, and settings are only in the database.
 
 ## Practice
 

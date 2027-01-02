@@ -1,5 +1,6 @@
 import type { EntryRow, ImportEntryInput, TagType, WorkbookRow } from "../data/db.js";
-import { entryAttributes, isActiveAttribute } from "./attributes.js";
+import { entryAttributes, isActiveAttribute, presetValue } from "./attributes.js";
+import { soundsLike } from "./related-words.js";
 
 export type EntryContent = Pick<EntryRow, "vocabulary" | "meanings" | "attributes"> & { tags: Array<{ id: number }> };
 export type ImportPlanStatus = "new" | "changed" | "unchanged";
@@ -38,22 +39,35 @@ export function vocabularyKey(vocabulary: string): string { return vocabulary.tr
 /**
  * Works out what importing the records in order does, without writing anything.
  * Both the preview and the save use this, so they always agree.
+ *
+ * Words with one spelling are told apart by their readings, such as 十分 (じゅっぷん) and 十分 (じゅうぶん). A record with a reading that no
+ * entry has corrects the reading of an entry, unless another record is about that entry. `leftOut` are the records that are not imported,
+ * because they too show that an entry is another word.
  */
-export function planImport(workbook: WorkbookRow, existing: Array<EntryContent & { id: number }>, inputs: ImportEntryInput[]): ImportPlanItem[] {
+export function planImport(workbook: WorkbookRow, existing: Array<EntryContent & { id: number }>, inputs: ImportEntryInput[], leftOut: ImportEntryInput[] = []): ImportPlanItem[] {
   type Slot = { target: ImportTarget; content: EntryContent };
-  const exact = new Map<string, Slot>();
-  const byKey = new Map<string, Slot>();
-  const addSlot = (vocabulary: string, slot: Slot) => {
-    if (!exact.has(vocabulary)) exact.set(vocabulary, slot);
-    if (!byKey.has(vocabularyKey(vocabulary))) byKey.set(vocabularyKey(vocabulary), slot);
+  const reading = (content: Pick<EntryRow, "attributes">) => presetValue(workbook.metadataAttributes, content, "kana");
+  const slots = new Map<string, Slot[]>();
+  const readings = new Map<string, string[]>();
+  const append = <T>(groups: Map<string, T[]>, vocabulary: string, item: T) => {
+    const key = vocabularyKey(vocabulary);
+    groups.set(key, [...groups.get(key) ?? [], item]);
   };
-  // The oldest of several entries with the same vocabulary is the one that gets updated.
-  for (const entry of [...existing].sort((left, right) => left.id - right.id)) {
-    addSlot(entry.vocabulary, { target: { id: entry.id }, content: entry });
-  }
+  // The oldest of several entries that fit is the one that gets updated.
+  for (const entry of [...existing].sort((left, right) => left.id - right.id)) append(slots, entry.vocabulary, { target: { id: entry.id }, content: entry });
+  for (const record of [...inputs, ...leftOut]) append(readings, record.vocabulary, reading(record));
+  const findSlot = (vocabulary: string, kana: string): Slot | undefined => {
+    const key = vocabularyKey(vocabulary);
+    const sameKey = slots.get(key) ?? [];
+    const exact = sameKey.filter((slot) => slot.content.vocabulary === vocabulary);
+    const candidates = [...exact, ...sameKey.filter((slot) => !exact.includes(slot))];
+    return candidates.find((slot) => soundsLike(reading(slot.content), kana))
+      ?? candidates.find((slot) => !kana || !reading(slot.content))
+      ?? candidates.find((slot) => !readings.get(key)?.some((other) => soundsLike(reading(slot.content), other)));
+  };
   return inputs.map((input): ImportPlanItem => {
     const vocabulary = input.vocabulary.trim();
-    const slot = exact.get(vocabulary) ?? byKey.get(vocabularyKey(vocabulary));
+    const slot = findSlot(vocabulary, reading(input));
     const after: ImportEntryInput = {
       // An import never rewrites the vocabulary it matched.
       vocabulary: slot?.content.vocabulary ?? vocabulary, tagIds: [...new Set(input.tagIds)],
@@ -63,7 +77,7 @@ export function planImport(workbook: WorkbookRow, existing: Array<EntryContent &
     const content: EntryContent = { ...after, tags: after.tagIds.map((id) => ({ id })) };
     if (!slot) {
       const target: ImportTarget = { id: null };
-      addSlot(vocabulary, { target, content });
+      append(slots, vocabulary, { target, content });
       return { status: "new", target, before: null, after };
     }
     const { tags, vocabulary: storedVocabulary, meanings, attributes } = slot.content;

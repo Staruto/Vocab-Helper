@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { ENTER, UP, withTui } from "../support/tui.js";
@@ -27,7 +27,7 @@ test("/export copies the selected word, or one by its ID, in the import format o
     const copied = () => { const text = readFileSync(file, "utf8"); rmSync(file); return text; };
     await key(ENTER, /Page 1\/1/);
     assert.match(await key("/exp", /\/export/), /Copy the selected word/);
-    await key(ENTER, /Choose a word in the list first, or type its ID here/);
+    await key(ENTER, /Choose a word in the list first, or type its ID or all here/);
     await key("99", /\/export 99/);
     await key(ENTER, /Entry #99 was not found/);
     assert.equal(existsSync(file), false);
@@ -51,4 +51,35 @@ test("/export copies the selected word, or one by its ID, in the import format o
     await key(ENTER, /閉店 copied/);
     assert.equal(copied(), "Word: 閉店\nSense: closing a shop");
   }, 100, fakeClipboard);
+});
+
+test("/export all saves the whole workbook to a file that /import reads back without changes", { timeout: 30_000 }, async () => {
+  await withTui(30, (repository) => {
+    const workbook = repository.createWorkbook("N5", "Japanese", "JP", [{ position: 1, label: "English", languageCode: null }]);
+    repository.addEntry(workbook.id, "十分", "ten minutes", ["ten minutes"], { kana: "じゅっぷん" });
+    repository.addEntry(workbook.id, "十分", "enough", ["enough"], { kana: "じゅうぶん", example_sentence_1: "もう{十分}です。" }, [repository.listTagTypes(workbook.id)[0].tags.find(({ name }) => name === "名詞")!.id]);
+    repository.setWorkbookListOrder(workbook.id, "add_desc");
+  }, async ({ directory, key }) => {
+    await key(ENTER, /Page 1\/1/);
+    await key("/export everything", /\/export everything/);
+    await key(ENTER, /Usage: \/export \[ID\], or \/export all \[file\]/);
+    await key("\x1b", /Esc menu/);
+
+    await key("/export all", /\/export all/);
+    assert.match(await key(ENTER, /2 words saved to/), /Esc menu/);
+    const [name] = readdirSync(directory).filter((file) => /^N5 \d{4}-\d{2}-\d{2}\.txt$/.test(file));
+    // Oldest first, although the list shows the newest first.
+    assert.equal(readFileSync(join(directory, name), "utf8"), "Japanese: 十分\nEnglish: ten minutes\n読み方 (kana): じゅっぷん\n\nJapanese: 十分\nEnglish: enough\n読み方 (kana): じゅうぶん\nExample Sentence 1: もう{十分}です。\nPart of Speech: 名詞\n");
+
+    const file = join(directory, "my words.txt");
+    await key(`/export all ${file}`, /my words/);
+    await key(ENTER, /2 words saved to/);
+    await key(`/export all ${file}`, /my words/);
+    // The command stays, so that only the name needs to change.
+    assert.match(await key(ENTER, /already exists\. Choose another name/), /> \/export all .*my words\.txt/);
+    await key("\x1b", /Esc menu/);
+
+    await key(`/import ${file}`, /my words/);
+    assert.match(await key(ENTER, /Unchanged 2/), /New 0[\s\S]*Changed 0/);
+  }, 120, "process.env.HOME = process.env.USERPROFILE = process.env.LOCALAPPDATA;");
 });
