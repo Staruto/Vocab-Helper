@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow, type WorkbookRow } from "../../src/data/db.js";
-import { planQuestions, questionSentences, typeResults, wordsForMode, type Question, type TestType, type TypeHistory } from "../../src/domain/questions.js";
+import { newWordsLeft, planQuestions, questionSentences, stepMode, typeResults, wordsForMode, type Question, type TestMode, type TestType, type TypeHistory } from "../../src/domain/questions.js";
 import { presetAttributes } from "../support/questions.js";
 
 /** The question that a word gets with these earlier tests. The draw goes from 0 to just under 1. */
@@ -44,10 +44,13 @@ test("a new word is asked by its meaning, then in the types it has not had yet, 
   });
 });
 
-test("a Review test leaves new words out", () => {
-  const fresh = { id: 1, isNew: true, draw: 0 }, tested = { id: 2, isNew: false, draw: 0 };
-  assert.deepEqual(wordsForMode([fresh, tested], "learn"), [fresh, tested]);
-  assert.deepEqual(wordsForMode([fresh, tested], "review"), [tested]);
+test("Learn takes every new word, Review none, and Auto as many as are left of the daily goal", () => {
+  const words = [1, 2, 3, 4, 5].map((id) => ({ id, isNew: id <= 3, draw: 0 }));
+  const taken = (...rest: [TestMode, number]) => wordsForMode(words, ...rest).map(({ id }) => id);
+  assert.deepEqual([taken("learn", 0), taken("review", 9)], [[1, 2, 3, 4, 5], [4, 5]]);
+  assert.deepEqual([9, 2, 0].map((left) => taken("auto", left)), [[1, 2, 3, 4, 5], [1, 2, 4, 5], [4, 5]]);
+  assert.deepEqual([newWordsLeft(30, 0), newWordsLeft(40, 30), newWordsLeft(30, 45), newWordsLeft(null, 45)], [30, 10, 0, Infinity]);
+  assert.deepEqual([stepMode("learn", 1), stepMode("auto", 1), stepMode("learn", -1)], ["review", "learn", "auto"]);
 });
 
 test("a type that is off or has nothing for the word is left out, and the meaning steps in when none is left", () => {

@@ -237,7 +237,7 @@ export function SettingsScreen({ workbook, backend, initialSection, ttsStatus, t
       case "Attributes": return <AttributeSettings panel={panel} draft={draft.attributes} wordsWithField={wordsWithField} onChange={(attributes) => change({ attributes })} />;
       case "Tags": return <TagSettings panel={panel} types={draft.types} wordsWithTags={wordsWithTags} onChange={(types) => change({ types })} />;
       case "Import": return <ImportSettings panel={panel} draft={draft.import} saved={saved.import} onChange={(value) => change({ import: value })} />;
-      case "Test": return <TestSettings panel={panel} types={workbookTestTypes(workbook)} draft={draft.test} saved={saved.test} onChange={(test) => change({ test })} />;
+      case "Test": return <TestSettings panel={panel} types={workbookTestTypes(workbook)} hasGoal={Boolean(draft.general.goal.trim())} draft={draft.test} saved={saved.test} onChange={(test) => change({ test })} />;
       case "Appearance": return <AppearanceSettings panel={panel} draft={draft.appearance} saved={saved.appearance} onChange={(appearance) => change({ appearance })} />;
       case "TTS": return <TtsSettingsSection panel={panel} draft={draft.tts} saved={saved.tts} ttsStatus={ttsStatus} engines={ttsEngines} onChange={(tts) => change({ tts })} />;
     }

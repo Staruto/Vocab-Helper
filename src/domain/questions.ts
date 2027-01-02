@@ -19,16 +19,21 @@ export const TEST_TYPE_DETAILS: Record<TestType, string> = {
   listening: "Hear the word, choose its meaning out of four. This needs a voice from Text-to-speech.",
 };
 
-/** Which words a test takes: new ones before the others, or only those that were tested before. */
-export const TEST_MODES = ["learn", "review"] as const;
+/** Which words a test takes: new ones before the others, only those that were tested before, or as many new ones a day as the daily goal. */
+export const TEST_MODES = ["learn", "review", "auto"] as const;
 export type TestMode = typeof TEST_MODES[number];
-export const TEST_MODE_NAMES: Record<TestMode, string> = { learn: "Learn", review: "Review" };
-/** What a mode asks, in a few words and in full. */
-export const TEST_MODE_TASKS: Record<TestMode, string> = { learn: "new words first, then reviews", review: "reviews only, no new words" };
+export const TEST_MODE_NAMES: Record<TestMode, string> = { learn: "Learn", review: "Review", auto: "Auto" };
+/** What a mode asks. */
 export const TEST_MODE_DETAILS: Record<TestMode, string> = {
   learn: "New words come first, oldest first. Words to review fill up the rest.",
   review: "Words that you have tested before. New words wait for a Learn test.",
+  auto: "As many new words a day as your daily goal, and then only reviews.",
 };
+
+/** The mode after this one, or before it. The modes go around. */
+export function stepMode(mode: TestMode, step: 1 | -1): TestMode {
+  return TEST_MODES[(TEST_MODES.indexOf(mode) + step + TEST_MODES.length) % TEST_MODES.length];
+}
 
 /** What the tests of a workbook ask: which words, the types that are on, in the order of `TEST_TYPES`, and how many words. */
 export type TestSettings = { mode: TestMode; types: TestType[]; words: number };
@@ -84,9 +89,16 @@ export function typeResults(workbook: TestedWorkbook, entry: EntryRow, history: 
 /** A word that a test can take. Its `draw`, a random number from 0 up to 1, chooses between several types that it has not had yet. */
 export type PracticeWord = { id: number; isNew: boolean; draw: number };
 
-/** The words that a test in this mode can take, in the same order. */
-export function wordsForMode(words: PracticeWord[], mode: TestMode): PracticeWord[] {
-  return mode === "learn" ? words : words.filter(({ isNew }) => !isNew);
+/** How many new words Auto still takes today. Without a daily goal, it takes all of them, like Learn. */
+export function newWordsLeft(dailyGoal: number | null, learnedToday: number): number {
+  return dailyGoal === null ? Infinity : Math.max(0, dailyGoal - learnedToday);
+}
+
+/** The words that a test in this mode can take, in the same order. `newLeft` is the result of `newWordsLeft`. */
+export function wordsForMode(words: PracticeWord[], mode: TestMode, newLeft: number): PracticeWord[] {
+  const limit = { learn: Infinity, review: 0, auto: newLeft }[mode];
+  let taken = 0;
+  return words.filter(({ isNew }) => !isNew || taken++ < limit);
 }
 
 /** A word of a test, with its draw and its earlier tests, beginning with the type that was asked longest ago. */

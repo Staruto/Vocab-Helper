@@ -121,15 +121,30 @@ test("without a voice, a test that only listens asks for the words by their mean
   assert.doesNotMatch(await key(ENTER, /Enter submit/), /No sound/);
 }));
 
-test("without new words, both modes ask the same", { timeout: 30_000 }, () => withTui(24, (repository) => {
+test("without new words, every mode asks the same", { timeout: 30_000 }, () => withTui(24, (repository) => {
   seed(repository, 3);
   for (const { id, lastTested } of repository.listEntries(repository.listWorkbooks()[0].id)) if (lastTested === null) repository.deleteEntry(id);
 }, async ({ key }) => {
   await key(ENTER, /Page 1\//);
   await key("/test", /\/test/);
   await key(ENTER, /Mode +‹ Learn › +0 new[^]*Words +‹ 3 ›/);
-  assert.match(await key(DOWN, /> Mode/), /No new words are left, so Learn and Review ask the same words\./);
-  await key(LEFT, /> Mode +‹ Review ›[^]*Words +‹ 3 ›/);
+  assert.match(await key(DOWN, /> Mode/), /No new words are left, so every mode asks the same words\./);
+  await key(LEFT, /> Mode +‹ Auto ›[^]*Words +‹ 3 ›/);
+}));
+
+test("Auto shows how many of today's new words are left", { timeout: 30_000 }, () => withTui(24, (repository) => {
+  seed(repository, 4, ["meaning"], "auto");
+  const { id } = repository.listWorkbooks()[0];
+  for (const word of ["山", "川"]) repository.addEntry(id, word, "new word");
+  repository.setWorkbookDailyGoal(id, 3);
+}, async ({ key }) => {
+  await key(ENTER, /Page 1\//);
+  await key("/test", /\/test/);
+  await key(ENTER, /Mode +‹ Auto › +3 new +3 new words a day, then reviews[^]*Words +‹ 5 ›/);
+  await key(DOWN, /> Mode[^]*Up to 3 new words a day, 0 so far today\. Reviews fill up the rest\./);
+  await key(RIGHT, /> Mode +‹ Learn › +4 new/);
+  await key(LEFT, /> Mode +‹ Auto › +3 new/);
+  await key(ENTER, /Question 1 of 5/);
 }));
 
 test("a Review test of new words has nothing to ask", { timeout: 30_000 }, () => withTui(24, (repository) => seed(repository, 0, ["sentence"], "review"), async ({ key, pieces }) => {
@@ -144,7 +159,7 @@ test("a Review test of new words has nothing to ask", { timeout: 30_000 }, () =>
   await pieces([ENTER, UP], /> Words +‹ 0 ›/); // Enter and the arrows change nothing here.
   await pieces([RIGHT, DOWN], /> Start/);
   await key(DOWN, /> Mode +‹ Review ›/);
-  const learn = await key(RIGHT, /Words +‹ 2 ›[^]*Enter start/);
+  const learn = await key(LEFT, /Words +‹ 2 ›[^]*Enter start/);
   assert.deepEqual(typeRows(learn), [["Off", 2], ["On", 0]]);
   assert.match(learn, /Mode +‹ Learn › +2 new[^]*only for new words/);
   await key(ENTER, /Question 1 of 2/);
