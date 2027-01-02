@@ -133,7 +133,7 @@ Open `/setting` to see **General  Attributes  Tags  Import  Test  Appearance  TT
 - **Attributes** lists the vocabulary, meanings, language preset, and optional fields, with each one's list column and status.
 - **Tags** lists each tag type with its tags. The last row of a type, such as **+ Add Part of Speech**, adds a tag to it and stays selected for the next one, and **+ Add tag type** adds a type. `/tag` opens this section directly.
 - **Import** holds how `/import` starts: the source (File or Paste), the default import file, and whether changed words keep or reset their test data.
-- **Test** holds which [types of questions](#test-types) the workbook's tests ask, and how many words `/test` takes (15 at first). `/test` shows both again before it starts, to change them for one session.
+- **Test** holds the [mode](#learn-and-review) of the workbook's tests, which [types of questions](#test-types) they ask, and how many words `/test` takes (15 at first). `/test` shows all of them again before it starts, to change them for one session.
 - **Appearance** holds the app-wide display options: tier colors, tier-colored selection (off by default, and only in effect with tier colors on), stars and review marks in the list (both on by default), and homepage progress.
 
 The same keys work in every section: **Enter** edits or renames, **Space** or Left/Right switches a value or shows and hides a list column, and **D** or Del deletes after you confirm with **Y**. Enter on a **+ Add** row adds an item. In Attributes, **P** makes a meaning the primary one and **I** activates or deactivates a language preset attribute. While editing text, Enter keeps the edit, Ctrl+U clears it, and Esc cancels it.
@@ -245,7 +245,7 @@ Daily practice counts each word once per completed session, excluding retries. P
 
 Daily totals persist across restarts and entry edits, imports, and deletions. Tracking starts with this feature; past totals cannot be reconstructed from existing learning statistics. New and existing workbooks start with no goal.
 
-Run `/test` to begin a practice session. Its first page shows the [types of questions](#test-types) that are on, how many words of this session get each type, and the number of words. These choices come from `/setting` → **Test**. Up/Down selects a row, Left/Right changes it for this session only, and Enter starts from any row. `/test [count]` leaves this page out and starts at once with that number of words.
+Run `/test` to begin a practice session. Its first page shows the [mode](#learn-and-review), the [types of questions](#test-types) that are on, how many words of this session get each type, and the number of words. These choices come from `/setting` → **Test**. Up/Down selects a row, Left/Right changes it for this session only, and Enter starts from any row. `/test [count]` leaves this page out and starts at once with that number of words.
 
 The test asks one word at a time, with its meaning, or with [a sentence or its sound](#test-types), and has the answer line below. The line under the title has one segment for each word: green for right and red for wrong the first time, violet for the word being asked, and gray for the words to come. For workbooks with multiple meanings, press Tab to show the next meaning, wrapping through the workbook's meaning order. Empty meanings display as `-`. Switching preserves your typed answer. Every new question starts on the primary meaning, including retry questions.
 
@@ -255,7 +255,18 @@ Words that you miss come back in retry rounds until each one is right. Then the 
 
 Learning results are saved together when you advance past the final correct answer, after all retries finish. Test Count includes every answer; correct initial answers lower Error Count, wrong answers raise it (up to 3), and correct retries leave it unchanged. Before the end of a test, Esc asks if you want to leave it, because its answers would be lost. **Continue the test** is selected first, so Enter or another Esc takes you back to the question and the answer that you were typing. Ctrl+C asks too, and quits the app when you press it again. If saving fails, Enter retries saving, and Esc asks before it discards the results.
 
-Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15, and entries answered correctly several sessions in a row [wait longer](#longer-waits) too. A session takes words marked to review soon first once their day arrives, then new entries, followed by entries due today or earlier, then future entries to fill the session, with future starred entries and then marked words still waiting last; higher Error Count takes priority within due and future groups, with random ties. It asks them in random order. The **Review** line in entry details shows the tier, the next test or since when it is due, how many sessions in a row went right, and the day of the last test. During a test it leaves out the next test, which is only set when the session ends. The title in edit mode also shows Test Count and Error Count.
+Last tested is the local calendar day of completion. The next deadline is that day plus 15, 7, 4, or 1 days for final Error Counts of 0, 1, 2, or 3; starred entries wait 60 days instead of 15, and entries answered correctly several sessions in a row [wait longer](#longer-waits) too. The [mode](#learn-and-review) decides which words a session takes, and it asks them in random order. The **Review** line in entry details shows the tier, the next test or since when it is due, how many sessions in a row went right, and the day of the last test. During a test it leaves out the next test, which is only set when the session ends. The title in edit mode also shows Test Count and Error Count.
+
+### Learn and Review
+
+Each test has a mode, which decides the words that it takes:
+
+- **Learn** takes new words first. When there are fewer than the test has room for, words to review fill it up.
+- **Review** takes only words that you have tested before. New words wait for a Learn test.
+
+`/setting` → **Test** holds the usual mode of a workbook, which is Learn at first. `/test` starts with it and can change it for one session, and `/test [count]` uses it as it is. In a Learn test, the first page also shows how many of its words are new. Without new words, both modes take the same words.
+
+Words to review come in this order: those [marked to review soon](#review-soon) whose day has come, then those due today or earlier, then future ones to fill the session, with future starred words and then marked words still waiting last. Higher Error Count takes priority within due and future groups, with random ties.
 
 ### Test types
 
@@ -267,7 +278,7 @@ A test asks for every word once, in one of these ways:
 | Sentence | One of the word's example sentences with a blank for the word, and its translation. A word that has no example with the word in it uses its collocations |
 | Listening | The sound of the word, and four meanings to choose from. For Japanese workbooks, with [Text-to-speech](#settings) turned on. Off at first |
 
-A new word starts with its meaning. Its next tests use the types that it has not had yet, in random order. After that, a type that you missed comes back until it is right, and then comes the type that the word has gone longest without. Turn types off and on in `/setting` → **Test**; at least one stays on. A test without Meaning leaves new words out. A type that has nothing to show for a word is left out for that word, and when none is left, the meaning steps in. There is one Error Count, streak, and deadline per word, whatever the types.
+A new word starts with its meaning. Its next tests use the types that it has not had yet, in random order. After that, a type that you missed comes back until it is right, and then comes the type that the word has gone longest without. Turn types off and on in `/setting` → **Test**; at least one stays on. New words start with Meaning also when it is off; a [Review](#learn-and-review) test leaves them out. A type that has nothing to show for a word is left out for that word, and when none is left, the meaning steps in. There is one Error Count, streak, and deadline per word, whatever the types.
 
 In a sentence, the blank takes the word itself, its form in the sentence, or a little more of the sentence: 建つ, 建っ, and 建って all fit `駅前にビルが______て、`. Tab shows the word's meanings below the translation, one after the other, and then hides them again. Without a translation, the meaning is there from the start. Once the answer is out, the sentence has its word, and the word's reading, tags, and other meanings appear below. When a word has several sentences, each test and each retry round shows another one.
 
@@ -300,12 +311,12 @@ A wrong answer starts the count again. So does marking the word to [review soon]
 
 ### Review soon
 
-Mark a word when you got it right by luck, or notice in the list that you no longer remember it. The mark sets its next deadline to 2 days later, so the test does not just check short-term memory. A marked word keeps its tier color and shows `△` after the word in the list and after its tier in the details. To hide the `△` in the list, turn off `/setting` → **Appearance** → **Review marks in the list**; the details still show it. Any tested word without a star can be marked; new words already come early.
+Mark a word when you got it right by luck, or notice in the list that you no longer remember it. The mark sets its next deadline to 2 days later, so the test does not just check short-term memory. A marked word keeps its tier color and shows `△` after the word in the list and after its tier in the details. To hide the `△` in the list, turn off `/setting` → **Appearance** → **Review marks in the list**; the details still show it. Any tested word without a star can be marked; new words come first in a [Learn](#learn-and-review) test.
 
 - On the selected row of the vocabulary list, or in entry details, Ctrl+R adds or removes the mark. Removing it restores the normal deadline, counted from Last tested. Starring a marked word replaces the mark.
 - During practice, Ctrl+R works after a correct first answer, on the question or in its details. The mark is saved with the session's results, so cancelling the session discards it.
 
-From its deadline on, a marked word comes before all others in `/test`, including new entries. If more marked words are ready than the session holds, the oldest marks go first. Until then it is picked only when everything else has been used, even if it was already due.
+From its deadline on, a marked word comes before all other words to review in `/test`. Only new words come before it, in a [Learn](#learn-and-review) test. If more marked words are ready than the session holds, the oldest marks go first. Until then it is picked only when everything else has been used, even if it was already due.
 
 Completing a session with the word removes the mark, whether you were right or wrong, and the usual intervals apply again. Resetting test data also removes the mark; edits and imports that preserve test data keep it.
 
@@ -340,6 +351,7 @@ Current and longest streaks count consecutive local calendar days with any pract
 - Override with `VOCAB_HELPER_DB_PATH`
 - Numeric IDs are stable and are intentionally not recycled after deletion. Gaps are normal.
 - Normalized databases created by VocabHelper 3.0.0 or newer are upgraded automatically.
+- Version 3.19.0 upgrades the database to schema 25, which stores the mode of each workbook's tests. It is Learn for existing workbooks. Databases upgraded to schema 25 require VocabHelper 3.19.0 or newer.
 - Version 3.18.0 upgrades the database to schema 24, which stores whether the practice profile shows the chart of coming reviews. Databases upgraded to schema 24 require VocabHelper 3.18.0 or newer.
 - Version 3.16.0 upgrades the database to schema 23, which stores the type and result of every test, and the types and number of words of each workbook's tests. Earlier tests of a word count as Meaning tests; only the last one is known. Sentence questions are on for existing workbooks. Databases upgraded to schema 23 require VocabHelper 3.16.0 or newer.
 - Version 3.14.0 upgrades the database to schema 22, which stores whether each workbook uses longer waits. It is on for existing workbooks. Databases upgraded to schema 22 require VocabHelper 3.14.0 or newer.

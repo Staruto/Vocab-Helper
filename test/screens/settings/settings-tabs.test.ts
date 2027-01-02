@@ -80,13 +80,14 @@ test("settings tabs retain drafts, validate together and save all sections", { t
     await a.press("\r", /Enter keep edit/); await a.press("\x15"); await a.press(a.file); await a.press("\r", /Enter edit/);
     await a.press(down, /> Test data/); await a.press(" ", /> Test data \* +‹ Reset ›/); await a.press(up); await a.press(up, /> Source/);
     await a.press(up, /←→ tabs/); await a.press(right, /Meaning questions/);
+    await a.press(down, /> Mode +‹ Learn ›/); await a.press(" ", /> Mode \* +‹ Review ›/);
     await a.press(down, /> Meaning questions/); await a.press(" ", /> Meaning questions \* +‹ Off ›/);
     await a.press(down, /> Sentence questions/); await a.press(" ", /At least one type of question stays on/);
     rendered = await a.press(down, /> Words per test +15/);
     assert.match(plain(rendered), /Sentence questions +‹ On ›/);
     await a.press("\r", /Enter keep edit/); await a.press("\x15"); await a.press("0"); await a.press("\r", /whole number above 0/);
     await a.press("\x15"); await a.press("20"); await a.press("\r", /> Words per test \* +20/);
-    await a.press(up); await a.press(up); selectedTab(await a.press(up, /←→ tabs/), "Test*", true);
+    await a.press(up); await a.press(up); await a.press(up); selectedTab(await a.press(up, /←→ tabs/), "Test*", true);
     await a.press(right, /Tier colors/); await a.press(right, /Text-to-speech/);
     await a.press(down, /> Text-to-speech/); await a.press(left, /‹ Disabled ›/);
     await a.press(up, /←→ tabs/); await a.press(right, /Daily goal/);
@@ -101,7 +102,7 @@ test("settings tabs retain drafts, validate together and save all sections", { t
       assert.equal(saved.dailyGoal, 23);
       assert.equal(saved.importFilePath, a.file);
       assert.deepEqual(saved.importDefaults, { source: "paste", preserveTestData: false });
-      assert.deepEqual(saved.testSettings, { types: ["sentence"], words: 20 });
+      assert.deepEqual(saved.testSettings, { mode: "review", types: ["sentence"], words: 20 });
       assert.equal(saved.meaningAttributes[0].visible, false);
       assert.equal(r.listTagTypes(saved.id)[0].visible, false);
       assert.equal(r.getTierColorsEnabled(), false);

@@ -18,7 +18,7 @@ test("Ctrl+R marks a tested word in entry details and removes the mark", { timeo
     assert.match(await key(ENTER, /Review +Green · /), /Ctrl\+T star · Ctrl\+R review soon · Ctrl\+E edit · Esc back/);
     const before = localCalendarDay();
     const marked = await key(CTRL_R, /Review +Green △ · /);
-    const nextTest = /Marked to review soon\. Next test: (\S+), before other words\./.exec(marked)?.[1];
+    const nextTest = /Marked to review soon\. Next test: (\S+), before other reviews\./.exec(marked)?.[1];
     assert.ok([before, localCalendarDay()].some((day) => addCalendarDays(day, 2) === nextTest));
     assert.match(marked, /Ctrl\+R unmark/);
     assert.doesNotMatch(await key(RIGHT, /Review +New · not tested yet/), /Ctrl\+R/);
@@ -42,7 +42,7 @@ test("Ctrl+R marks a word during practice, and only a finished session saves it"
       await key(ENTER, /Question 1 of 1/);
       await key("word", /> word/);
       await key(ENTER, /Correct![\s\S]*Ctrl\+R soon/);
-      await key(CTRL_R, /△ Marked\. Next test in 2 days, before other words\.[\s\S]*Ctrl\+R unmark/);
+      await key(CTRL_R, /△ Marked\. Next test in 2 days, before other reviews\.[\s\S]*Ctrl\+R unmark/);
     };
     await answerAndMark();
     assert.doesNotMatch(await leaveTest(key), /△/);

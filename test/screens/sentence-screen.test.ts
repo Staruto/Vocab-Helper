@@ -11,7 +11,7 @@ function seed(repository: VocabularyRepository): void {
     kana: "たつ", example_sentence_1: "駅前にビルが{建っ}た。 (A building went up by the station.)", example_sentence_2: "ここに家が{建ち}ます。 (A house will be built here.)",
   }));
   for (const entryId of [id, repository.addEntry(workbook.id, "机", "desk").id]) repository.completePracticeSession(workbook.id, [{ entryId, answers: [true] }], "2020-01-01");
-  repository.updateWorkbookSettingsSections(workbook.id, { test: { types: ["sentence"], words: 5 } });
+  repository.updateWorkbookSettingsSections(workbook.id, { test: { mode: "learn", types: ["sentence"], words: 5 } });
 }
 
 test("a test mixes meanings and sentences, and scores each type", { timeout: 30_000 }, () => withTui(24, seed, async ({ key }) => {

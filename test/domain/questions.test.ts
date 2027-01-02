@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { VocabularyRepository, type EntryRow, type WorkbookRow } from "../../src/data/db.js";
-import { planQuestions, questionSentences, typeResults, wordsForTypes, type Question, type TestType, type TypeHistory } from "../../src/domain/questions.js";
+import { planQuestions, questionSentences, typeResults, wordsForMode, type Question, type TestType, type TypeHistory } from "../../src/domain/questions.js";
 import { presetAttributes } from "../support/questions.js";
 
 /** The question that a word gets with these earlier tests. The draw goes from 0 to just under 1. */
@@ -44,10 +44,10 @@ test("a new word is asked by its meaning, then in the types it has not had yet, 
   });
 });
 
-test("a test without Meaning leaves new words out", () => {
+test("a Review test leaves new words out", () => {
   const fresh = { id: 1, isNew: true, draw: 0 }, tested = { id: 2, isNew: false, draw: 0 };
-  assert.deepEqual(wordsForTypes([fresh, tested], ["meaning", "sentence"]), [fresh, tested]);
-  assert.deepEqual(wordsForTypes([fresh, tested], ["sentence", "listening"]), [tested]);
+  assert.deepEqual(wordsForMode([fresh, tested], "learn"), [fresh, tested]);
+  assert.deepEqual(wordsForMode([fresh, tested], "review"), [tested]);
 });
 
 test("a type that is off or has nothing for the word is left out, and the meaning steps in when none is left", () => {

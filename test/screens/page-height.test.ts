@@ -59,7 +59,7 @@ describe("pages fit the terminal height", { concurrency: true }, () => {
       await key(ESC, /↑↓ scroll/);
       await key(ESC, /Page 1\//);
       await key("/test", /test/);
-      assert.match(await key(ENTER, /Enter start/), /Test - Height[^]*Meaning[^]*Sentence[^]*Words[^]*> Start +2 words, 2 questions[^]*Esc back/);
+      assert.match(await key(ENTER, /Enter start/), /Test - Height[^]*Mode[^]*Meaning[^]*Sentence[^]*Words[^]*> Start +2 words, 2 questions[^]*Esc back/);
       await key(ENTER, /Question 1 of 2/);
       assert.match(await key(ESC, /Leave this test\?/), /Test - Height[^]*No answers yet[^]*> Continue the test\s+Leave now[^]*Esc continue/);
       await key(ESC, /Question 1 of 2/);

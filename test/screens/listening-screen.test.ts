@@ -16,7 +16,7 @@ function seed(repository: VocabularyRepository): void {
     const { id } = repository.addEntry(workbook.id, vocabulary, meaning, undefined, presetAttributes(workbook, { kana, example_sentence_1: `これは{${vocabulary}}の例です。 (An example.)` }));
     repository.completePracticeSession(workbook.id, [{ entryId: id, answers: [true] }], "2020-01-01");
   }
-  repository.updateWorkbookSettingsSections(workbook.id, { test: { types: ["listening"], words: 5 } });
+  repository.updateWorkbookSettingsSections(workbook.id, { test: { mode: "learn", types: ["listening"], words: 5 } });
 }
 
 const scores = (repository: VocabularyRepository) => repository.listTypeScores(1, "2020-01-02", "9999-12-31");
@@ -117,9 +117,9 @@ test("only Japanese workbooks have Listening in Settings, and it is off at first
   await key(ESC, /> English/);
   await key(DOWN, /> Japanese/);
   assert.match(await openTestTab("Japanese"), /Sentence questions +‹ On ›\s+Listening questions +‹ Off ›/);
-  for (const row of [/> Meaning questions/, /> Sentence questions/, /> Listening questions/]) await key(DOWN, row);
+  for (const row of [/> Mode/, /> Meaning questions/, /> Sentence questions/, /> Listening questions/]) await key(DOWN, row);
   assert.match(await key(" ", /> Listening questions \* +‹ On ›/), /Hear the word, choose its meaning out of four\. This needs a voice from\s+Text-to-speech\./);
-  for (const row of [/> Sentence questions/, /> Meaning questions/, /←→ tabs/]) await key(UP, row);
+  for (const row of [/> Sentence questions/, /> Meaning questions/, /> Mode/, /←→ tabs/]) await key(UP, row);
   await key(ESC, /Unsaved settings changes/);
   await key(ENTER, /Page 1\/1/);
   const repository = new VocabularyRepository(join(directory, "vocab.db"));

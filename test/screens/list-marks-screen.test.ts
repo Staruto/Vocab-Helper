@@ -22,7 +22,7 @@ test("Ctrl+T and Ctrl+R change the marks of the selected row in the vocabulary l
 
     assert.doesNotMatch(await key(UP, /Enter details · Ctrl\+R review soon · Del delete · \/ commands/), /Ctrl\+T|Only tested/);
     const marked = await key(CTRL_R, /#2 +│ yellow-word △/);
-    assert.match(marked, /yellow-word marked △\. Next test \w+ \d+(, \d+)?, before other words\./);
+    assert.match(marked, /yellow-word marked △\. Next test \w+ \d+(, \d+)?, before other reviews\./);
     assert.match(marked, /Ctrl\+R unmark/);
 
     assert.doesNotMatch(await key(UP, /Ctrl\+T star · Ctrl\+R soon · Del delete/), /marked △/);
